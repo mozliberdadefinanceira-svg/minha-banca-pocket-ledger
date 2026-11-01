@@ -14,16 +14,100 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      app_docs: {
+        Row: {
+          created_at: string
+          data: Json
+          doc_id: string
+          parent: string
+          path: string
+          root: string
+          root_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          data?: Json
+          doc_id?: string
+          parent?: string
+          path: string
+          root?: string
+          root_id?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          data?: Json
+          doc_id?: string
+          parent?: string
+          path?: string
+          root?: string
+          root_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      legacy_uid_map: {
+        Row: {
+          auth_id: string
+          created_at: string
+          legacy_uid: string
+        }
+        Insert: {
+          auth_id: string
+          created_at?: string
+          legacy_uid: string
+        }
+        Update: {
+          auth_id?: string
+          created_at?: string
+          legacy_uid?: string
+        }
+        Relationships: []
+      }
+      user_roles: {
+        Row: {
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Insert: {
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      app_banca_manager: { Args: { _banca: string }; Returns: boolean }
+      app_banca_member: { Args: { _banca: string }; Returns: boolean }
+      app_banca_owner: { Args: { _banca: string }; Returns: boolean }
+      app_can: {
+        Args: { _d: Json; _op: string; _path: string }
+        Returns: boolean
+      }
+      app_doc_data: { Args: { _path: string }; Returns: Json }
+      app_is_admin: { Args: never; Returns: boolean }
+      app_uid: { Args: never; Returns: string }
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "admin" | "user"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +234,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["admin", "user"],
+    },
   },
 } as const
