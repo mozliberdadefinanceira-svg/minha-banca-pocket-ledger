@@ -49,15 +49,15 @@ async function requireAdmin(req: express.Request, res: express.Response): Promis
   }
   return identity;
 }
-const VAPID_FILE = path.join(process.cwd(), "vapid.json");
+const VAPID_FILE = path.join("", "vapid.json");
 let vapidKeys: { publicKey: string; privateKey: string };
 
 // 3.5. Local Resilient Data Store (Partner Codes, Referrals, Checkout Config, Admin Users)
-const PARTNER_CODES_FILE = path.join(process.cwd(), "data", "partner_codes.json");
-const REFERRALS_FILE = path.join(process.cwd(), "data", "referrals.json");
-const CHECKOUT_CONFIG_FILE = path.join(process.cwd(), "data", "checkout_config.json");
-const BACKUP_FILE = path.join(process.cwd(), "backups", "firestore_backup_1788541842897.json");
-const AUDIT_FILE = path.join(process.cwd(), "consolidation_audit_report.json");
+const PARTNER_CODES_FILE = path.join("", "data", "partner_codes.json");
+const REFERRALS_FILE = path.join("", "data", "referrals.json");
+const CHECKOUT_CONFIG_FILE = path.join("", "data", "checkout_config.json");
+const BACKUP_FILE = path.join("", "backups", "firestore_backup_1788541842897.json");
+const AUDIT_FILE = path.join("", "consolidation_audit_report.json");
 
 let partnerCodesRegistry: Record<string, any> = {};
 let referralsRegistry: Record<string, any> = {};
@@ -347,7 +347,7 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
   });
 
   // Explicit static route for downloads (APK installer) bypassing auth/cookie check redirects
-  app.use("/downloads", express.static(path.join(process.cwd(), "public", "downloads"), {
+  app.use("/downloads", express.static(path.join("", "public", "downloads"), {
     setHeaders: (res, _filePath) => {
       res.setHeader("Content-Type", "application/vnd.android.package-archive");
       res.setHeader("Content-Disposition", 'attachment; filename="minha-banca.apk"');
