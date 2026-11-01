@@ -1,6 +1,6 @@
 import { db as dexieDb, getPendingDeletions, clearPendingDeletion, setLiveSyncingFromCloud } from '../db/db';
 import { auth, db as firestoreDb, getCanonicalUid, isOfflineError, setDoc, isCloudWriteSuspended } from '../firebase';
-import { collection, getDocs, doc, deleteDoc } from 'firebase/firestore';
+import { collection, getDocs, doc, deleteDoc } from '@/app/shims/firestore';
 import { detectDeviceOrigin } from '../lib/deviceUtils';
 import { executeSyncCycle, withTimeout } from './syncEngine';
 import { safeToISOString } from '../lib/dateUtils';

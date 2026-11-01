@@ -1,4 +1,4 @@
-import { doc } from 'firebase/firestore';
+import { doc } from '@/app/shims/firestore';
 import { db as dexieDb } from '../db/db';
 import { db as firestoreDb, setDoc, getCanonicalUid, triggerCloudSync } from '../firebase';
 import { safeLocalStorage } from '../lib/safeStorage';

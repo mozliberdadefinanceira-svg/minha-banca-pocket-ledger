@@ -1,6 +1,6 @@
 import { generateShopBasedPartnerCode, getGuaranteedPartnerCode } from './services/partnerService';
 import { normalizeShopNameForCode } from './lib/stringUtils';
-import { initializeApp } from 'firebase/app';
+import { initializeApp } from '@/app/shims/app';
 import { 
   getAuth, 
   signInWithPhoneNumber, signInWithEmailAndPassword, createUserWithEmailAndPassword, updatePassword,
@@ -8,7 +8,7 @@ import {
   RecaptchaVerifier, 
   signOut,
   type ConfirmationResult 
-} from 'firebase/auth';
+} from '@/app/shims/auth';
 import { 
   getFirestore, 
   doc, 
@@ -29,8 +29,8 @@ import {
   limit,
   enableNetwork,
   setLogLevel
-} from 'firebase/firestore';
-import { getStorage } from 'firebase/storage';
+} from '@/app/shims/firestore';
+import { getStorage } from '@/app/shims/storage';
 import { firebaseConfig } from './config/firebase';
 import { db as dexieDb, setLiveSyncingFromCloud, clearAllData, getPendingDeletions, clearPendingDeletion, recalculateFinancialMetrics, invalidateLiveQueryCache } from './db/db';
 import { mergePaymentHistories } from './services/paymentMerge';

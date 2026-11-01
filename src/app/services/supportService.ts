@@ -9,7 +9,7 @@ import {
   updateDoc,
   deleteDoc,
   writeBatch
-} from 'firebase/firestore';
+} from '@/app/shims/firestore';
 import { db } from '../firebase';
 
 export type SupportCategory = 

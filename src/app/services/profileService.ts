@@ -8,7 +8,7 @@ import {
   getDocsWithTimeout
 } from '../firebase';
 import { ADMIN_PHONES } from '../lib/country';
-import { doc, collection, query, where, limit } from 'firebase/firestore';
+import { doc, collection, query, where, limit } from '@/app/shims/firestore';
 import { getPhoneVariations, sanitizePin, canonicalizePhone } from '../lib/pinUtils';
 import { safeLocalStorage } from '../lib/safeStorage';
 import { isAdmin } from './subscriptionService';

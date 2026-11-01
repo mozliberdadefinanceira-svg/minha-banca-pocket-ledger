@@ -18,7 +18,7 @@ import {
   where, 
   orderBy, 
   limit 
-} from 'firebase/firestore';
+} from '@/app/shims/firestore';
 import { db as firestoreDb } from '../firebase';
 import { safeLocalStorage } from '../lib/safeStorage';
 import { 

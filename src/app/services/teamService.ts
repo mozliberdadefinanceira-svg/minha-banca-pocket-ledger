@@ -2,7 +2,7 @@ import { db as firestoreDb, getCanonicalUid, getDocWithTimeout } from '../fireba
 import { 
   collection, doc, getDocs, setDoc, updateDoc, deleteDoc, 
   query, where, onSnapshot 
-} from 'firebase/firestore';
+} from '@/app/shims/firestore';
 import { db as dexieDb } from '../db/db';
 import { User, Banca, BancaMembership, BancaInvitation, MemberPermissions, FinancialLog } from '../types';
 import { safeLocalStorage } from '../lib/safeStorage';

@@ -35,7 +35,7 @@ import { triggerProcessing } from '../lib/processing';
 import { safeFormatDateTime } from '../lib/dateUtils';
 import { deduplicateUsers } from '../lib/stringUtils';
 import PortalModal from './PortalModal';
-import { collection, onSnapshot, query, where, orderBy, limit } from 'firebase/firestore';
+import { collection, onSnapshot, query, where, orderBy, limit } from '@/app/shims/firestore';
 import { db as firestoreDb, auth, getAllUsersFromCloud } from '../firebase';
 
 export interface AdminLilasManagementProps {

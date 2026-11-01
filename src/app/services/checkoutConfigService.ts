@@ -1,4 +1,4 @@
-import { doc } from 'firebase/firestore';
+import { doc } from '@/app/shims/firestore';
 import { db, setDoc, auth, dexieDb, getDocWithTimeout, ensureFirebaseAuth } from '../firebase';
 
 export interface PlanConfig {

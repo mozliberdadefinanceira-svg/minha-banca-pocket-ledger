@@ -1,6 +1,6 @@
 import { User, VideoPresentationState } from '../types';
 import { db, setDoc, auth } from '../firebase';
-import { doc } from 'firebase/firestore';
+import { doc } from '@/app/shims/firestore';
 
 export const PRESENTATION_VIDEO_ID = 'PV6FmxNDB7g';
 export const PRESENTATION_VIDEO_URL = 'https://youtu.be/PV6FmxNDB7g?si=OPsFEeHsXCS7U8Ml';

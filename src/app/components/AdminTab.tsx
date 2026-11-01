@@ -30,7 +30,7 @@ import {
   AlertTriangle,
   XCircle
 } from 'lucide-react';
-import { doc, onSnapshot, collection, getDocs, query, where } from 'firebase/firestore';
+import { doc, onSnapshot, collection, getDocs, query, where } from '@/app/shims/firestore';
 import { getAllUsersFromCloud, getAllReceiptsFromCloud, adminUpdateUserBlockInCloud, db as firestoreDb, auth, ensureFirebaseAuth, handleFirestoreError, isQuotaError, OperationType, setDoc, updateDoc, deleteDoc, writeBatch, getDocWithTimeout, getDocsWithTimeout } from '../firebase';
 import { safeLocalStorage } from '../lib/safeStorage';
 import CheckoutSettingsTab from './CheckoutSettingsTab';

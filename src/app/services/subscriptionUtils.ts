@@ -1,4 +1,4 @@
-import { doc } from 'firebase/firestore';
+import { doc } from '@/app/shims/firestore';
 import { db, getDocWithTimeout } from '../firebase';
 import { calculatePlanExpiryDate, calculateRenewalExpiry, isAdmin } from './subscriptionService';
 

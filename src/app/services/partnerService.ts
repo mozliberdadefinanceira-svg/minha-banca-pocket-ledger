@@ -15,7 +15,7 @@ import {
   where, 
   onSnapshot,
   runTransaction
-} from 'firebase/firestore';
+} from '@/app/shims/firestore';
 import { db, getDocWithTimeout, getDocsWithTimeout, setDoc, updateDoc } from '../firebase';
 import { 
   User, 

@@ -8,7 +8,7 @@ import {
 } from '../services/systemNotificationService';
 import { validatePartnerCode } from '../services/partnerService';
 import { db, clearAllData } from '../db/db';
-import { doc } from 'firebase/firestore';
+import { doc } from '@/app/shims/firestore';
 import { db as firestoreDb } from '../firebase';
 import Onboarding from './Onboarding';
 import ProfilePhotoStep from './ProfilePhotoStep';
@@ -25,7 +25,7 @@ import { safeLocalStorage } from '../lib/safeStorage';
 import { CountryCode, getCountryConfig } from '../lib/country';
 import { setupDemoDatabase } from '../lib/demoData';
 import { sanitizePin, comparePins, logPinEvent, getPhoneVariations, canonicalizePhone } from '../lib/pinUtils';
-import { signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from 'firebase/auth';
+import { signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from '@/app/shims/auth';
 import { 
   syncDataToCloud, 
   checkAccountExists, 

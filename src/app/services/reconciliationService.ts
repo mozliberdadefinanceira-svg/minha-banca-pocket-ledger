@@ -1,4 +1,4 @@
-import { collection, doc, getDocs, writeBatch } from 'firebase/firestore';
+import { collection, doc, getDocs, writeBatch } from '@/app/shims/firestore';
 import { db as firestoreDb, cleanUndefined, ensureFirebaseAuth, isCloudQuotaCurrentlyExceeded, resetQuotaSuppression, setDoc } from '../firebase';
 import { db as dexieDb, recalculateFinancialMetrics, invalidateLiveQueryCache, runWithCloudSync } from '../db/db';
 import { getTargetSyncUid, getSearchUids } from './syncEngine';

@@ -14,7 +14,7 @@ import {
   Loader2,
   FileText
 } from "lucide-react";
-import { doc, collection, onSnapshot, query, where } from "firebase/firestore";
+import { doc, collection, onSnapshot, query, where } from "@/app/shims/firestore";
 import { db as firestoreDb, auth, handleFirestoreError, OperationType, setDoc } from "../firebase";
 import { motion, AnimatePresence } from "motion/react";
 import Logo from "./Logo";

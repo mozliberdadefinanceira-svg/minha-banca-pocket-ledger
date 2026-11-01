@@ -27,7 +27,7 @@ import {
   CheckCircle2,
   Filter
 } from 'lucide-react';
-import { collection, onSnapshot } from 'firebase/firestore';
+import { collection, onSnapshot } from '@/app/shims/firestore';
 import { db as firestoreDb } from '../firebase';
 import { isAdmin } from '../services/subscriptionService';
 import { hasEverHadSubscription } from '../services/subscriptionUtils';

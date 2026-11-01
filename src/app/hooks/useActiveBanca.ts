@@ -10,7 +10,7 @@ import {
 } from '../services/teamService';
 import { db as dexieDb } from '../db/db';
 import { pullDataFromCloudIncrementally, auth, db as firestoreDb, getCanonicalUid } from '../firebase';
-import { collection, onSnapshot, doc } from 'firebase/firestore';
+import { collection, onSnapshot, doc } from '@/app/shims/firestore';
 import { executeSyncCycle } from '../services/syncEngine';
 import { getPhoneVariations, normalizePhone } from '../lib/pinUtils';
 import { safeToISOString } from '../lib/dateUtils';

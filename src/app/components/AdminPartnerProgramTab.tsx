@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { User, ReferralItem, RewardItem, WithdrawalItem, PartnerConversionItem } from '../types';
 import { db, getDocsWithTimeout, ensureFirebaseAuth } from '../firebase';
-import { collection, onSnapshot } from 'firebase/firestore';
+import { collection, onSnapshot } from '@/app/shims/firestore';
 import { 
   Clock, 
   CheckCircle2, 

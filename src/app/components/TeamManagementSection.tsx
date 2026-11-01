@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc } from '@/app/shims/firestore';
 import { db as firestoreDb } from '../firebase';
 import { db as dexieDb } from '../db/db';
 import { safeFormatDate, safeFormatDateTime } from '../lib/dateUtils';

@@ -12,8 +12,8 @@ import {
 } from 'lucide-react';
 import { db } from '../db/db';
 import { db as firestoreDb, storage, auth, setDoc } from '../firebase';
-import { doc } from 'firebase/firestore';
-import { ref, uploadString, getDownloadURL } from 'firebase/storage';
+import { doc } from '@/app/shims/firestore';
+import { ref, uploadString, getDownloadURL } from '@/app/shims/storage';
 import { triggerProcessing } from '../lib/processing';
 import { syncDataToCloud, getCanonicalUid, clearCloudUserCollection } from '../firebase';
 import { safeLocalStorage } from '../lib/safeStorage';

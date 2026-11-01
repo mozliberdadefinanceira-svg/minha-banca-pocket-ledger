@@ -25,7 +25,7 @@ import {
   query,
   where,
   runTransaction
-} from 'firebase/firestore';
+} from '@/app/shims/firestore';
 import { 
   db as dexieDb, 
   recoverStaleInFlightOperations, 

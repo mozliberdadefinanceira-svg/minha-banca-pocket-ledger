@@ -15,7 +15,7 @@ import {
   QueryDocumentSnapshot,
   arrayUnion,
   Unsubscribe
-} from 'firebase/firestore';
+} from '@/app/shims/firestore';
 import { db as firestoreDb, getDocsWithTimeout } from '../firebase';
 import { formatPartnerCurrency, normalizeCurrencyCode } from './partnerService';
 
