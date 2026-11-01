@@ -674,6 +674,14 @@ function ensureChannel() {
   });
 }
 
+type ErrCb = (e: FirestoreError) => void;
+type Obs<S> = { next?: (s: S) => void; error?: ErrCb; complete?: () => void };
+export function onSnapshot<T>(ref: DocumentReference<T>, onNext: (s: DocumentSnapshot<T>) => void, onError?: ErrCb, onComplete?: () => void): Unsubscribe;
+export function onSnapshot<T>(ref: DocumentReference<T>, options: { includeMetadataChanges?: boolean }, onNext: (s: DocumentSnapshot<T>) => void, onError?: ErrCb): Unsubscribe;
+export function onSnapshot<T>(ref: DocumentReference<T>, observer: Obs<DocumentSnapshot<T>>): Unsubscribe;
+export function onSnapshot<T>(q: Query<T>, onNext: (s: QuerySnapshot<T>) => void, onError?: ErrCb, onComplete?: () => void): Unsubscribe;
+export function onSnapshot<T>(q: Query<T>, options: { includeMetadataChanges?: boolean }, onNext: (s: QuerySnapshot<T>) => void, onError?: ErrCb): Unsubscribe;
+export function onSnapshot<T>(q: Query<T>, observer: Obs<QuerySnapshot<T>>): Unsubscribe;
 export function onSnapshot(target: any, ...args: any[]): Unsubscribe {
   let i = 0;
   if (args[0] && typeof args[0] === "object" && !("next" in args[0]) && typeof args[0] !== "function") i = 1;
