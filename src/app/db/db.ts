@@ -1,0 +1,1115 @@
+import Dexie, { type Table } from 'dexie';
+import { useState, useEffect } from 'react';
+import { liveQuery } from 'dexie';
+import { User, Product, Sale, Debt, FinancialLog, GeneratedDocument, FinancialMetrics, OutboxOperation, Banca, BancaMembership, BancaInvitation, SyncLogEntry, LilasMovement } from '../types';
+import { safeLocalStorage } from '../lib/safeStorage';
+
+let metricsRecalcTimer: any = null;
+function triggerMetricsRecalculation() {
+  if (metricsRecalcTimer) clearTimeout(metricsRecalcTimer);
+  metricsRecalcTimer = setTimeout(() => {
+    Dexie.ignoreTransaction(async () => {
+      try {
+        await recalculateFinancialMetrics();
+      } catch (e: any) {
+        if (e?.name === 'QuotaExceededError' || e?.message?.includes('QuotaExceeded') || e?.message?.includes('quota')) {
+          console.warn('[Metrics] Storage quota reached during debounce recalculation, using in-memory fallback.');
+          cleanupExcessStorage().catch(() => {});
+        } else {
+          console.warn('Non-critical issue in metrics recalculation:', e);
+        }
+      }
+    });
+  }, 300);
+}
+
+// Registry to allow external files (like firebase.ts) to subscribe to writes without circular imports
+type OnWriteCallback = () => void;
+type OnCloudSyncFinishedCallback = () => void;
+const writeCallbacks: OnWriteCallback[] = [];
+const cloudSyncFinishedCallbacks: OnCloudSyncFinishedCallback[] = [];
+export let isLiveSyncingFromCloud = false;
+let activeSyncsCounter = 0;
+
+export function registerOnWrite(cb: OnWriteCallback) {
+  writeCallbacks.push(cb);
+}
+
+export function registerOnCloudSyncFinished(cb: OnCloudSyncFinishedCallback) {
+  cloudSyncFinishedCallbacks.push(cb);
+}
+
+export function resetLiveSyncingFromCloud() {
+  activeSyncsCounter = 0;
+  isLiveSyncingFromCloud = false;
+  console.log('resetLiveSyncingFromCloud: Forcefully reset activeSyncsCounter and isLiveSyncingFromCloud to false');
+}
+
+export function setLiveSyncingFromCloud(val: boolean) {
+  const wasSyncing = isLiveSyncingFromCloud;
+  if (val) {
+    activeSyncsCounter++;
+  } else {
+    activeSyncsCounter = Math.max(0, activeSyncsCounter - 1);
+  }
+  isLiveSyncingFromCloud = activeSyncsCounter > 0;
+  
+  if (wasSyncing && !isLiveSyncingFromCloud) {
+    cloudSyncFinishedCallbacks.forEach(cb => {
+      try { cb(); } catch (e) { console.error('Error in cloudSyncFinishedCallback:', e); }
+    });
+  }
+  console.log('setLiveSyncingFromCloud:', val, '-> overall isLiveSyncing:', isLiveSyncingFromCloud, 'Counter:', activeSyncsCounter);
+}
+
+export async function runWithCloudSync<T>(operation: () => Promise<T>): Promise<T> {
+  setLiveSyncingFromCloud(true);
+  try {
+    return await operation();
+  } finally {
+    setLiveSyncingFromCloud(false);
+  }
+}
+
+export class MinhaBancaDB extends Dexie {
+  users!: Table<User>;
+  products!: Table<Product>;
+  sales!: Table<Sale>;
+  debts!: Table<Debt>;
+  history!: Table<FinancialLog>;
+  documents!: Table<GeneratedDocument>;
+  metrics!: Table<FinancialMetrics>;
+  outbox!: Table<OutboxOperation>;
+  bancas!: Table<Banca>;
+  memberships!: Table<BancaMembership>;
+  invitations!: Table<BancaInvitation>;
+  syncLogs!: Table<SyncLogEntry>;
+  lilas_movements!: Table<LilasMovement, string>;
+
+  constructor() {
+    super('MinhaBancaDB');
+    this.version(1).stores({
+      users: '++id, phone, pin, firebaseUid',
+      products: '++id, name, quantity, barcode',
+      sales: '++id, timestamp, status, syncStatus',
+      debts: '++id, type, customerName, status, timestamp',
+      history: '++id, timestamp, type',
+      documents: '++id, type, number, timestamp, saleId',
+      metrics: '++id'
+    });
+
+    this.version(9).stores({
+      users: '++id, phone, pin, firebaseUid',
+      products: '++id, name, quantity, barcode',
+      sales: '++id, timestamp, status, syncStatus',
+      debts: '++id, type, customerName, status, timestamp',
+      history: '++id, timestamp, type',
+      documents: '++id, type, number, timestamp, saleId',
+      metrics: '++id',
+      outbox: '++id, collection, docId, timestamp'
+    });
+
+    this.version(10).stores({
+      users: '++id, phone, pin, firebaseUid',
+      products: '++id, name, quantity, barcode, bancaId',
+      sales: '++id, timestamp, status, syncStatus, bancaId',
+      debts: '++id, type, customerName, status, timestamp, bancaId',
+      history: '++id, timestamp, type, bancaId',
+      documents: '++id, type, number, timestamp, saleId',
+      metrics: '++id',
+      outbox: '++id, collection, docId, timestamp',
+      bancas: 'id, ownerUid, name',
+      memberships: 'id, bancaId, userUid, role, status',
+      invitations: 'id, bancaId, targetPhone, status, ownerUid'
+    });
+
+    this.version(11).stores({
+      users: '++id, phone, pin, firebaseUid',
+      products: '++id, name, quantity, barcode, bancaId',
+      sales: '++id, timestamp, status, syncStatus, bancaId',
+      debts: '++id, type, customerName, status, timestamp, bancaId',
+      history: '++id, timestamp, type, bancaId',
+      documents: '++id, type, number, timestamp, saleId',
+      metrics: '++id',
+      outbox: '++id, collection, docId, timestamp, state, operationId',
+      bancas: 'id, ownerUid, name',
+      memberships: 'id, bancaId, userUid, role, status',
+      invitations: 'id, bancaId, targetPhone, status, ownerUid'
+    });
+
+    this.version(12).stores({
+      users: '++id, phone, pin, firebaseUid',
+      products: '++id, name, quantity, barcode, bancaId',
+      sales: '++id, timestamp, status, syncStatus, bancaId',
+      debts: '++id, type, customerName, status, timestamp, bancaId',
+      history: '++id, timestamp, type, bancaId',
+      documents: '++id, type, number, timestamp, saleId',
+      metrics: '++id',
+      outbox: '++id, collection, docId, timestamp, state, operationId',
+      bancas: 'id, ownerUid, name',
+      memberships: 'id, bancaId, userUid, role, status',
+      invitations: 'id, bancaId, targetPhone, status, ownerUid'
+    });
+
+    this.version(13).stores({
+      users: '++id, phone, pin, firebaseUid',
+      products: '++id, name, quantity, barcode, bancaId',
+      sales: '++id, timestamp, status, syncStatus, bancaId',
+      debts: '++id, type, customerName, status, timestamp, bancaId',
+      history: '++id, timestamp, type, bancaId',
+      documents: '++id, type, number, timestamp, saleId',
+      metrics: '++id',
+      outbox: '++id, collection, docId, timestamp, state, operationId',
+      bancas: 'id, ownerUid, name',
+      memberships: 'id, bancaId, userUid, role, status',
+      invitations: 'id, bancaId, targetPhone, status, ownerUid'
+    });
+
+    this.version(14).stores({
+      users: '++id, phone, pin, firebaseUid',
+      products: '++id, name, quantity, barcode, bancaId',
+      sales: '++id, timestamp, status, syncStatus, bancaId',
+      debts: '++id, type, customerName, status, timestamp, bancaId',
+      history: '++id, timestamp, type, bancaId',
+      documents: '++id, type, number, timestamp, saleId',
+      metrics: '++id',
+      outbox: '++id, collection, docId, timestamp, state, operationId',
+      bancas: 'id, ownerUid, name',
+      memberships: 'id, bancaId, userUid, role, status',
+      invitations: 'id, bancaId, targetPhone, status, ownerUid',
+      syncLogs: '++id, timestamp, type, category, status, collectionName, docId, origin, outboxState'
+    });
+
+    this.version(15).stores({
+      users: '++id, phone, pin, firebaseUid',
+      products: '++id, name, quantity, barcode, bancaId',
+      sales: '++id, timestamp, status, syncStatus, bancaId',
+      debts: '++id, type, customerName, status, timestamp, bancaId',
+      history: '++id, timestamp, type, bancaId',
+      documents: '++id, type, number, timestamp, saleId',
+      metrics: '++id',
+      outbox: '++id, collection, docId, timestamp, state, operationId',
+      bancas: 'id, ownerUid, name',
+      memberships: 'id, bancaId, userUid, role, status',
+      invitations: 'id, bancaId, targetPhone, status, ownerUid',
+      syncLogs: '++id, timestamp, type, category, status, collectionName, docId, origin, outboxState',
+      lilas_movements: 'id, userUid, timestamp, type, operationType, bancaId'
+    });
+
+    this.version(16).stores({
+      users: '++id, phone, pin, firebaseUid, docId',
+      products: '++id, name, quantity, barcode, bancaId, docId',
+      sales: '++id, timestamp, status, syncStatus, bancaId, docId',
+      debts: '++id, type, customerName, status, timestamp, bancaId, docId',
+      history: '++id, timestamp, type, bancaId, docId',
+      documents: '++id, type, number, timestamp, saleId, docId',
+      metrics: '++id',
+      outbox: '++id, collection, docId, timestamp, state, operationId',
+      bancas: 'id, ownerUid, name, docId',
+      memberships: 'id, bancaId, userUid, role, status, docId',
+      invitations: 'id, bancaId, targetPhone, status, ownerUid, docId',
+      syncLogs: '++id, timestamp, type, category, status, collectionName, docId, origin, outboxState',
+      lilas_movements: 'id, userUid, timestamp, type, operationType, bancaId, docId'
+    });
+
+
+    // Generate unique numeric IDs to prevent conflicts across devices
+    let lastId = 0;
+    const generateUniqueId = () => {
+      const ts = Date.now();
+      const rand = Math.floor(Math.random() * 1000);
+      let id = ts * 1000 + rand;
+      if (id <= lastId) {
+        id = lastId + 1;
+      }
+      lastId = id;
+      return id;
+    };
+
+    let notifyChangeTimer: any = null;
+    const notifyChange = (_force?: boolean) => {
+      if (notifyChangeTimer) clearTimeout(notifyChangeTimer);
+      const delay = _force ? 30 : 80;
+      notifyChangeTimer = setTimeout(() => {
+        Dexie.ignoreTransaction(() => {
+          writeCallbacks.forEach(cb => {
+            try {
+              cb();
+            } catch (e) {
+              console.error('Error in write callback:', e);
+            }
+          });
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('trigger-cloud-push-only'));
+          }
+        });
+      }, delay);
+    };
+
+    // Robust context helper to identify cloud-initiated writes vs local user actions.
+    // IMPORTANT: Never use the global `isLiveSyncingFromCloud` flag for creating/updating business records,
+    // because background pulls/snapshots are async and would misclassify concurrent local sales/stock/debts as cloud writes!
+    const isCloudOperation = (mods: any, obj?: any): boolean => {
+      if (!mods) return false;
+      // 1. Explicit cloud write indicator on modifications or object
+      if (mods._isCloudWrite === true || mods._isCloudWrite === 'true') {
+        delete mods._isCloudWrite;
+        return true;
+      }
+      // 2. Explicit sync confirmation (e.g. sync engine marking records synced)
+      if (mods.syncStatus === 'synced') {
+        return true;
+      }
+      // 3. Object was marked as cloud write and mods only touch metadata
+      if (obj && (obj._isCloudWrite === true || obj._isCloudWrite === 'true')) {
+        const modKeys = Object.keys(mods).filter(k => k !== '_isCloudWrite');
+        const isOnlyMetadata = modKeys.every(k => k === 'syncStatus' || k === 'updatedAt' || k === 'lastSyncAt');
+        if (isOnlyMetadata) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const trackOutbox = (
+      collection: string,
+      docId: string,
+      operation: 'create' | 'update' | 'delete',
+      payload: any,
+      _transaction?: any,
+      bancaId?: string
+    ) => {
+      const safePayload = JSON.parse(JSON.stringify(payload));
+      delete safePayload._isCloudWrite;
+      const operationId = `${collection}_${docId}_${operation}_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+      
+      let currentUid: string | undefined = undefined;
+      try {
+        const uStr = safeLocalStorage.getItem('minha_banca_user');
+        if (uStr) currentUid = JSON.parse(uStr)?.firebaseUid;
+      } catch (e) {}
+
+      const effectiveUid = currentUid || safePayload.operatorUid || safePayload.userId;
+      if (effectiveUid && String(effectiveUid).startsWith('demo-uid-')) {
+        return; // Do not queue demo records into cloud outbox
+      }
+
+      const opRecord: OutboxOperation = {
+        operationId,
+        userId: effectiveUid,
+        collection,
+        docId: String(docId),
+        operation,
+        payload: safePayload,
+        state: 'PENDING',
+        attempts: 0,
+        bancaId: bancaId || safePayload.bancaId || undefined,
+        timestamp: Date.now()
+      };
+
+      const writeToOutbox = () => {
+        if (this.outbox) {
+          Dexie.ignoreTransaction(async () => {
+            try {
+              // Deduplicate outbox: remove any existing non-synced operations for the same document
+              const existingOps = await this.outbox!
+                .where('docId')
+                .equals(String(docId))
+                .filter(op => op.collection === collection && op.state !== 'SYNCED')
+                .toArray();
+              
+              if (existingOps.length > 0) {
+                // If an earlier operation was 'create' and this is 'update', keep 'create' with the latest merged payload
+                if (operation === 'update' && existingOps.some(ex => ex.operation === 'create')) {
+                  opRecord.operation = 'create';
+                }
+                // Accumulate stock deltas across deduplicated operations
+                if (collection === 'products' && typeof opRecord.payload?._stockDelta === 'number') {
+                  let accumulatedDelta = 0;
+                  for (const ex of existingOps) {
+                    if (typeof ex.payload?._stockDelta === 'number') {
+                      accumulatedDelta += ex.payload._stockDelta;
+                    }
+                  }
+                  opRecord.payload._stockDelta += accumulatedDelta;
+                }
+                await Promise.all(existingOps.map(op => this.outbox!.delete(op.id!)));
+              }
+
+              await this.outbox!.add(opRecord).catch(err => {
+                console.warn('Failed to add outbox operation:', err);
+              });
+
+              if (collection === 'sales') {
+                console.log('[SALE_QUEUE]', opRecord);
+              }
+            } catch (e) {
+              console.warn('Outbox write exception:', e);
+            }
+          });
+        }
+      };
+
+      writeToOutbox();
+    };
+
+
+    // Creating hooks: assign high-entropy unique numeric IDs and notify sync
+    this.users.hook('creating', (_primKey, obj) => {
+      const isCloud = isCloudOperation(obj);
+      if (!obj.id) {
+        obj.id = generateUniqueId();
+      }
+      if (!obj.updatedAt) {
+        obj.updatedAt = Date.now();
+      }
+      delete (obj as any)._isCloudWrite;
+      if (!isCloud) {
+        notifyChange(true);
+      }
+      return obj.id;
+    });
+    this.products.hook('creating', (_primKey, obj, transaction) => {
+      const isCloud = isCloudOperation(obj);
+      if (!obj.id) {
+        obj.id = generateUniqueId();
+      }
+      if (!obj.updatedAt) {
+        obj.updatedAt = Date.now();
+      }
+      if (!obj.syncStatus) {
+        obj.syncStatus = isCloud ? 'synced' : 'pending';
+      }
+      delete (obj as any)._isCloudWrite;
+      if (!isCloud) {
+        trackOutbox('products', String(obj.id), 'create', obj, transaction);
+        notifyChange(true);
+      }
+      return obj.id;
+    });
+    this.sales.hook('creating', (_primKey, obj, transaction) => {
+      const isCloud = isCloudOperation(obj);
+      if (!obj.id) {
+        obj.id = generateUniqueId();
+      }
+      if (!obj.updatedAt) {
+        obj.updatedAt = Date.now();
+      }
+      if (!obj.syncStatus) {
+        obj.syncStatus = isCloud ? 'synced' : 'pending';
+      }
+      delete (obj as any)._isCloudWrite;
+      if (!isCloud) {
+        trackOutbox('sales', String(obj.id), 'create', obj, transaction);
+        notifyChange(true);
+      }
+      return obj.id;
+    });
+    this.debts.hook('creating', (_primKey, obj, transaction) => {
+      const isCloud = isCloudOperation(obj);
+      if (!obj.id) {
+        obj.id = generateUniqueId();
+      }
+      if (!obj.updatedAt) {
+        obj.updatedAt = Date.now();
+      }
+      if (!obj.syncStatus) {
+        obj.syncStatus = isCloud ? 'synced' : 'pending';
+      }
+      delete (obj as any)._isCloudWrite;
+      if (!isCloud) {
+        trackOutbox('debts', String(obj.id), 'create', obj, transaction);
+        notifyChange(true);
+      }
+      return obj.id;
+    });
+    this.history.hook('creating', (_primKey, obj, transaction) => {
+      const isCloud = isCloudOperation(obj);
+      if (!obj.id) {
+        obj.id = generateUniqueId();
+      }
+      if (!obj.updatedAt) {
+        obj.updatedAt = Date.now();
+      }
+      if (!obj.syncStatus) {
+        obj.syncStatus = isCloud ? 'synced' : 'pending';
+      }
+      delete (obj as any)._isCloudWrite;
+      triggerMetricsRecalculation();
+      if (!isCloud) {
+        trackOutbox('history', String(obj.id), 'create', obj, transaction);
+        notifyChange(true);
+      }
+      return obj.id;
+    });
+    this.documents.hook('creating', (_primKey, obj, transaction) => {
+      const isCloud = isCloudOperation(obj);
+      if (!obj.id) {
+        obj.id = generateUniqueId();
+      }
+      if (!obj.updatedAt) {
+        obj.updatedAt = Date.now();
+      }
+      if (!obj.syncStatus) {
+        obj.syncStatus = isCloud ? 'synced' : 'pending';
+      }
+      delete (obj as any)._isCloudWrite;
+      if (!isCloud) {
+        trackOutbox('documents', String(obj.id), 'create', obj, transaction);
+        notifyChange(true);
+      }
+      return obj.id;
+    });
+
+    this.metrics.hook('creating', (_primKey, obj) => {
+      if (!obj.id) obj.id = 1; // Always id=1
+      if (!obj.updatedAt) obj.updatedAt = Date.now();
+      obj.syncStatus = 'synced';
+      delete (obj as any)._isCloudWrite;
+      // Metrics are an internal computed ledger summary; do NOT trigger notifyChange or cloud sync
+      return obj.id;
+    });
+
+    // Updating hooks: notify sync of updates with monotonically increasing timestamps to survive clock drift
+    this.users.hook('updating', (mods, _primKey, obj) => {
+      const isCloud = isCloudOperation(mods, obj);
+      if (isCloud || (mods as any).syncStatus === 'synced') {
+        (mods as any).syncStatus = 'synced';
+        delete (mods as any)._isCloudWrite;
+        return;
+      }
+      const oldUpdatedAt = Number(obj?.updatedAt) || 0;
+      (mods as any).updatedAt = Math.max(Date.now(), oldUpdatedAt + 1);
+      notifyChange(true);
+    });
+    this.products.hook('updating', function(mods, _primKey, obj, transaction) {
+      const isCloud = isCloudOperation(mods, obj);
+      const modKeys = Object.keys(mods).filter(k => k !== '_isCloudWrite');
+      if (isCloud || (mods as any).syncStatus === 'synced') {
+        (mods as any).syncStatus = 'synced';
+        delete (mods as any)._isCloudWrite;
+        return;
+      }
+      if (modKeys.length === 1 && modKeys[0] === 'syncStatus') {
+        return;
+      }
+      const oldUpdatedAt = Number(obj?.updatedAt) || 0;
+      (mods as any).updatedAt = Math.max(Date.now(), oldUpdatedAt + 1);
+      (mods as any).syncStatus = 'pending';
+      const payloadToSync = { ...obj, ...mods };
+      if ((mods as any).quantity !== undefined && (obj as any).quantity !== undefined) {
+        const delta = Number((mods as any).quantity) - Number((obj as any).quantity);
+        if (!isNaN(delta) && delta !== 0) {
+          (payloadToSync as any)._stockDelta = delta;
+        }
+      }
+      delete (payloadToSync as any)._isCloudWrite;
+      const targetDocId = String(_primKey || obj?.id || payloadToSync.id);
+      trackOutbox('products', targetDocId, 'update', payloadToSync, transaction, obj?.bancaId || payloadToSync.bancaId);
+      notifyChange(true);
+    });
+    this.sales.hook('updating', function(mods, _primKey, obj, transaction) {
+      const isCloud = isCloudOperation(mods, obj);
+      const modKeys = Object.keys(mods).filter(k => k !== '_isCloudWrite');
+      if (isCloud || (mods as any).syncStatus === 'synced') {
+        (mods as any).syncStatus = 'synced';
+        delete (mods as any)._isCloudWrite;
+        return;
+      }
+      if (modKeys.length === 1 && modKeys[0] === 'syncStatus') {
+        return;
+      }
+      const oldUpdatedAt = Number(obj?.updatedAt) || 0;
+      (mods as any).updatedAt = Math.max(Date.now(), oldUpdatedAt + 1);
+      (mods as any).syncStatus = 'pending';
+      const payloadToSync = { ...obj, ...mods };
+      delete (payloadToSync as any)._isCloudWrite;
+      const targetDocId = String(_primKey || obj?.id || payloadToSync.id);
+      trackOutbox('sales', targetDocId, 'update', payloadToSync, transaction, obj?.bancaId || payloadToSync.bancaId);
+      notifyChange(true);
+    });
+    this.debts.hook('updating', function(mods, _primKey, obj, transaction) {
+      const isCloud = isCloudOperation(mods, obj);
+      const modKeys = Object.keys(mods).filter(k => k !== '_isCloudWrite');
+      if (isCloud || (mods as any).syncStatus === 'synced') {
+        (mods as any).syncStatus = 'synced';
+        delete (mods as any)._isCloudWrite;
+        return;
+      }
+      if (modKeys.length === 1 && modKeys[0] === 'syncStatus') {
+        return;
+      }
+      const oldUpdatedAt = Number(obj?.updatedAt) || 0;
+      (mods as any).updatedAt = Math.max(Date.now(), oldUpdatedAt + 1);
+      (mods as any).syncStatus = 'pending';
+      const payloadToSync = { ...obj, ...mods };
+      delete (payloadToSync as any)._isCloudWrite;
+      const targetDocId = String(_primKey || obj?.id || payloadToSync.id);
+      trackOutbox('debts', targetDocId, 'update', payloadToSync, transaction, obj?.bancaId || payloadToSync.bancaId);
+      notifyChange(true);
+    });
+    this.history.hook('updating', function(mods, _primKey, obj, transaction) {
+      const isCloud = isCloudOperation(mods, obj);
+      const modKeys = Object.keys(mods).filter(k => k !== '_isCloudWrite');
+      if (isCloud || (mods as any).syncStatus === 'synced') {
+        (mods as any).syncStatus = 'synced';
+        delete (mods as any)._isCloudWrite;
+        return;
+      }
+      if (modKeys.length === 1 && modKeys[0] === 'syncStatus') {
+        return;
+      }
+      triggerMetricsRecalculation();
+      const oldUpdatedAt = Number(obj?.updatedAt) || 0;
+      (mods as any).updatedAt = Math.max(Date.now(), oldUpdatedAt + 1);
+      (mods as any).syncStatus = 'pending';
+      const payloadToSync = { ...obj, ...mods };
+      delete (payloadToSync as any)._isCloudWrite;
+      trackOutbox('history', String(obj.id), 'update', payloadToSync, transaction, obj.bancaId);
+      notifyChange(true);
+    });
+    this.documents.hook('updating', function(mods, _primKey, obj, transaction) {
+      const isCloud = isCloudOperation(mods, obj);
+      const modKeys = Object.keys(mods).filter(k => k !== '_isCloudWrite');
+      if (isCloud || (mods as any).syncStatus === 'synced') {
+        (mods as any).syncStatus = 'synced';
+        delete (mods as any)._isCloudWrite;
+        return;
+      }
+      if (modKeys.length === 1 && modKeys[0] === 'syncStatus') {
+        return;
+      }
+      const oldUpdatedAt = Number(obj?.updatedAt) || 0;
+      (mods as any).updatedAt = Math.max(Date.now(), oldUpdatedAt + 1);
+      (mods as any).syncStatus = 'pending';
+      const payloadToSync = { ...obj, ...mods };
+      delete (payloadToSync as any)._isCloudWrite;
+      trackOutbox('documents', String(obj.id), 'update', payloadToSync, transaction, obj.bancaId);
+      notifyChange(true);
+    });
+
+    this.metrics.hook('updating', (mods, _primKey, _obj) => {
+      // Metrics are an internal computed ledger summary; do NOT trigger notifyChange or cloud sync
+      (mods as any).syncStatus = 'synced';
+    });
+
+    // Deleting hooks: notify sync of deletions and track them
+    this.users.hook('deleting', (primKey) => {
+      if (!isLiveSyncingFromCloud) {
+        trackDeletion('users', primKey);
+        notifyChange();
+      }
+    });
+    this.products.hook('deleting', (primKey) => {
+      if (!isLiveSyncingFromCloud) {
+        trackDeletion('products', primKey);
+        notifyChange();
+      }
+    });
+    this.sales.hook('deleting', (primKey) => {
+      if (!isLiveSyncingFromCloud) {
+        trackDeletion('sales', primKey);
+        notifyChange();
+      }
+    });
+    this.debts.hook('deleting', (primKey) => {
+      if (!isLiveSyncingFromCloud) {
+        trackDeletion('debts', primKey);
+        notifyChange();
+      }
+    });
+    this.history.hook('deleting', (primKey) => {
+      if (!isLiveSyncingFromCloud) {
+        trackDeletion('history', primKey);
+        triggerMetricsRecalculation();
+        notifyChange();
+      }
+    });
+    this.documents.hook('deleting', (primKey) => {
+      if (!isLiveSyncingFromCloud) {
+        trackDeletion('documents', primKey);
+        notifyChange();
+      }
+    });
+  }
+}
+
+export const db = new MinhaBancaDB();
+
+// Self-healing: scrub any legacy _isCloudWrite keys from existing records in IndexedDB
+if (typeof window !== 'undefined') {
+  setTimeout(() => {
+    Dexie.ignoreTransaction(async () => {
+      try {
+        setLiveSyncingFromCloud(true);
+        const tables = [db.products, db.sales, db.debts, db.history, db.documents, db.metrics];
+        for (const table of tables) {
+          const records = await table.toArray();
+          for (const rec of records) {
+            if ((rec as any)._isCloudWrite !== undefined) {
+              delete (rec as any)._isCloudWrite;
+              await (table as any).put(rec);
+            }
+          }
+        }
+      } catch (e) {
+        // Non-fatal
+      } finally {
+        setLiveSyncingFromCloud(false);
+      }
+    });
+  }, 1000);
+}
+
+export interface DeletionRecord {
+  collection: string;
+  id: string;
+  deletedAt: number;
+}
+
+function getDeletionKey(): string {
+  try {
+    const userStr = safeLocalStorage.getItem('minha_banca_user');
+    if (userStr) {
+      const u = JSON.parse(userStr);
+      if (u && u.firebaseUid) return `minha_banca_deleted_records_${u.firebaseUid}`;
+    }
+  } catch (e) {}
+  return 'minha_banca_deleted_records';
+}
+
+/**
+ * Safely registers a deletion to the local queue so it can be pushed incrementally.
+ * Prevents catastrophic cloud-clearing events when a device syncs with empty/partial tables.
+ */
+export function trackDeletion(collectionName: string, id: any) {
+  if (isLiveSyncingFromCloud) return;
+  try {
+    const key = getDeletionKey();
+    const queueStr = safeLocalStorage.getItem(key);
+    const queue: DeletionRecord[] = queueStr ? JSON.parse(queueStr) : [];
+    const idStr = String(id);
+    if (!queue.some(d => d.collection === collectionName && d.id === idStr)) {
+      queue.push({
+        collection: collectionName,
+        id: idStr,
+        deletedAt: Date.now()
+      });
+      safeLocalStorage.setItem(key, JSON.stringify(queue));
+      console.log(`[DeletionTracker] Tracked local deletion of ${collectionName}/${idStr}`);
+    }
+  } catch (err) {
+    console.error('Failed to track deletion in safeLocalStorage:', err);
+  }
+}
+
+export function getPendingDeletions(): DeletionRecord[] {
+  try {
+    const key = getDeletionKey();
+    const queueStr = safeLocalStorage.getItem(key);
+    return queueStr ? JSON.parse(queueStr) : [];
+  } catch (err) {
+    console.error('Failed to get pending deletions:', err);
+    return [];
+  }
+}
+
+export function clearPendingDeletion(collectionName: string, id: string) {
+  try {
+    const key = getDeletionKey();
+    const queueStr = safeLocalStorage.getItem(key);
+    if (!queueStr) return;
+    const queue: DeletionRecord[] = JSON.parse(queueStr);
+    const idStr = String(id);
+    const filtered = queue.filter(d => !(d.collection === collectionName && d.id === idStr));
+    safeLocalStorage.setItem(key, JSON.stringify(filtered));
+    console.log(`[DeletionTracker] Cleared pending deletion of ${collectionName}/${idStr}`);
+  } catch (err) {
+    console.error('Failed to clear pending deletion:', err);
+  }
+}
+
+/**
+ * Recovers any outbox operations that were left in 'IN_FLIGHT' for too long (e.g. crash, tab close, network hang)
+ * and resets them back to 'PENDING'.
+ */
+export async function recoverStaleInFlightOperations(maxAgeMs = 8000): Promise<number> {
+  try {
+    const now = Date.now();
+    const allOps = await db.outbox.toArray();
+    let recoveredCount = 0;
+
+    for (const op of allOps) {
+      if (
+        op.state === 'IN_FLIGHT' &&
+        (now - (op.lastAttemptAt || 0) > maxAgeMs || !op.lastAttemptAt)
+      ) {
+        await db.outbox.update(op.id!, {
+          state: 'PENDING',
+          lastError: 'Recuperado de tentativa anterior que excedeu tempo limite'
+        });
+        recoveredCount++;
+      } else if (!op.state) {
+        // Migration of legacy ops without state
+        await db.outbox.update(op.id!, {
+          state: 'PENDING',
+          attempts: 0
+        });
+      }
+    }
+    if (recoveredCount > 0) {
+      console.log(`[OutboxRecovery] Recovered ${recoveredCount} stale IN_FLIGHT operations back to PENDING`);
+    }
+    return recoveredCount;
+  } catch (e) {
+    console.warn('[OutboxRecovery] Error recovering stale ops:', e);
+    return 0;
+  }
+}
+
+/**
+ * Returns all pending outbox operations sorted by timestamp
+ */
+export async function getPendingOutboxOperations(): Promise<OutboxOperation[]> {
+  try {
+    await recoverStaleInFlightOperations();
+    const ops = await db.outbox.toArray();
+    return ops.filter(op => op.state !== 'SYNCED' && op.state !== 'FATAL_ERROR');
+  } catch (e) {
+    console.error('[Outbox] Failed to get pending operations:', e);
+    return [];
+  }
+}
+
+/**
+ * Returns outbox stats broken down by state
+ */
+export async function getOutboxStats() {
+  try {
+    const ops = await db.outbox.toArray();
+    let pending = 0;
+    let inFlight = 0;
+    let synced = 0;
+    let retryableError = 0;
+    let fatalError = 0;
+
+    for (const op of ops) {
+      const state = op.state || 'PENDING';
+      if (state === 'PENDING') pending++;
+      else if (state === 'IN_FLIGHT') inFlight++;
+      else if (state === 'SYNCED') synced++;
+      else if (state === 'RETRYABLE_ERROR') retryableError++;
+      else if (state === 'FATAL_ERROR') fatalError++;
+    }
+
+    return {
+      total: ops.length,
+      pending,
+      inFlight,
+      synced,
+      retryableError,
+      fatalError,
+      operations: ops
+    };
+  } catch (e) {
+    return {
+      total: 0,
+      pending: 0,
+      inFlight: 0,
+      synced: 0,
+      retryableError: 0,
+      fatalError: 0,
+      operations: []
+    };
+  }
+}
+
+/**
+ * Clears old already-synced operations from outbox
+ */
+export async function clearSyncedOutbox(): Promise<void> {
+  try {
+    const syncedOps = await db.outbox.filter(op => op.state === 'SYNCED').toArray();
+    for (const op of syncedOps) {
+      if (op.id) {
+        await db.outbox.delete(op.id);
+      }
+    }
+  } catch (e) {
+    console.warn('[Outbox] Error clearing synced ops:', e);
+  }
+}
+
+/**
+ * Automatically prunes excess storage (synced outbox operations, old documents)
+ * when browser quota pressure or QuotaExceededError is detected.
+ */
+export async function cleanupExcessStorage(): Promise<void> {
+  try {
+    // 1. Clear outbox entries that have already synced or are older than 7 days
+    const now = Date.now();
+    const sevenDaysAgo = now - (7 * 24 * 60 * 60 * 1000);
+    const outboxOps = await db.outbox.toArray().catch(() => []);
+    const opsToDelete = outboxOps.filter(op => 
+      op.state === 'SYNCED' || 
+      (op.timestamp && op.timestamp < sevenDaysAgo && (op.attempts || 0) > 5)
+    );
+    for (const op of opsToDelete) {
+      if (op.id) await db.outbox.delete(op.id).catch(() => {});
+    }
+
+    // 2. Clear old generated documents older than 30 days if any
+    const thirtyDaysAgo = now - (30 * 24 * 60 * 60 * 1000);
+    const docs = await db.documents.toArray().catch(() => []);
+    const docsToDelete = docs.filter(d => {
+      const ts = d.timestamp instanceof Date ? d.timestamp.getTime() : Number(d.timestamp);
+      return ts && ts < thirtyDaysAgo;
+    });
+    for (const doc of docsToDelete) {
+      if (doc.id) await db.documents.delete(doc.id).catch(() => {});
+    }
+
+    // 3. Request persistent storage from browser if available
+    if (typeof navigator !== 'undefined' && (navigator as any).storage && (navigator as any).storage.persist) {
+      (navigator as any).storage.persist().catch(() => {});
+    }
+  } catch (err) {
+    console.warn('[Storage] Error during storage cleanup:', err);
+  }
+}
+
+/**
+ * Completely clears all local data from Dexie DB, localStorage, and sessionStorage.
+ * Used during logout or when switching accounts to ensure absolute isolation.
+ */
+export async function clearAllData() {
+  console.log('Starting absolute data wipe for account isolation...');
+  
+  // Disable live sync callbacks during the wipe to prevent accidental cloud deletion
+  isLiveSyncingFromCloud = true;
+  
+  try {
+    // 1. Clear Dexie Tables
+    try {
+      console.log('Clearing all tables for absolute isolation...');
+      await db.users.clear().catch(e => console.error('Failed to clear users:', e));
+      await db.products.clear().catch(e => console.error('Failed to clear products:', e));
+      await db.sales.clear().catch(e => console.error('Failed to clear sales:', e));
+      await db.debts.clear().catch(e => console.error('Failed to clear debts:', e));
+      await db.history.clear().catch(e => console.error('Failed to clear history:', e));
+      await db.documents.clear().catch(e => console.error('Failed to clear documents:', e));
+      await db.metrics.clear().catch(e => console.error('Failed to clear metrics:', e));
+      await db.bancas.clear().catch(e => console.error('Failed to clear bancas:', e));
+      await db.memberships.clear().catch(e => console.error('Failed to clear memberships:', e));
+      await db.invitations.clear().catch(e => console.error('Failed to clear invitations:', e));
+      await db.outbox.clear().catch(e => console.error('Failed to clear outbox:', e));
+      if (db.syncLogs) await db.syncLogs.clear().catch(e => console.error('Failed to clear syncLogs:', e));
+      console.log('Tables cleared successfully.');
+    } catch (err) {
+      console.error('Unexpected error during table clear:', err);
+    }
+
+    // 2. Clear Storage
+    try {
+      console.log('Clearing local/session storage...');
+      const userKey = 'minha_banca_user';
+      localStorage.removeItem(userKey);
+      sessionStorage.clear();
+      
+      // Clear every single key in localStorage to be 100% sure
+      const keys = Object.keys(localStorage);
+      for (const key of keys) {
+        localStorage.removeItem(key);
+      }
+      
+      // Clear any pending deletion tracking queue as well!
+      safeLocalStorage.removeItem('minha_banca_deleted_records');
+      
+      console.log('Storage cleared successfully.');
+    } catch (err) {
+      console.warn('Failed to clear storage:', err);
+    }
+
+    console.log('Absolute data wipe completed.');
+    invalidateLiveQueryCache();
+  } finally {
+    activeSyncsCounter = 0;
+    isLiveSyncingFromCloud = false;
+  }
+}
+
+// In-memory cache for Live Query results to prevent momentary "00" flicker on tab switches or component re-renders
+const liveQueryMemoryCache = new Map<string, any>();
+
+export function invalidateLiveQueryCache() {
+  liveQueryMemoryCache.clear();
+}
+
+// Reactive Hook for Dexie Live Queries in React
+export function useLiveQuery<T>(
+  querier: () => Promise<T> | T,
+  deps: any[] = [],
+  defaultValue: T
+): T {
+  const querierKey = querier.toString();
+  const cacheKey = querierKey + (deps.length > 0 ? JSON.stringify(deps) : '');
+
+  const [value, setValue] = useState<T>(() => {
+    if (liveQueryMemoryCache.has(cacheKey)) {
+      const cached = liveQueryMemoryCache.get(cacheKey);
+      if (cached !== undefined) return cached;
+    }
+    return defaultValue;
+  });
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const handleSyncRefresh = () => {
+      Dexie.ignoreTransaction(async () => {
+        try {
+          const res = await querier();
+          if (isMounted && res !== undefined) {
+            liveQueryMemoryCache.set(cacheKey, res);
+            setValue(res);
+          }
+        } catch (e) {}
+      });
+    };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('dexie-sync-completed', handleSyncRefresh);
+    }
+
+    const observable = liveQuery(querier);
+    const subscription = observable.subscribe({
+      next: (val) => {
+        if (isMounted && val !== undefined) {
+          liveQueryMemoryCache.set(cacheKey, val);
+          setValue(val);
+        }
+      },
+      error: (err) => console.error('useLiveQuery error:', err),
+    });
+
+    return () => {
+      isMounted = false;
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('dexie-sync-completed', handleSyncRefresh);
+      }
+      subscription.unsubscribe();
+    };
+  }, deps);
+
+  return value;
+}
+
+// In-memory fallback for financial metrics if storage quota is constrained
+let inMemoryMetrics: FinancialMetrics = {
+  id: 1,
+  availableBalance: 0,
+  totalProfit: 0,
+  workingCapital: 0,
+  updatedAt: Date.now(),
+  syncStatus: 'synced'
+};
+
+// Helpers to calculate financial indicators reactively
+export async function applyFinancialImpact(balanceImpact: number, profitImpact: number) {
+  return Dexie.ignoreTransaction(async () => {
+    let metrics: FinancialMetrics | undefined;
+    try {
+      metrics = await db.metrics.get(1);
+    } catch (e) {}
+    if (!metrics) {
+      metrics = inMemoryMetrics || { id: 1, availableBalance: 0, totalProfit: 0, workingCapital: 0 };
+    }
+    
+    // Incrementally update
+    metrics.availableBalance = Math.max(0, metrics.availableBalance + balanceImpact);
+    metrics.totalProfit = Math.max(0, metrics.totalProfit + profitImpact);
+    metrics.workingCapital = Math.max(0, metrics.availableBalance - metrics.totalProfit);
+    metrics.updatedAt = Date.now();
+    metrics.syncStatus = 'synced';
+
+    inMemoryMetrics = { ...metrics };
+    
+    try {
+      await db.metrics.put({ ...metrics, _isCloudWrite: true });
+    } catch (e: any) {
+      console.warn('[Metrics] Storage quota reached updating metrics, kept in memory cache:', e);
+      cleanupExcessStorage().catch(() => {});
+    }
+  });
+}
+
+export async function recalculateFinancialMetrics(): Promise<FinancialMetrics> {
+  return Dexie.ignoreTransaction(async () => {
+    let historyLogs: FinancialLog[] = [];
+    try {
+      historyLogs = await db.history.toArray();
+    } catch (e) {
+      console.warn('Failed to read history for metrics calculation:', e);
+    }
+    
+    let availableBalance = 0;
+    let totalProfit = 0;
+
+    if (historyLogs.length > 0) {
+      for (const log of historyLogs) {
+        if (!(log as any).deleted) {
+          availableBalance += (Number(log.balanceImpact) || 0);
+          totalProfit += (Number(log.profitImpact) || 0);
+        }
+      }
+    } else {
+      // If history has not yet synced or is empty, use inMemoryMetrics if available rather than sales alone,
+      // because sales alone lacks all withdrawals, expenses, adjustments, and debt payments.
+      if (inMemoryMetrics && inMemoryMetrics.availableBalance > 0) {
+        availableBalance = inMemoryMetrics.availableBalance;
+        totalProfit = inMemoryMetrics.totalProfit;
+      }
+    }
+
+    const roundedBal = Math.round(availableBalance * 100) / 100;
+    const roundedProfit = Math.round(totalProfit * 100) / 100;
+
+    // Ensure values don't go below 0 inappropriately or represent correct ledger
+    const computed: FinancialMetrics = {
+      id: 1,
+      availableBalance: Math.max(0, roundedBal),
+      totalProfit: Math.max(0, roundedProfit),
+      workingCapital: Math.max(0, Math.round((roundedBal - roundedProfit) * 100) / 100),
+      updatedAt: Date.now(),
+      syncStatus: 'synced'
+    };
+
+    inMemoryMetrics = { ...computed };
+
+    try {
+      await db.metrics.put({ ...computed, _isCloudWrite: true });
+    } catch (putErr: any) {
+      console.warn('[Metrics] Storage quota reached persisting metrics to IndexedDB, using memory cache:', putErr);
+      cleanupExcessStorage().catch(() => {});
+    }
+
+    return computed;
+  });
+}
+
+export async function calculateFinancials() {
+  return Dexie.ignoreTransaction(async () => {
+    let metrics: FinancialMetrics | undefined;
+    try {
+      metrics = await db.metrics.get(1);
+    } catch (e) {}
+    if (!metrics) {
+      metrics = inMemoryMetrics || await recalculateFinancialMetrics();
+    }
+    return {
+      availableBalance: metrics.availableBalance || 0,
+      totalProfit: metrics.totalProfit || 0,
+      workingCapital: metrics.workingCapital || 0
+    };
+  });
+}
