@@ -1,0 +1,86 @@
+[
+ {
+  "capability": "code",
+  "source": "GitHub App-Minha-Banca (React + Vite + Express)",
+  "outcome": "migrate",
+  "status": "verified",
+  "next_action": "Run the original app screens inside this project with Firebase calls replaced by Lovable Cloud"
+ },
+ {
+  "capability": "schema",
+  "source": "Firestore (firestore.rules, firebase-blueprint.json)",
+  "outcome": "migrate",
+  "status": "verified",
+  "next_action": "Document store table in Lovable Cloud with access rules ported from firestore.rules"
+ },
+ {
+  "capability": "records",
+  "source": "Firestore",
+  "outcome": "migrate",
+  "status": "partial: repo backup imported, fresh export pending",
+  "next_action": "User exports Firestore collections as JSON; import through the record filter"
+ },
+ {
+  "capability": "auth identities",
+  "source": "Firebase Auth (phone@minhabanca.app + PIN-derived password)",
+  "outcome": "migrate",
+  "status": "verified for new accounts; 27 imported accounts keep phone + PIN",
+  "next_action": "Recreate accounts from imported user profiles with the same phone + PIN login; map old Firebase UIDs"
+ },
+ {
+  "capability": "authorization",
+  "source": "firestore.rules + hardcoded admin phones/emails",
+  "outcome": "migrate",
+  "status": "verified",
+  "next_action": "Row level security function mirroring rules; admin role table"
+ },
+ {
+  "capability": "uploaded file bytes",
+  "source": "Firebase Storage (avatar photos)",
+  "outcome": "migrate",
+  "status": "pending",
+  "next_action": "New uploads go to Lovable Cloud storage; existing photos need export"
+ },
+ {
+  "capability": "server API routes",
+  "source": "server.ts Express (/api/*)",
+  "outcome": "migrate",
+  "status": "verified",
+  "next_action": "Port to TanStack server routes"
+ },
+ {
+  "capability": "AI receipt verification",
+  "source": "Gemini via GEMINI_API_KEY",
+  "outcome": "replace with Lovable AI",
+  "status": "implemented, not live-tested",
+  "next_action": "Use Lovable AI gateway for /api/verify-payment"
+ },
+ {
+  "capability": "web push notifications",
+  "source": "web-push with vapid.json",
+  "outcome": "preserve",
+  "status": "pending VAPID keys",
+  "next_action": "Worker-compatible push sender with existing VAPID keys"
+ },
+ {
+  "capability": "PWA / Android (Capacitor)",
+  "source": "public/sw.js, android/",
+  "outcome": "preserve web only",
+  "status": "pending",
+  "next_action": "Android build stays in the original repo; service worker disabled in preview"
+ },
+ {
+  "capability": "cutover",
+  "source": "Cloudflare/Vercel deploy",
+  "outcome": "publish on Lovable",
+  "status": "pending",
+  "next_action": "Publish after verification"
+ },
+ {
+  "capability": "verification",
+  "source": "-",
+  "outcome": "verify",
+  "status": "verified signup, login, product save, isolation",
+  "next_action": "Sign up, create product/sale, reload, confirm in Cloud"
+ }
+]

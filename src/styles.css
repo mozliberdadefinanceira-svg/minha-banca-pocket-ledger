@@ -2,6 +2,721 @@
 @source "../src";
 @import "tw-animate-css";
 
+/* ===== Minha Banca design (migrated) ===== */
+
+/* ==========================================================================
+   1. PRIMARY COLOR & TONAL SYSTEM
+      - Cinza:   #808080
+      - Violeta: #7F00FF
+      - Rosa:    #FF97CF
+      Balanced Architecture:
+      - COR DE FUNDO = #F3EDE2 100% preservado no tema claro (#121212 no escuro)
+      - COR PRINCIPAL = destaque em cabeçalhos, card principal de saldo, bordas
+        estruturais e faixas superiores dos cards, abas ativas, botões principais
+        e indicadores
+      - ABAS CLICÁVEIS = todas visíveis quando inativas e com forte destaque
+        quando ativas, preservando as cores próprias de cada secção
+      - CORES FUNCIONAIS = verde (lucro/sucesso), vermelho (dívidas/erro),
+        amarelo/âmbar (estoque/avisos), azul (histórico/info)
+   ========================================================================== */
+
+:root,
+html[data-primary-color="cinza"] {
+  --app-primary: #808080;
+  --app-primary-rgb: 128, 128, 128;
+  --app-primary-hover: #6B6B6B;
+  --app-primary-active: #545454;
+  --app-primary-text: #4B5563;
+  --app-on-primary: #FFFFFF;
+
+  /* Hero & Header Solid Primary Surface */
+  --structural-bg: #808080;
+  --structural-border: #6B6B6B;
+  --structural-text-primary: #FFFFFF;
+  --structural-text-secondary: #F3F4F6;
+  --structural-shadow: 0 4px 14px rgba(128, 128, 128, 0.14);
+
+  /* Card Structural Framing */
+  --card-border-primary: rgba(128, 128, 128, 0.42);
+  --card-top-accent: #808080;
+
+  /* Gradients */
+  --app-grad-from: #808080;
+  --app-grad-via: #666666;
+  --app-grad-to: #4A4A4A;
+
+  /* Soft Primary Tint Palette */
+  --app-primary-50: #F4F4F5;
+  --app-primary-100: #E4E4E7;
+  --app-primary-200: #D4D4D8;
+  --app-primary-300: #A1A1AA;
+  --app-primary-400: #808080;
+  --app-primary-500: #808080;
+  --app-primary-600: #6B6B6B;
+  --app-primary-700: #52525B;
+  --app-primary-800: #3F3F46;
+  --app-primary-900: #27272A;
+  --app-primary-950: #18181B;
+
+  /* Chart Strokes */
+  --chart-sales-stroke: #52525B;
+  --chart-profit-stroke: #16A34A;
+  --chart-grid-stroke: #E5E7EB;
+  --chart-dot-stroke: #FFFFFF;
+}
+
+html[data-primary-color="roxo"] {
+  --app-primary: #7F00FF;
+  --app-primary-rgb: 127, 0, 255;
+  --app-primary-hover: #6900D4;
+  --app-primary-active: #5400AA;
+  --app-primary-text: #7F00FF;
+  --app-on-primary: #FFFFFF;
+
+  /* Hero & Header Solid Primary Surface */
+  --structural-bg: #7F00FF;
+  --structural-border: #6600CC;
+  --structural-text-primary: #FFFFFF;
+  --structural-text-secondary: #F5EBFF;
+  --structural-shadow: 0 6px 18px rgba(127, 0, 255, 0.14);
+
+  /* Card Structural Framing */
+  --card-border-primary: rgba(127, 0, 255, 0.36);
+  --card-top-accent: #7F00FF;
+
+  /* Gradients */
+  --app-grad-from: #7F00FF;
+  --app-grad-via: #6600CC;
+  --app-grad-to: #4A0094;
+
+  /* Soft Primary Tint Palette */
+  --app-primary-50: #F6F0FF;
+  --app-primary-100: #EDE0FF;
+  --app-primary-200: #DBC2FF;
+  --app-primary-300: #C299FF;
+  --app-primary-400: #A366FF;
+  --app-primary-500: #7F00FF;
+  --app-primary-600: #6900D4;
+  --app-primary-700: #5400AA;
+  --app-primary-800: #420085;
+  --app-primary-900: #310063;
+  --app-primary-950: #1F003D;
+
+  /* Chart Strokes */
+  --chart-sales-stroke: #7F00FF;
+  --chart-profit-stroke: #16A34A;
+  --chart-grid-stroke: #E5E7EB;
+  --chart-dot-stroke: #FFFFFF;
+}
+
+html[data-primary-color="rosa"] {
+  --app-primary: #FF97CF;
+  --app-primary-rgb: 255, 151, 207;
+  --app-primary-hover: #F472B6;
+  --app-primary-active: #EC4899;
+  --app-primary-text: #9D174D;
+  --app-on-primary: #240717;
+
+  /* Hero & Header Solid Primary Surface */
+  --structural-bg: #FF97CF;
+  --structural-border: #F472B6;
+  --structural-text-primary: #240717;
+  --structural-text-secondary: #4A0E2E;
+  --structural-shadow: 0 6px 18px rgba(244, 114, 182, 0.18);
+
+  /* Card Structural Framing */
+  --card-border-primary: rgba(244, 114, 182, 0.55);
+  --card-top-accent: #FF97CF;
+
+  /* Gradients */
+  --app-grad-from: #FF97CF;
+  --app-grad-via: #F472B6;
+  --app-grad-to: #DB2777;
+
+  /* Soft Primary Tint Palette */
+  --app-primary-50: #FFF5FA;
+  --app-primary-100: #FFEAF5;
+  --app-primary-200: #FFD4EB;
+  --app-primary-300: #FFB8DF;
+  --app-primary-400: #FF97CF;
+  --app-primary-500: #FF97CF;
+  --app-primary-600: #F472B6;
+  --app-primary-700: #BE185D;
+  --app-primary-800: #9D174D;
+  --app-primary-900: #831843;
+  --app-primary-950: #500724;
+
+  /* Chart Strokes */
+  --chart-sales-stroke: #DB2777;
+  --chart-profit-stroke: #16A34A;
+  --chart-grid-stroke: #E5E7EB;
+  --chart-dot-stroke: #FFFFFF;
+}
+
+/* ==========================================================================
+   2. BASE APP BACKGROUND (#F3EDE2 IN LIGHT MODE — 100% PRESERVED)
+   ========================================================================== */
+
+html, body {
+  overscroll-behavior: none;
+  min-height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: #F3EDE2;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+#root,
+#app-loading-state,
+#login-container,
+#app-authenticated-root,
+#app-view-layout,
+#app-main-viewport {
+  background-color: #F3EDE2;
+}
+
+#root {
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+#app-loading-state {
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  padding: 1.5rem;
+}
+
+#login-container {
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+  
+  --color-primary: #D9C19E;
+  --color-button: var(--app-primary);
+  --color-success: #16A34A;
+  --color-alert: #FACC15;
+  --color-danger: #DC2626;
+  --color-text-main: #2D2D2D;
+
+  --color-orange-50: var(--app-primary-50);
+  --color-orange-100: var(--app-primary-100);
+  --color-orange-200: var(--app-primary-200);
+  --color-orange-300: var(--app-primary-300);
+  --color-orange-400: var(--app-primary-400);
+  --color-orange-500: var(--app-primary-500);
+  --color-orange-600: var(--app-primary-600);
+  --color-orange-700: var(--app-primary-700);
+  --color-orange-800: var(--app-primary-800);
+  --color-orange-900: var(--app-primary-900);
+  --color-orange-950: var(--app-primary-950);
+}
+
+/* ==========================================================================
+   3. BALANCED STRUCTURAL IDENTITY:
+      - 3A. Top Header & Main Hero Balance Card = Solid Primary Color
+      - 3B. Navigation Bars = Framed with Primary Color so inner tabs shine
+      - 3C. Structural Cards = Framed with Primary Color border + 4px top bar
+   ========================================================================== */
+
+/* 3A. Top Desktop Header & Main Hero Balance Card (#card-available-balance) */
+#app-authenticated-root > header,
+#card-available-balance {
+  background-image: none !important;
+  background-color: var(--structural-bg) !important;
+  border-color: var(--structural-border) !important;
+  color: var(--structural-text-primary) !important;
+  box-shadow: var(--structural-shadow);
+}
+
+#app-authenticated-root > header :is(h1, h1 span, > div:first-child span, #desktop-top-avatar-widget span),
+#card-available-balance :is(span, div):not(.text-\[\#16A34A\]) {
+  color: var(--structural-text-primary) !important;
+}
+
+#card-available-balance p.text-\[\#16A34A\] {
+  background-color: rgba(255, 255, 255, 0.92);
+  color: #15803D !important;
+  padding: 0.2rem 0.55rem;
+  border-radius: 9999px;
+  width: fit-content;
+}
+#card-available-balance p.text-\[\#16A34A\] span {
+  color: #15803D !important;
+}
+
+/* Notification Bell & Search buttons inside Header — clearly interactive */
+#app-authenticated-root > header > div:last-child > button.rounded-full {
+  background-color: rgba(255, 255, 255, 0.22) !important;
+  border: 1px solid rgba(255, 255, 255, 0.38) !important;
+  color: var(--structural-text-primary) !important;
+}
+#app-authenticated-root > header > div:last-child > button.rounded-full:hover {
+  background-color: rgba(255, 255, 255, 0.34) !important;
+}
+#app-authenticated-root > header > div:last-child > button.rounded-full svg {
+  color: var(--structural-text-primary) !important;
+}
+
+/* Keep BancaSwitcher trigger inside header readable on crisp white */
+#app-authenticated-root > header button.bg-neutral-50,
+#app-authenticated-root > header button.bg-white {
+  background-color: #FFFFFF !important;
+  border-color: rgba(0, 0, 0, 0.14) !important;
+  color: #1E293B !important;
+}
+#app-authenticated-root > header button.bg-neutral-50 :is(span, p, svg),
+#app-authenticated-root > header button.bg-white :is(span, p, svg) {
+  color: #1E293B !important;
+}
+
+/* 3B. Navigation Bars — Framed with Primary Color, preserving tab section colors */
+#desktop-left-navigation {
+  border-right: 2px solid var(--card-border-primary) !important;
+  box-shadow: 2px 0 12px rgba(0, 0, 0, 0.03);
+}
+#desktop-right-navigation {
+  border-left: 2px solid var(--card-border-primary) !important;
+  box-shadow: -2px 0 12px rgba(0, 0, 0, 0.03);
+}
+#mobile-top-six-tab-bar {
+  border-bottom: 2px solid var(--card-border-primary) !important;
+}
+#mobile-bottom-fixed-bar {
+  border-top: 2px solid var(--card-border-primary) !important;
+}
+
+/* 3C. Structural Cards — Prominent Primary Color Top Accent Bar & Border */
+#quick-sale-container,
+#card-working-capital,
+#desktop-actions-panel,
+#dashboard-quick-shortcuts,
+#comparative-reports-container,
+#recent-sales-container,
+#sales-chart-container,
+#stock-metrics-grid > div:not(:last-child),
+#debts-tab > .grid > div.bg-white,
+#settings-primary-color-card,
+#settings-theme-card,
+#profile-tab-desktop-root > .grid > div.bg-white,
+#profile-tab-mobile-root > div > div.bg-white {
+  border-color: var(--card-border-primary) !important;
+  border-top: 4px solid var(--card-top-accent) !important;
+  box-shadow: var(--structural-shadow);
+}
+
+/* ==========================================================================
+   4. GLOBAL PRIMARY COLOR MAPPING FOR BUTTONS, TABS, ACCENTS & HIGHLIGHTS
+      (Replaces all #F97316 / #EA580C / #C2410C / orange-* classes)
+   ========================================================================== */
+
+/* Solid Primary Buttons & Active Tab Pills */
+.bg-\[\#F97316\],
+.bg-orange-500,
+.bg-orange-600 {
+  background-color: var(--app-primary) !important;
+  color: var(--app-on-primary) !important;
+}
+
+:is(.bg-\[\#F97316\], .bg-orange-500, .bg-orange-600) :is(span, svg):not(.bg-white *):not(.text-emerald-600):not(.text-red-600) {
+  color: var(--app-on-primary) !important;
+}
+
+.hover\:bg-\[\#F97316\]:hover,
+.group:hover .group-hover\:bg-\[\#F97316\],
+.hover\:bg-\[\#EA580C\]:hover,
+.hover\:bg-\[\#F97316\]\/90:hover,
+.hover\:bg-\[\#F97316\]\/95:hover,
+.hover\:bg-orange-600:hover {
+  background-color: var(--app-primary-hover) !important;
+  color: var(--app-on-primary) !important;
+}
+
+/* Soft Tints */
+.bg-\[\#F97316\]\/70 {
+  background-color: rgba(var(--app-primary-rgb), 0.7) !important;
+}
+.bg-\[\#F97316\]\/20 {
+  background-color: rgba(var(--app-primary-rgb), 0.2) !important;
+}
+.bg-\[\#F97316\]\/15 {
+  background-color: rgba(var(--app-primary-rgb), 0.15) !important;
+}
+.bg-\[\#F97316\]\/10 {
+  background-color: rgba(var(--app-primary-rgb), 0.12) !important;
+}
+.bg-\[\#F97316\]\/5 {
+  background-color: rgba(var(--app-primary-rgb), 0.07) !important;
+}
+
+.hover\:bg-\[\#F97316\]\/20:hover {
+  background-color: rgba(var(--app-primary-rgb), 0.2) !important;
+}
+.hover\:bg-\[\#F97316\]\/10:hover {
+  background-color: rgba(var(--app-primary-rgb), 0.12) !important;
+}
+.hover\:bg-\[\#F97316\]\/5:hover {
+  background-color: rgba(var(--app-primary-rgb), 0.08) !important;
+}
+
+/* Accent Text & Icons on Neutral Surfaces */
+.text-\[\#F97316\]:not(.bg-\[\#F97316\] *),
+.hover\:text-\[\#F97316\]:hover,
+.group:hover .group-hover\:text-\[\#F97316\] {
+  color: var(--app-primary-text) !important;
+}
+.hover\:text-\[\#EA580C\]:hover,
+.hover\:text-\[\#F97316\]\/80:hover {
+  color: var(--app-primary-hover) !important;
+}
+
+/* Borders */
+.border-\[\#F97316\],
+.hover\:border-\[\#F97316\]:hover,
+.focus\:border-\[\#F97316\]:focus,
+.focus-within\:border-\[\#F97316\]:focus-within,
+.group:hover .group-hover\:border-\[\#F97316\] {
+  border-color: var(--app-primary) !important;
+}
+.border-t-\[\#F97316\] {
+  border-top-color: var(--app-primary) !important;
+}
+.border-l-\[\#F97316\] {
+  border-left-color: var(--app-primary) !important;
+}
+.border-\[\#F97316\]\/50,
+.hover\:border-\[\#F97316\]\/50:hover,
+.hover\:border-\[\#F97316\]\/60:hover {
+  border-color: rgba(var(--app-primary-rgb), 0.55) !important;
+}
+.border-\[\#F97316\]\/40 {
+  border-color: rgba(var(--app-primary-rgb), 0.4) !important;
+}
+.border-\[\#F97316\]\/30 {
+  border-color: rgba(var(--app-primary-rgb), 0.3) !important;
+}
+.border-\[\#F97316\]\/20 {
+  border-color: rgba(var(--app-primary-rgb), 0.22) !important;
+}
+
+/* Focus Rings */
+.ring-\[\#F97316\],
+.focus\:ring-\[\#F97316\]:focus,
+.focus-within\:ring-\[\#F97316\]:focus-within {
+  --tw-ring-color: var(--app-primary) !important;
+}
+.ring-\[\#F97316\]\/30,
+.ring-\[\#F97316\]\/25 {
+  --tw-ring-color: rgba(var(--app-primary-rgb), 0.3) !important;
+}
+.ring-\[\#F97316\]\/20,
+.focus\:ring-\[\#F97316\]\/20:focus {
+  --tw-ring-color: rgba(var(--app-primary-rgb), 0.22) !important;
+}
+
+/* Gradients (Login left branding panel, hero banners, Nova Venda CTA) */
+.from-\[\#F97316\] {
+  --tw-gradient-from: var(--app-grad-from) !important;
+}
+.hover\:from-\[\#EA580C\]:hover {
+  --tw-gradient-from: var(--app-primary-hover) !important;
+}
+.via-\[\#EA580C\] {
+  --tw-gradient-via: var(--app-grad-via) !important;
+}
+.to-\[\#EA580C\],
+.to-\[\#F97316\] {
+  --tw-gradient-to: var(--app-primary-hover) !important;
+}
+.to-\[\#C2410C\],
+.hover\:to-\[\#C2410C\]:hover {
+  --tw-gradient-to: var(--app-grad-to) !important;
+}
+.to-\[\#F97316\]\/5 {
+  --tw-gradient-to: rgba(var(--app-primary-rgb), 0.05) !important;
+}
+
+/* Contrast on Gradient Buttons & Panels for Rosa (#FF97CF) */
+html[data-primary-color="rosa"] .from-\[\#F97316\].text-white,
+html[data-primary-color="rosa"] .from-\[\#F97316\].text-white :is(.text-white, .text-white\/90, .text-white\/85, .text-orange-100, .text-orange-200, span, svg) {
+  color: #240717 !important;
+}
+
+/* Shadows & Fills */
+.shadow-\[\#F97316\]\/35 {
+  --tw-shadow-color: rgba(var(--app-primary-rgb), 0.35) !important;
+}
+.shadow-\[\#F97316\]\/25 {
+  --tw-shadow-color: rgba(var(--app-primary-rgb), 0.25) !important;
+}
+.shadow-\[\#F97316\]\/20 {
+  --tw-shadow-color: rgba(var(--app-primary-rgb), 0.2) !important;
+}
+.fill-\[\#F97316\]\/20 {
+  fill: rgba(var(--app-primary-rgb), 0.2) !important;
+}
+
+/* ==========================================================================
+   5. FORM INPUTS (ALWAYS CLEAN & READABLE)
+   ========================================================================== */
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+select,
+textarea {
+  background-color: #FFFFFF !important;
+  color: #1E293B !important;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #64748B !important;
+}
+
+/* ==========================================================================
+   6. DARK THEME (html.dark) ADAPTATION
+   ========================================================================== */
+
+html.dark {
+  --chart-grid-stroke: #333333;
+  --chart-dot-stroke: #1E1E1E;
+  color-scheme: dark;
+}
+
+html.dark[data-primary-color="cinza"] {
+  --app-primary-text: #D4D4D8;
+  --chart-sales-stroke: #D4D4D8;
+}
+html.dark[data-primary-color="roxo"] {
+  --app-primary-text: #C299FF;
+  --chart-sales-stroke: #A366FF;
+}
+html.dark[data-primary-color="rosa"] {
+  --app-primary-text: #FF97CF;
+  --chart-sales-stroke: #FF97CF;
+}
+
+html.dark,
+html.dark body,
+html.dark #root,
+html.dark #app-loading-state,
+html.dark #login-container,
+html.dark #app-authenticated-root,
+html.dark #app-view-layout,
+html.dark #app-main-viewport,
+html.dark .bg-\[\#F3EDE2\] {
+  background-color: #121212 !important;
+  color: #F3F4F6;
+}
+
+html.dark .bg-white:not(#printable-area):not(#printable-area *):not(#app-authenticated-root > header):not(#card-available-balance),
+html.dark #modern-chart-visual,
+html.dark #desktop-left-navigation,
+html.dark #desktop-right-navigation,
+html.dark #mobile-top-six-tab-bar,
+html.dark #mobile-bottom-fixed-bar {
+  background-color: #1E1E1E !important;
+  color: #F3F4F6 !important;
+  border-color: var(--card-border-primary) !important;
+}
+
+html.dark .bg-neutral-50,
+html.dark .bg-neutral-50\/90,
+html.dark .bg-neutral-50\/60,
+html.dark .bg-neutral-50\/40,
+html.dark .bg-slate-50,
+html.dark .bg-gray-50 {
+  background-color: #252525 !important;
+}
+
+html.dark .bg-neutral-100,
+html.dark .bg-slate-100,
+html.dark .bg-gray-100 {
+  background-color: #2C2C2C !important;
+}
+
+/* Keep section-tinted inactive tabs legible in Dark Mode */
+html.dark :is(.bg-orange-50, .bg-orange-50\/90, .bg-orange-50\/85, .bg-orange-50\/80, .bg-orange-50\/70, .bg-orange-50\/60, .bg-orange-50\/35) {
+  background-color: rgba(var(--app-primary-rgb), 0.16) !important;
+  border-color: rgba(var(--app-primary-rgb), 0.4) !important;
+  color: #F3F4F6 !important;
+}
+html.dark :is(.bg-amber-50, .bg-amber-50\/95, .bg-amber-50\/90, .bg-amber-50\/75, .bg-amber-50\/60) {
+  background-color: rgba(245, 158, 11, 0.16) !important;
+  border-color: rgba(245, 158, 11, 0.4) !important;
+  color: #FDE68A !important;
+}
+html.dark :is(.bg-rose-50, .bg-rose-50\/95, .bg-rose-50\/90, .bg-red-50, .bg-red-50\/95) {
+  background-color: rgba(244, 63, 94, 0.16) !important;
+  border-color: rgba(244, 63, 94, 0.4) !important;
+  color: #FECDD3 !important;
+}
+html.dark :is(.bg-blue-50, .bg-blue-50\/95, .bg-blue-50\/90, .bg-blue-50\/40) {
+  background-color: rgba(59, 130, 246, 0.16) !important;
+  border-color: rgba(59, 130, 246, 0.4) !important;
+  color: #BFDBFE !important;
+}
+html.dark :is(.bg-indigo-50, .bg-indigo-50\/95, .bg-indigo-50\/90, .bg-indigo-50\/60) {
+  background-color: rgba(99, 102, 241, 0.16) !important;
+  border-color: rgba(99, 102, 241, 0.4) !important;
+  color: #C7D2FE !important;
+}
+html.dark :is(.bg-emerald-50, .bg-emerald-50\/95, .bg-emerald-50\/90, .bg-emerald-50\/80) {
+  background-color: rgba(16, 185, 129, 0.16) !important;
+  border-color: rgba(16, 185, 129, 0.4) !important;
+  color: #A7F3D0 !important;
+}
+html.dark :is(.bg-purple-50, .bg-purple-50\/95, .bg-purple-50\/90, .bg-purple-50\/80) {
+  background-color: rgba(168, 85, 247, 0.16) !important;
+  border-color: rgba(168, 85, 247, 0.4) !important;
+  color: #E9D5FF !important;
+}
+
+html.dark .border-neutral-100,
+html.dark .border-neutral-200,
+html.dark .border-neutral-200\/90,
+html.dark .border-neutral-200\/80,
+html.dark .border-neutral-200\/60 {
+  border-color: #2E2E2E !important;
+}
+
+html.dark .divide-neutral-100 > :not([hidden]) ~ :not([hidden]),
+html.dark .divide-neutral-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #2E2E2E !important;
+}
+
+html.dark .text-neutral-900,
+html.dark .text-neutral-800,
+html.dark .text-neutral-700 {
+  color: #F3F4F6 !important;
+}
+
+html.dark .text-neutral-600,
+html.dark .text-neutral-500,
+html.dark .text-neutral-400 {
+  color: #9CA3AF !important;
+}
+
+html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+html.dark select,
+html.dark textarea {
+  background-color: #252525 !important;
+  color: #F3F4F6 !important;
+  border-color: #3F3F46 !important;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #71717A !important;
+}
+
+/* ==========================================================================
+   7. SCROLLBARS, ANIMATIONS & PRINT MEDIA QUERIES
+   ========================================================================== */
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #D4D4D8;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #A1A1AA;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.animate-fade-in {
+  animation: fadeIn 0.2s ease-out forwards;
+}
+
+body.modal-open {
+  overflow: hidden !important;
+}
+
+@media print {
+  body > * {
+    display: none !important;
+  }
+  
+  body, html {
+    background: white !important;
+    color: #111827 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  
+  #portal-root {
+    display: block !important;
+  }
+  
+  #portal-root > div {
+    display: block !important;
+  }
+  
+  .no-print {
+    display: none !important;
+  }
+  
+  #printable-area {
+    display: block !important;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: auto !important;
+    max-width: 100% !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: white !important;
+  }
+  
+  #printable-area * {
+    visibility: visible !important;
+  }
+}
+
+/* ===== Base UI tokens ===== */
 @custom-variant dark (&:is(.dark *));
 
 /*
