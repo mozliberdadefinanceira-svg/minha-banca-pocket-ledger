@@ -49,7 +49,7 @@ export async function setupPushNotifications(uid: string): Promise<boolean> {
     // Subscribe user with VAPID key
     const subscribeOptions = {
       userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(publicKey),
+      applicationServerKey: urlBase64ToUint8Array(publicKey) as unknown as BufferSource,
     };
 
     const subscription = await reg.pushManager.subscribe(subscribeOptions);
