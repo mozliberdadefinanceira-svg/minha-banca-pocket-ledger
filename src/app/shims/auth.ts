@@ -23,6 +23,7 @@ export interface User {
   displayName: string | null;
   photoURL: string | null;
   isAnonymous: boolean;
+  tenantId: string | null;
   emailVerified: boolean;
   providerData: any[];
   metadata: { creationTime?: string; lastSignInTime?: string };
@@ -104,6 +105,7 @@ async function buildUser(session: Session): Promise<User> {
     displayName: (u.user_metadata as any)?.full_name ?? null,
     photoURL: null,
     isAnonymous: false,
+    tenantId: null,
     emailVerified: !!u.email_confirmed_at,
     providerData: [{ providerId: "password", email: u.email }],
     metadata: { creationTime: u.created_at, lastSignInTime: u.last_sign_in_at },
