@@ -15,6 +15,13 @@
       "when": 1793563341838,
       "tag": "0001_migration",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1793604709354,
+      "tag": "0002_keep_admin_profile_flags",
+      "breakpoints": true
     }
   ]
 }
