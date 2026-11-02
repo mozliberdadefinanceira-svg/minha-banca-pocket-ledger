@@ -32,7 +32,7 @@ export default function SalesLanding({ onRegister, onLogin }: Props) {
       const href = a.getAttribute('href') || '';
       if (/\/register/.test(href) || a.hasAttribute('data-start-register')) { ev.preventDefault(); onRegister(); }
       else if (/\/login/.test(href)) { ev.preventDefault(); onLogin(); }
-      else if (/^https:\/\/kontrolomz\.com\/?$/.test(href)) { ev.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+      else if (href === "#" || /^https:\/\/kontrolomz\.com\/?$/.test(href)) { ev.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
     };
     root.addEventListener('click', onClick);
 
