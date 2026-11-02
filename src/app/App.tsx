@@ -11,6 +11,7 @@ import { getCancellationNotice } from './services/accessControl';
 import PartnerProgramTab from './components/PartnerProgramTab';
 import AdminPartnerProgramTab from './components/AdminPartnerProgramTab';
 import { motion, AnimatePresence } from 'motion/react';
+import SalesLanding from './components/SalesLanding';
 import Login from './components/Login';
 import DesktopLeftNav from './components/DesktopLeftNav';
 import DesktopRightNav from './components/DesktopRightNav';
@@ -138,6 +139,7 @@ export default function App() {
   }, [user?.firebaseUid, user?.phone, user?.primaryColor, user?.theme, user?.preferencesUpdatedAt]);
 
   const [isDemoExited, setIsDemoExited] = useState(false);
+  const [authMode, setAuthMode] = useState<null | 'login' | 'register'>(null);
   useEffect(() => {
     if (isDemoRoute) {
       setIsDemoExited(false);
@@ -1181,7 +1183,10 @@ export default function App() {
         />
       );
     }
-    return <Login onLoginSuccess={handleLoginSuccess} />;
+    if (!authMode) {
+      return <SalesLanding onRegister={() => setAuthMode('register')} onLogin={() => setAuthMode('login')} />;
+    }
+    return <Login key={authMode} initialMode={authMode} onLoginSuccess={handleLoginSuccess} />;
   }
 
   // Check if user account is blocked by admin
