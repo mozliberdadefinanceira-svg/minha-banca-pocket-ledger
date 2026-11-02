@@ -1,3 +1,5 @@
+// ============= Full file contents =============
+
 import { useEffect, useRef } from 'react';
 import { KONTROLO_CSS, KONTROLO_HTML } from './landing/kontroloPage';
 
@@ -7,6 +9,20 @@ interface Props {
 }
 
 const REF_KEYS = ['ref', 'convite', 'invite', 'partner', 'parceiro', 'codigo', 'code', 'p', 'c'];
+
+/**
+ * The app scrolls inside its own container (#root), not the window, so window
+ * scroll/scrollTo do nothing here. Find the element that actually scrolls.
+ */
+function getScroller(el: HTMLElement | null): HTMLElement | null {
+  let n = el?.parentElement || null;
+  while (n) {
+    const cs = getComputedStyle(n);
+    if (/(auto|scroll|overlay)/.test(cs.overflowY) && n.scrollHeight > n.clientHeight + 1) return n;
+    n = n.parentElement;
+  }
+  return (document.scrollingElement as HTMLElement | null) || document.documentElement;
+}
 
 export default function SalesLanding({ onRegister, onLogin }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -32,23 +48,32 @@ export default function SalesLanding({ onRegister, onLogin }: Props) {
       const href = a.getAttribute('href') || '';
       if (/\/register/.test(href) || a.hasAttribute('data-start-register')) { ev.preventDefault(); onRegister(); }
       else if (/\/login/.test(href)) { ev.preventDefault(); onLogin(); }
-      else if (href === "#" || /^https:\/\/kontrolomz\.com\/?$/.test(href)) { ev.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+      else if (href === "#" || /^https:\/\/kontrolomz\.com\/?$/.test(href)) {
+        ev.preventDefault();
+        getScroller(root)?.scrollTo({ top: 0, behavior: 'smooth' });
+      }
     };
     root.addEventListener('click', onClick);
 
-    // Sticky bar: shows after hero, hides at the offer
+    // Sticky bar: shows after the hero, hides at the offer.
+    // Uses IntersectionObserver because the page scrolls inside #root, so a
+    // window scroll listener would never fire.
     const bar = root.querySelector('[data-lp-sticky]');
     const hero = root.querySelector('.hero');
     const offer = root.querySelector('#oferta');
-    const tick = () => {
-      if (!bar || !hero) return;
-      const past = hero.getBoundingClientRect().bottom < 0;
-      const r = offer?.getBoundingClientRect();
-      const atOffer = r && r.top < window.innerHeight && r.bottom > 0;
-      bar.classList.toggle('on', past && !atOffer);
-    };
-    window.addEventListener('scroll', tick, { passive: true });
-    tick();
+    let heroOut = false;
+    let offerIn = false;
+    const sync = () => bar?.classList.toggle('on', heroOut && !offerIn);
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (e.target === hero) heroOut = e.boundingClientRect.bottom <= 0;
+        if (e.target === offer) offerIn = e.isIntersecting;
+      }
+      sync();
+    }, { threshold: 0 });
+    if (hero) io.observe(hero);
+    if (offer) io.observe(offer);
+    sync();
 
     // Only one video playing at a time
     const vids = root.querySelectorAll<HTMLVideoElement>('.vcard video');
@@ -75,7 +100,7 @@ export default function SalesLanding({ onRegister, onLogin }: Props) {
 
     return () => {
       root.removeEventListener('click', onClick);
-      window.removeEventListener('scroll', tick);
+      io.disconnect();
       vids.forEach((v) => v.removeEventListener('play', onPlay));
       clearInterval(timer);
     };
