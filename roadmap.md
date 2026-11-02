@@ -7,3 +7,4 @@
 - [ ] Push notification keys (VAPID) — waits on user
 - [ ] Existing profile photos from Firebase Storage — waits on user export
 - [x] Página de vendas: trocar Kontrolo por Minha Banca e usar logótipo do app
+- [x] Landing: planos Trimestral/Semestral com benefícios oficiais (MT e R$)
