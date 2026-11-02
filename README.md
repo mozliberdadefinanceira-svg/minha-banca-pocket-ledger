@@ -1,14 +1,18 @@
-# Welcome to your Lovable project
+# Minha Banca Pocket Ledger
+
+Quero migrar o meu projeto Minha Banca do GitHub (https://github.com/mozliberdadefinanceira-svg/App-Minha-Banca) para cá, mantendo o visual e todas as funcionalidades. Quero migrar os dados para o Lovable Cloud. Mesmo eu não quero mais usar o Firebase.
 
 This project was built with [Lovable](https://lovable.dev).
 
+**Live app**: https://minha-banca-pocket-ledger.lovable.app
+
 ## Build with Lovable
 
-Open your project in the [Lovable editor](https://lovable.dev) and keep building.
+Continue developing this project in the [Lovable editor](https://lovable.dev/projects/ffbdba04-b8fa-4b32-8a8a-6941a1a4ee8a).
 
 - **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: connect the project to GitHub and every change made in Lovable is committed straight to your repository.
-- **Full ownership**: this code is yours. Push to your repository and your changes sync back into Lovable, ready for your next prompt.
+- **Stay in sync**: every change made in Lovable is committed straight to this repository.
+- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
 
 ## Development
 
@@ -20,10 +24,3 @@ cd <repository-name>
 npm i
 npm run dev
 ```
-
-## Built with
-
-- TanStack Start
-- TypeScript
-- React
-- Tailwind CSS
