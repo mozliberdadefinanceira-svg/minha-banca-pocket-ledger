@@ -13,8 +13,8 @@ function getAI(): GoogleGenAI {
   if (!aiClient) aiClient = new GoogleGenAI({});
   return aiClient;
 }
-const ADMIN_UIDS = ['AeFhlkWG5MgTinLV9MsDNyVjqER2'];
-const ADMIN_EMAILS = ['mtchiwass@gmail.com', 'oliviaarlindo105@gmail.com'];
+const ADMIN_UIDS = ['AeFhlkWG5MgTinLV9MsDNyVjqER2', 'KptYN8PbCYhFmRlRTVFtXSUxu313'];
+const ADMIN_EMAILS = ['mtchiwass@gmail.com', 'oliviaarlindo105@gmail.com', '+258840773823@minhabanca.app'];
 
 async function verifyBearerToken(req: express.Request): Promise<{ uid: string; email?: string; admin: boolean } | null> {
   const header = req.headers.authorization;
