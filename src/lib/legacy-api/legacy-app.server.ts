@@ -1318,7 +1318,7 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
       }
 
       const isCrossBorder = (resolvedPartnerCountry !== resolvedReferredCountry);
-      const commissionEligible = !isCrossBorder;
+      const commissionEligible = true; // Cross-border invites earn commission in the payer currency
 
       const referralRecord = {
         id: referredUid,

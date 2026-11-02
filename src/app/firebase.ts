@@ -1837,7 +1837,7 @@ export async function registerAccountInCloud(
             referredCountry: userCountry,
             partnerCountry,
             isCrossBorder,
-            commissionEligible: !isCrossBorder
+            commissionEligible: true
           })
         }).catch(() => {});
       } catch (_) {}

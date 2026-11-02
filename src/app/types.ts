@@ -144,7 +144,7 @@ export type RewardStatus = 'disponivel' | 'pago' | 'pendente' | 'cancelado';
 export type WithdrawalStatus = 'solicitado' | 'em_processamento' | 'pago' | 'rejeitado' | 'pendente';
 
 export interface CrossBorderPartnerConfig {
-  crossBorderCommissionsEnabled: boolean; // Currently false by rule
+  crossBorderCommissionsEnabled: boolean; // Enabled: cross-border commissions credited in payer currency
   exchangeRateMZtoBR?: number; // Future use (e.g. MT to BRL)
   exchangeRateBRtoMZ?: number; // Future use (e.g. BRL to MT)
   commissionRate1st?: number; // Future use
