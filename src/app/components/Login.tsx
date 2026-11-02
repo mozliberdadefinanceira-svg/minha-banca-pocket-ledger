@@ -46,9 +46,11 @@ import {
 
 interface LoginProps {
   onLoginSuccess: (user: any) => void;
+  initialMode?: 'login' | 'register';
+  onBack?: () => void;
 }
 
-export default function Login({ onLoginSuccess }: LoginProps) {
+export default function Login({ onLoginSuccess, initialMode, onBack }: LoginProps) {
   // --- Country Selection State ---
   const [selectedCountry, setSelectedCountry] = useState<CountryCode | null>(null);
   const [countryConfig, setCountryConfig] = useState(getCountryConfig('MZ'));
@@ -82,7 +84,7 @@ export default function Login({ onLoginSuccess }: LoginProps) {
     }
   }, []);
 
-  const [isRegister, setIsRegister] = useState(true); // Default to register screen per requirements
+  const [isRegister, setIsRegister] = useState(initialMode !== 'login'); // Default to register screen per requirements
   const [showDemoSelector, setShowDemoSelector] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
   const [phone, setPhone] = useState('');
@@ -138,13 +140,13 @@ export default function Login({ onLoginSuccess }: LoginProps) {
         safeLocalStorage.setItem('minha_banca_ref_code', cleanRef);
         setPartnerCodeInput(cleanRef);
         setPartnerCodeStatus({ valid: false, loading: true, checked: false });
-        setIsRegister(true);
+        if (initialMode !== 'login') setIsRegister(true);
       } else {
         const savedCode = safeLocalStorage.getItem('minha_banca_ref_code');
         if (savedCode && savedCode.trim().length >= 3) {
           setPartnerCodeInput(savedCode);
           setPartnerCodeStatus({ valid: false, loading: true, checked: false });
-          setIsRegister(true);
+          if (initialMode !== 'login') setIsRegister(true);
         }
       }
     } catch (e) {
