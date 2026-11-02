@@ -6,3 +6,4 @@
 - [ ] Fresh Firestore export (backup in repo is from Sept 2026) — waits on user
 - [ ] Push notification keys (VAPID) — waits on user
 - [ ] Existing profile photos from Firebase Storage — waits on user export
+- [x] Página de vendas: trocar Kontrolo por Minha Banca e usar logótipo do app
