@@ -54,6 +54,12 @@ export function useActiveBanca(user: User | null): ActiveBancaState {
     set.add('banca_default');
     set.add('banca-default');
     set.add(principalBancaId);
+    // Demo users: their demo banca acts as the principal banca so all demo data shows
+    if (user?.firebaseUid?.startsWith('demo-uid-')) {
+      set.add('demo-banca-mz');
+      set.add('demo-banca-br');
+      set.add(`demo-banca-${user.country?.toLowerCase() || 'mz'}`);
+    }
     if (user?.firebaseUid) {
       set.add(`banca_${user.firebaseUid}`);
       set.add(`banca-${user.firebaseUid}`);

@@ -1,4 +1,5 @@
 import { db } from '../db/db';
+import { setActiveBancaId } from '../services/teamService';
 import { User, Product, Sale, Debt } from '../types';
 
 // Helper to calculate relative dates
@@ -63,7 +64,8 @@ export async function setupDemoDatabase(country: 'MZ' | 'BR'): Promise<User> {
     country: country,
     subscriptionPlan: 'Plano Anual - Demo',
     subscriptionStatus: 'active',
-    subscriptionExpiresAt: getRelativeDate(365).toISOString(),
+    // Lifetime demo plan: never expires
+    subscriptionExpiresAt: '2099-12-31T23:59:59.999Z',
     usedTestCode: true,
     updatedAt: Date.now()
   };
@@ -72,6 +74,15 @@ export async function setupDemoDatabase(country: 'MZ' | 'BR'): Promise<User> {
 
   // Add the demo user to Dexie DB
   await db.users.add(demoUser);
+
+  // Register the demo banca and make it the active banca so all demo data is visible
+  await db.bancas.put({
+    id: demoBancaId,
+    name: demoUser.shopName,
+    ownerUid: demoUser.firebaseUid,
+    createdAt: new Date() as any
+  } as any);
+  setActiveBancaId(demoBancaId, demoUser.firebaseUid);
 
   // 4. Populate Products with strict demo isolation tags
   const productsData = country === 'MZ' ? [
