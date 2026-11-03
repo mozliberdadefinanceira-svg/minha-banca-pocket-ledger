@@ -1,6 +1,6 @@
-import { useEffect, ReactNode, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { forceUnlockScroll } from '../lib/scrollLock';
+import { useEffect, ReactNode, useState } from "react";
+import { createPortal } from "react-dom";
+import { forceUnlockScroll } from "../lib/scrollLock";
 
 interface PortalModalProps {
   children: ReactNode;
@@ -13,17 +13,17 @@ export default function PortalModal({ children }: PortalModalProps) {
 
   useEffect(() => {
     // Ensure #portal-root exists
-    let root = document.getElementById('portal-root');
+    let root = document.getElementById("portal-root");
     if (!root) {
-      root = document.createElement('div');
-      root.id = 'portal-root';
+      root = document.createElement("div");
+      root.id = "portal-root";
       document.body.appendChild(root);
     }
     setPortalRoot(root);
 
     modalCount++;
     if (modalCount === 1) {
-      document.body.classList.add('modal-open');
+      document.body.classList.add("modal-open");
     }
 
     return () => {
@@ -38,4 +38,3 @@ export default function PortalModal({ children }: PortalModalProps) {
 
   return createPortal(children, portalRoot);
 }
-

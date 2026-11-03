@@ -12,7 +12,7 @@ export interface User {
   lastShopNameChangeDate?: Date | string;
   avatarPhoto?: string; // Base64 data URL for customized profile photo
   firebaseUid?: string; // Unique identifier for cloud isolation
-  country?: 'MZ' | 'BR'; // Optional for backward compatibility, required for new users
+  country?: "MZ" | "BR"; // Optional for backward compatibility, required for new users
   isAdmin?: boolean; // Admin user flag
   role?: string; // e.g. 'admin' or 'user'
   email?: string; // User email if available
@@ -59,7 +59,7 @@ export interface User {
   appBuild?: string;
   lastAppUpdateAt?: string;
   lastAppUpdateTimestamp?: number;
-  environment?: 'Produção' | 'Preview';
+  environment?: "Produção" | "Preview";
   lastRealActivityAt?: number | string;
   lastRealActivityType?: string;
   lastRealActivityDesc?: string;
@@ -74,8 +74,8 @@ export interface User {
   partnerActivatedAt?: string;
   referredByPartnerCode?: string;
   referredByPartnerUid?: string;
-  primaryColor?: 'cinza' | 'roxo' | 'rosa';
-  theme?: 'light' | 'dark' | 'system';
+  primaryColor?: "cinza" | "roxo" | "rosa";
+  theme?: "light" | "dark" | "system";
   preferencesUpdatedAt?: number;
 
   // Vídeo de Apresentação e Tutorial
@@ -104,14 +104,14 @@ export interface User {
 
 export interface PartnerPayoutPixConfig {
   beneficiaryName: string;
-  keyType: 'cpf' | 'cnpj' | 'email' | 'phone' | 'random';
+  keyType: "cpf" | "cnpj" | "email" | "phone" | "random";
   key: string;
   updatedAt: string;
 }
 
 export interface PartnerPayoutMZConfig {
   beneficiaryName: string;
-  method: 'mpesa' | 'emola';
+  method: "mpesa" | "emola";
   phone: string;
   updatedAt: string;
 }
@@ -127,21 +127,22 @@ export interface VideoPresentationState {
   lastViewedAt?: number;
 }
 
-export type PartnerLevel = 'Bronze' | 'Prata' | 'Ouro' | 'Elite';
+export type PartnerLevel = "Bronze" | "Prata" | "Ouro" | "Elite";
 
 export type ReferralStatus =
-  | 'conta_criada'
-  | 'aguardando_pagamento'
-  | 'assinatura_confirmada'
-  | 'recompensa_disponivel'
-  | 'recompensa_paga'
-  | 'pagamento_rejeitado';
+  | "conta_criada"
+  | "aguardando_pagamento"
+  | "assinatura_confirmada"
+  | "recompensa_disponivel"
+  | "recompensa_paga"
+  | "pagamento_rejeitado";
 
-export type RewardType = 'primeira_assinatura' | 'renovacao' | 'indicacao_seguinte';
+export type RewardType = "primeira_assinatura" | "renovacao" | "indicacao_seguinte";
 
-export type RewardStatus = 'disponivel' | 'pago' | 'pendente' | 'cancelado';
+export type RewardStatus = "disponivel" | "pago" | "pendente" | "cancelado";
 
-export type WithdrawalStatus = 'solicitado' | 'em_processamento' | 'pago' | 'rejeitado' | 'pendente';
+export type WithdrawalStatus =
+  "solicitado" | "em_processamento" | "pago" | "rejeitado" | "pendente";
 
 export interface CrossBorderPartnerConfig {
   crossBorderCommissionsEnabled: boolean; // Enabled: cross-border commissions credited in payer currency
@@ -161,19 +162,19 @@ export interface ReferralItem {
   referredPhone: string;
   referredName: string; // Full name of the person (required by rule, banca name is NOT shown in guests list)
   referredShopName?: string; // Optional internal reference, NOT shown in guests table
-  referredCountry?: 'MZ' | 'BR'; // Country of the referred account
+  referredCountry?: "MZ" | "BR"; // Country of the referred account
   partnerUid: string;
   partnerCode: string;
-  partnerCountry?: 'MZ' | 'BR';  // Country of the partner account
-  isCrossBorder?: boolean;       // True when partnerCountry !== referredCountry
-  commissionEligible?: boolean;  // True for all valid invitations (domestic and international)
+  partnerCountry?: "MZ" | "BR"; // Country of the partner account
+  isCrossBorder?: boolean; // True when partnerCountry !== referredCountry
+  commissionEligible?: boolean; // True for all valid invitations (domestic and international)
   status: ReferralStatus;
   crossBorderNotice?: string;
-  createdAt: string;             // Registration / invite creation date
+  createdAt: string; // Registration / invite creation date
   invitedAt?: string;
   accountCreatedAt?: string;
-  paymentCurrency?: string;      // Currency of confirmed payment ('MT' | 'R$' | 'MZN' | 'BRL')
-  
+  paymentCurrency?: string; // Currency of confirmed payment ('MT' | 'R$' | 'MZN' | 'BRL')
+
   // Individual guest subscription history (saved permanently per person)
   firstSubscriptionPaid?: boolean;
   firstSubscriptionDate?: string;
@@ -182,14 +183,14 @@ export interface ReferralItem {
   firstSubscriptionCurrency?: string;
   firstSubscriptionPaymentId?: string;
   firstSubscriptionPlanName?: string;
-  
+
   // Subsequent subscriptions / renewals
   totalRenewalsCount?: number;
   subsequentSubscriptionsCount?: number;
   subsequentRewardsAmount?: number;
   totalRewardsAmount?: number;
   totalPaidAmount?: number;
-  
+
   lastPaymentDate?: string;
   lastPaymentAmount?: number;
   lastPaymentReward?: number;
@@ -205,15 +206,15 @@ export interface RewardItem {
   referredUid: string;
   referredName: string; // Full name of the guest
   referredShopName?: string;
-  referredCountry?: 'MZ' | 'BR';
-  partnerCountry?: 'MZ' | 'BR';
+  referredCountry?: "MZ" | "BR";
+  partnerCountry?: "MZ" | "BR";
   isCrossBorder?: boolean;
   paymentId: string;
   planId: string;
   planName: string;
   paymentAmount: number;
   currency: string;
-  currencyCode?: 'MZN' | 'BRL';
+  currencyCode?: "MZN" | "BRL";
   type: RewardType; // 'primeira_assinatura' (50%) or 'renovacao' (20%)
   commissionRate: number; // 0.50 or 0.20
   rewardAmount: number;
@@ -227,7 +228,7 @@ export interface RewardItem {
   subscriptionCancellationReason?: string;
   subscriptionCancelledAt?: string;
   paidOutBeforeCancellation?: boolean;
-  reversalStatus?: 'reverted' | 'already_paid_retained' | 'none';
+  reversalStatus?: "reverted" | "already_paid_retained" | "none";
   reversedAmount?: number;
   retainedUsedAmount?: number;
   createdAt: string;
@@ -239,14 +240,14 @@ export interface WithdrawalItem {
   partnerCode: string;
   partnerName: string;
   partnerPhone: string;
-  partnerCountry?: 'MZ' | 'BR';
+  partnerCountry?: "MZ" | "BR";
   amount: number;
   currency: string;
-  currencyCode?: 'MZN' | 'BRL';
-  paymentMethod: 'mpesa' | 'emola' | 'bank' | 'pix';
+  currencyCode?: "MZN" | "BRL";
+  paymentMethod: "mpesa" | "emola" | "bank" | "pix";
   paymentDetails: string;
   beneficiaryName?: string;
-  pixKeyType?: 'cpf' | 'cnpj' | 'email' | 'phone' | 'random';
+  pixKeyType?: "cpf" | "cnpj" | "email" | "phone" | "random";
   pixKey?: string;
   status: WithdrawalStatus;
   requestedAt: string;
@@ -268,23 +269,23 @@ export interface PartnerConversionItem {
   partnerCode: string;
   partnerName: string;
   partnerPhone?: string;
-  partnerCountry: 'MZ' | 'BR';
-  fromCurrency: 'MZN' | 'BRL';
+  partnerCountry: "MZ" | "BR";
+  fromCurrency: "MZN" | "BRL";
   fromAmount: number;
-  toCurrency: 'MZN' | 'BRL';
+  toCurrency: "MZN" | "BRL";
   toAmount: number;
   exchangeRate: number; // 10 for BRL->MZN, 0.1 for MZN->BRL
   exchangeRateDisplay: string; // '1 BRL = 10 MZN'
   feesIncluded: boolean;
-  status: 'completed';
+  status: "completed";
   createdAt: string;
   convertedAt?: string;
 }
 
 export interface AdminVaultMetrics {
-  countryCode: 'MZ' | 'BR';
-  currencyCode: 'MZN' | 'BRL';
-  currencySymbol: 'MT' | 'R$';
+  countryCode: "MZ" | "BR";
+  currencyCode: "MZN" | "BRL";
+  currencySymbol: "MT" | "R$";
   grossInflow: number; // Confirmed subscription payments in this currency
   conversionsIn: number; // Funds entering this vault from partner conversions
   conversionsOut: number; // Funds leaving this vault from partner conversions
@@ -322,15 +323,15 @@ export interface PartnerSummary {
   totalConvertidoParaBRL?: number;
   conversionsCount?: number;
   clientesCadastrados: number; // Total de pessoas convidadas (contas criadas)
-  clientesAtivados: number;    // Total de convidados com 1ª assinatura paga concluída
+  clientesAtivados: number; // Total de convidados com 1ª assinatura paga concluída
   clientesAtivos: number;
   totalPrimeirasAssinaturas?: number;
   comissoesPrimeiraAssinatura?: number;
-  renovacoes: number;          // Total de renovações / posteriores
-  comissoesRenovacao: number;  // Total ganho em renovações (20%)
+  renovacoes: number; // Total de renovações / posteriores
+  comissoesRenovacao: number; // Total ganho em renovações (20%)
   hasUsedFirstReferralBonus?: boolean; // Kept as optional for backward compatibility
   nivel: PartnerLevel;
-  proximoNivel: PartnerLevel | 'Máximo';
+  proximoNivel: PartnerLevel | "Máximo";
   faltamParaProximoNivel: number;
   progressoPercentual: number;
   currency: string;
@@ -338,7 +339,7 @@ export interface PartnerSummary {
 
 export interface Product {
   favorite?: boolean;
-  priceHistory?: { oldPrice: number, newPrice: number, timestamp: number }[];
+  priceHistory?: { oldPrice: number; newPrice: number; timestamp: number }[];
   deleted?: boolean;
   deletedAt?: number;
   id?: number;
@@ -362,7 +363,7 @@ export interface Product {
   _docId?: string;
   appliedOpIds?: string[];
   updatedAt?: number;
-  syncStatus?: 'pending' | 'synced' | 'error' | 'quota_exceeded';
+  syncStatus?: "pending" | "synced" | "error" | "quota_exceeded";
   // The system calculates potential profit and current stock value dynamically
 }
 
@@ -388,7 +389,7 @@ export interface Sale {
   profitAllocated: number; // profit realized proportionally to amountPaid
   initialPaid?: number; // amount paid at the moment of sale creation
   initialProfit?: number; // profit realized at the moment of sale creation
-  status: 'fully_paid' | 'partially_paid' | 'full_debt';
+  status: "fully_paid" | "partially_paid" | "full_debt";
   discount?: number; // optional discount applied to the sale
   customerName?: string;
   customerPhone?: string;
@@ -398,7 +399,7 @@ export interface Sale {
   operatorName?: string;
   operatorPhone?: string;
   operatorRole?: string;
-  syncStatus?: 'pending' | 'synced' | 'error' | 'quota_exceeded';
+  syncStatus?: "pending" | "synced" | "error" | "quota_exceeded";
   updatedAt?: number;
 }
 
@@ -406,13 +407,13 @@ export interface Debt {
   deleted?: boolean;
   deletedAt?: number;
   id?: number;
-  type: 'cliente' | 'minha' | 'extra';
+  type: "cliente" | "minha" | "extra";
   customerName: string;
   customerPhone?: string; // optional
   totalAmount: number;
   amountPaid: number;
   dueDate?: Date;
-  status: 'pending' | 'paid';
+  status: "pending" | "paid";
   reason?: string; // required for extra, description for troco or client debt
   saleId?: number; // link to sale if client debt
   timestamp: Date;
@@ -427,7 +428,7 @@ export interface Debt {
   operatorPhone?: string;
   operatorRole?: string;
   updatedAt?: number;
-  syncStatus?: 'pending' | 'synced' | 'error' | 'quota_exceeded';
+  syncStatus?: "pending" | "synced" | "error" | "quota_exceeded";
 }
 
 export interface FinancialMetrics {
@@ -436,7 +437,7 @@ export interface FinancialMetrics {
   totalProfit: number;
   workingCapital: number;
   updatedAt?: number;
-  syncStatus?: 'pending' | 'synced' | 'error' | 'quota_exceeded';
+  syncStatus?: "pending" | "synced" | "error" | "quota_exceeded";
   _isCloudWrite?: boolean;
 }
 
@@ -448,7 +449,15 @@ export interface FinancialLog {
   paidAt?: Date; // Specific moment when payment was received
   debtCreatedAt?: Date; // Preserved original date when debt was created
   customerName?: string;
-  type: 'venda' | 'venda_parcial' | 'pagamento_divida' | 'deposito' | 'saque' | 'troco_pago' | 'ajuste' | 'reposicao_estoque';
+  type:
+    | "venda"
+    | "venda_parcial"
+    | "pagamento_divida"
+    | "deposito"
+    | "saque"
+    | "troco_pago"
+    | "ajuste"
+    | "reposicao_estoque";
   title: string;
   description: string;
   amount: number; // transaction amount (positive or negative)
@@ -470,7 +479,7 @@ export interface FinancialLog {
   operatorPhone?: string;
   operatorRole?: string;
   updatedAt?: number;
-  syncStatus?: 'pending' | 'synced' | 'error' | 'quota_exceeded';
+  syncStatus?: "pending" | "synced" | "error" | "quota_exceeded";
 }
 
 export interface DashboardStats {
@@ -481,7 +490,13 @@ export interface DashboardStats {
 
 export interface GeneratedDocument {
   id?: number;
-  type: 'recibo_venda' | 'extrato_movimentacoes' | 'relatorio_vendas' | 'relatorio_estoque' | 'relatorio_dividas' | 'fecho_caixa';
+  type:
+    | "recibo_venda"
+    | "extrato_movimentacoes"
+    | "relatorio_vendas"
+    | "relatorio_estoque"
+    | "relatorio_dividas"
+    | "fecho_caixa";
   number: string;
   timestamp: Date;
   period: string;
@@ -490,7 +505,7 @@ export interface GeneratedDocument {
   data: any;
   bancaId?: string;
   updatedAt?: number;
-  syncStatus?: 'pending' | 'synced' | 'error' | 'quota_exceeded';
+  syncStatus?: "pending" | "synced" | "error" | "quota_exceeded";
 }
 
 export interface OnboardingQuestion {
@@ -499,12 +514,20 @@ export interface OnboardingQuestion {
   options: string[];
 }
 
-export type OutboxState = 'PENDING' | 'IN_FLIGHT' | 'SYNCED' | 'RETRYABLE_ERROR' | 'FATAL_ERROR' | 'QUOTA_EXCEEDED' | 'PERMISSION_ERROR';
+export type OutboxState =
+  | "PENDING"
+  | "IN_FLIGHT"
+  | "SYNCED"
+  | "RETRYABLE_ERROR"
+  | "FATAL_ERROR"
+  | "QUOTA_EXCEEDED"
+  | "PERMISSION_ERROR";
 
-export type SyncLogType = 'outbox_state' | 'firestore_response' | 'firestore_snapshot' | 'cloud_pull';
-export type SyncLogCategory = 'outbox' | 'write' | 'snapshot' | 'pull';
-export type SyncLogStatus = 'success' | 'error' | 'warning' | 'info';
-export type SnapshotOrigin = 'cache' | 'server';
+export type SyncLogType =
+  "outbox_state" | "firestore_response" | "firestore_snapshot" | "cloud_pull";
+export type SyncLogCategory = "outbox" | "write" | "snapshot" | "pull";
+export type SyncLogStatus = "success" | "error" | "warning" | "info";
+export type SnapshotOrigin = "cache" | "server";
 
 export interface SyncLogEntry {
   id?: number;
@@ -514,9 +537,9 @@ export interface SyncLogEntry {
   status: SyncLogStatus;
   collectionName?: string;
   docId?: string;
-  operation?: 'create' | 'update' | 'delete' | 'read' | 'snapshot' | 'state_change' | 'batch_write';
+  operation?: "create" | "update" | "delete" | "read" | "snapshot" | "state_change" | "batch_write";
   outboxState?: OutboxState;
-  origin?: SnapshotOrigin | 'local' | 'cloud';
+  origin?: SnapshotOrigin | "local" | "cloud";
   hasPendingWrites?: boolean;
   itemCount?: number;
   durationMs?: number;
@@ -534,7 +557,7 @@ export interface OutboxOperation {
   bancaId?: string;
   collection: string;
   docId: string; // Document ID to update in Firestore
-  operation: 'create' | 'update' | 'delete';
+  operation: "create" | "update" | "delete";
   payload: any;
   state?: OutboxState;
   attempts?: number;
@@ -580,7 +603,7 @@ export interface Banca {
   ownerCancellationReason?: string;
   lastCancellationReason?: string;
   lastCancelledAt?: string;
-  country?: 'MZ' | 'BR';
+  country?: "MZ" | "BR";
   phone?: string;
   address?: string;
   taxId?: string;
@@ -590,7 +613,7 @@ export interface Banca {
   isPrimary?: boolean; // Verdadeiro se for a banca principal da conta
   createdAt: Date | string;
   updatedAt?: number;
-  syncStatus?: 'pending' | 'synced';
+  syncStatus?: "pending" | "synced";
 }
 
 export interface BancaMembership {
@@ -602,9 +625,9 @@ export interface BancaMembership {
   userPhone: string;
   userPhotoUrl?: string;
   bancaLogoUrl?: string;
-  role: 'owner' | 'manager' | 'employee';
+  role: "owner" | "manager" | "employee";
   permissions: MemberPermissions;
-  status: 'active' | 'invited' | 'declined' | 'removed';
+  status: "active" | "invited" | "declined" | "removed";
   createdAt: Date | string;
   addedByUid?: string;
   addedByName?: string;
@@ -615,7 +638,7 @@ export interface BancaMembership {
   ownerCancellationReason?: string;
   lastCancellationReason?: string;
   updatedAt?: number;
-  syncStatus?: 'pending' | 'synced';
+  syncStatus?: "pending" | "synced";
 }
 
 export interface BancaInvitation {
@@ -627,16 +650,16 @@ export interface BancaInvitation {
   ownerPhone: string;
   targetPhone: string;
   targetName?: string;
-  role: 'employee' | 'manager';
+  role: "employee" | "manager";
   permissions: MemberPermissions;
-  status: 'pending' | 'accepted' | 'declined' | 'cancelled';
+  status: "pending" | "accepted" | "declined" | "cancelled";
   ownerSubscriptionPlan?: string;
   ownerSubscriptionStatus?: string;
   ownerSubscriptionExpiresAt?: string;
   ownerHasActivePlan?: boolean;
   createdAt: Date | string;
   updatedAt?: number;
-  syncStatus?: 'pending' | 'synced';
+  syncStatus?: "pending" | "synced";
 }
 
 export interface OperatorAttribution {
@@ -651,23 +674,23 @@ export interface OperatorAttribution {
 // SISTEMA DE LILAS — CRÉDITOS OPERACIONAIS
 // ==========================================
 
-export type LilasMovementType = 'credit' | 'debit' | 'bonus' | 'adjustment' | 'initial';
+export type LilasMovementType = "credit" | "debit" | "bonus" | "adjustment" | "initial";
 
-export type LilasOperationType = 
-  | 'sale' 
-  | 'debt_create' 
-  | 'debt_payment' 
-  | 'purchase'
-  | 'reversal'
-  | 'transfer_sent'
-  | 'transfer_received'
-  | 'admin_grant' 
-  | 'admin_assignment'
-  | 'owner_grant' 
-  | 'manual_adjustment'
-  | 'bonus' 
-  | 'system' 
-  | 'initial';
+export type LilasOperationType =
+  | "sale"
+  | "debt_create"
+  | "debt_payment"
+  | "purchase"
+  | "reversal"
+  | "transfer_sent"
+  | "transfer_received"
+  | "admin_grant"
+  | "admin_assignment"
+  | "owner_grant"
+  | "manual_adjustment"
+  | "bonus"
+  | "system"
+  | "initial";
 
 export interface LilasMovement {
   id: string; // Ex: "lila_mov_{timestamp}_{random}"
@@ -688,7 +711,7 @@ export interface LilasMovement {
   counterpartName?: string;
   counterpartBancaName?: string;
   counterpartDucmaCode?: string;
-  transferDirection?: 'sent' | 'received';
+  transferDirection?: "sent" | "received";
 }
 
 export interface DucmaCodeRecord {
@@ -720,27 +743,27 @@ export interface LilasTransfer {
   recipientDucmaCode: string;
   recipientPrimaryBancaName: string;
   amount: number;
-  status: 'completed' | 'failed';
+  status: "completed" | "failed";
   createdAt: string;
   timestamp: number;
 }
 
-export type LilasOperation = 
-  | 'access_banca' 
-  | 'product_create' 
-  | 'product_edit' 
-  | 'stock_increase' 
-  | 'stock_decrease' 
-  | 'product_delete' 
-  | 'product_view' 
-  | 'new_sale' 
-  | 'create_debt' 
-  | 'pay_debt';
+export type LilasOperation =
+  | "access_banca"
+  | "product_create"
+  | "product_edit"
+  | "stock_increase"
+  | "stock_decrease"
+  | "product_delete"
+  | "product_view"
+  | "new_sale"
+  | "create_debt"
+  | "pay_debt";
 
 export interface LilasReferenceRate {
-  country: 'MZ' | 'BR';
-  currency: 'MT' | 'R$';
-  currencyCode: 'MZN' | 'BRL';
+  country: "MZ" | "BR";
+  currency: "MT" | "R$";
+  currencyCode: "MZN" | "BRL";
   rate: number; // 50 em MZ, 10 em BR
   formattedRate: string;
   label: string;
@@ -748,19 +771,19 @@ export interface LilasReferenceRate {
 
 export interface LilasPurchaseReceipt {
   id: string;
-  type: 'lilas_purchase' | 'subscription';
+  type: "lilas_purchase" | "subscription";
   userId: string;
   userName: string;
   userPhone?: string;
   userDucmaCode?: string;
-  userCountry?: 'MZ' | 'BR';
+  userCountry?: "MZ" | "BR";
   amount: number;
   currency: string;
   lilasAmount: number;
   referenceRate: number;
   paymentMethod: string;
   targetDetails?: string;
-  status: 'pending' | 'confirmed' | 'rejected' | 'cancelled';
+  status: "pending" | "confirmed" | "rejected" | "cancelled";
   receiptUrl?: string;
   receiptText?: string;
   transactionId?: string;
@@ -790,13 +813,14 @@ export interface LilasPurchaseReceipt {
 
 export interface LilasAdminOperation {
   id: string;
-  operationType: 'direct_assignment' | 'manual_confirmation' | 'purchase_reversal' | 'debt_adjustment';
+  operationType:
+    "direct_assignment" | "manual_confirmation" | "purchase_reversal" | "debt_adjustment";
   adminUid?: string;
   adminName?: string;
   targetUserUid: string;
   targetUserName: string;
   targetUserPhone?: string;
-  targetUserCountry: 'MZ' | 'BR';
+  targetUserCountry: "MZ" | "BR";
   assignedAmount?: number;
   debtCompensated?: number;
   netAvailableAdded?: number;
@@ -806,10 +830,9 @@ export interface LilasAdminOperation {
   balanceAfter: number;
   remainingDebt: number;
   monetaryEquivalent?: number;
-  currency: 'MT' | 'R$';
+  currency: "MT" | "R$";
   reason?: string;
   receiptId?: string;
   timestamp: number;
   createdAt: string;
 }
-

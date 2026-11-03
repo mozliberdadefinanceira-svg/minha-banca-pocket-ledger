@@ -1,5 +1,5 @@
 // Configuração de distribuição e PWA da aplicação Minha Banca
-import { APP_VERSION, APP_BUILD_DATE } from './version';
+import { APP_VERSION, APP_BUILD_DATE } from "./version";
 
 export interface AndroidAppReleaseInfo {
   version: string;
@@ -29,18 +29,21 @@ export function getAndroidReleaseInfo(): AndroidAppReleaseInfo {
       {
         step: 1,
         title: "Abra o menu do navegador",
-        description: "No Google Chrome ou Edge no seu telemóvel, toque nos três pontos no canto superior direito."
+        description:
+          "No Google Chrome ou Edge no seu telemóvel, toque nos três pontos no canto superior direito.",
       },
       {
         step: 2,
         title: "Selecione «Instalar aplicação»",
-        description: "Ou escolha «Adicionar ao ecrã inicial» para criar um atalho direto com acesso offline."
+        description:
+          "Ou escolha «Adicionar ao ecrã inicial» para criar um atalho direto com acesso offline.",
       },
       {
         step: 3,
         title: "Aplicação nativa em breve",
-        description: "O novo aplicativo nativo oficial está em desenvolvimento avançado e será disponibilizado em breve."
-      }
-    ]
+        description:
+          "O novo aplicativo nativo oficial está em desenvolvimento avançado e será disponibilizado em breve.",
+      },
+    ],
   };
 }

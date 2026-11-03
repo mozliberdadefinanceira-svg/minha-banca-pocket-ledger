@@ -6,326 +6,366 @@ import { createAdminDb } from "./admin-firestore.server";
 import { registerManualPayments } from "./manual-payments.server";
 
 export function createLegacyApp(supabaseAdmin: any) {
-const getAuth = makeAuth(supabaseAdmin);
-const adminDb: any = createAdminDb(supabaseAdmin);
-const adminDbDisabled = false;
-let aiClient: GoogleGenAI | null = null;
-function getAI(): GoogleGenAI {
-  if (!aiClient) aiClient = new GoogleGenAI({});
-  return aiClient;
-}
-const ADMIN_UIDS = ['AeFhlkWG5MgTinLV9MsDNyVjqER2', 'KptYN8PbCYhFmRlRTVFtXSUxu313'];
-const ADMIN_EMAILS = ['mtchiwass@gmail.com', 'oliviaarlindo105@gmail.com', '+258840773823@minhabanca.app'];
-
-async function verifyBearerToken(req: express.Request): Promise<{ uid: string; email?: string; admin: boolean } | null> {
-  const header = req.headers.authorization;
-  if (!header?.startsWith('Bearer ')) return null;
-  try {
-    const token = header.slice(7).trim();
-    if (!token) return null;
-    const decoded = await getAuth().verifyIdToken(token);
-    const email = decoded.email ? decoded.email.toLowerCase() : '';
-    let isAdmin = decoded.admin === true || 
-                  ADMIN_UIDS.includes(decoded.uid) || 
-                  (Boolean(email) && ADMIN_EMAILS.includes(email));
-
-    if (!isAdmin && adminDb && !adminDbDisabled) {
-      try {
-        const adminDoc = await adminDb.collection("admins").doc(decoded.uid).get();
-        if (adminDoc.exists) isAdmin = true;
-      } catch (_) {}
-    }
-
-    return { uid: decoded.uid, email, admin: Boolean(isAdmin) };
-  } catch {
-    return null;
+  const getAuth = makeAuth(supabaseAdmin);
+  const adminDb: any = createAdminDb(supabaseAdmin);
+  const adminDbDisabled = false;
+  let aiClient: GoogleGenAI | null = null;
+  function getAI(): GoogleGenAI {
+    if (!aiClient) aiClient = new GoogleGenAI({});
+    return aiClient;
   }
-}
+  const ADMIN_UIDS = ["AeFhlkWG5MgTinLV9MsDNyVjqER2", "KptYN8PbCYhFmRlRTVFtXSUxu313"];
+  const ADMIN_EMAILS = [
+    "mtchiwass@gmail.com",
+    "oliviaarlindo105@gmail.com",
+    "+258840773823@minhabanca.app",
+  ];
 
-async function requireAdmin(req: express.Request, res: express.Response): Promise<{ uid: string; email?: string; admin: boolean } | null> {
-  const identity = await verifyBearerToken(req);
-  if (!identity?.admin) {
-    res.status(identity ? 403 : 401).json({ success: false, error: identity ? 'Permissão insuficiente' : 'Autenticação necessária' });
-    return null;
-  }
-  return identity;
-}
-const VAPID_FILE = path.join("", "vapid.json");
-let vapidKeys: { publicKey: string; privateKey: string };
+  async function verifyBearerToken(
+    req: express.Request,
+  ): Promise<{ uid: string; email?: string; admin: boolean } | null> {
+    const header = req.headers.authorization;
+    if (!header?.startsWith("Bearer ")) return null;
+    try {
+      const token = header.slice(7).trim();
+      if (!token) return null;
+      const decoded = await getAuth().verifyIdToken(token);
+      const email = decoded.email ? decoded.email.toLowerCase() : "";
+      let isAdmin =
+        decoded.admin === true ||
+        ADMIN_UIDS.includes(decoded.uid) ||
+        (Boolean(email) && ADMIN_EMAILS.includes(email));
 
-// 3.5. Local Resilient Data Store (Partner Codes, Referrals, Checkout Config, Admin Users)
-const PARTNER_CODES_FILE = path.join("", "data", "partner_codes.json");
-const REFERRALS_FILE = path.join("", "data", "referrals.json");
-const CHECKOUT_CONFIG_FILE = path.join("", "data", "checkout_config.json");
-const BACKUP_FILE = path.join("", "backups", "firestore_backup_1788541842897.json");
-const AUDIT_FILE = path.join("", "consolidation_audit_report.json");
+      if (!isAdmin && adminDb && !adminDbDisabled) {
+        try {
+          const adminDoc = await adminDb.collection("admins").doc(decoded.uid).get();
+          if (adminDoc.exists) isAdmin = true;
+        } catch (_) {}
+      }
 
-let partnerCodesRegistry: Record<string, any> = {};
-let referralsRegistry: Record<string, any> = {};
-
-function loadReferralsRegistry() {
-  try {
-    if (fs.existsSync(REFERRALS_FILE)) {
-      referralsRegistry = JSON.parse(fs.readFileSync(REFERRALS_FILE, "utf-8"));
-      console.log(`[Referrals Registry] Loaded ${Object.keys(referralsRegistry).length} referrals into memory.`);
+      return { uid: decoded.uid, email, admin: Boolean(isAdmin) };
+    } catch {
+      return null;
     }
-  } catch (err) {
-    console.error("[Referrals Registry] Error loading referrals file:", err);
   }
-}
 
-function saveReferralsRegistry() {
-  try {
-    const dataDir = path.dirname(REFERRALS_FILE);
-    if (!fs.existsSync(dataDir)) {
-      fs.mkdirSync(dataDir, { recursive: true });
+  async function requireAdmin(
+    req: express.Request,
+    res: express.Response,
+  ): Promise<{ uid: string; email?: string; admin: boolean } | null> {
+    const identity = await verifyBearerToken(req);
+    if (!identity?.admin) {
+      res
+        .status(identity ? 403 : 401)
+        .json({
+          success: false,
+          error: identity ? "Permissão insuficiente" : "Autenticação necessária",
+        });
+      return null;
     }
-    fs.writeFileSync(REFERRALS_FILE, JSON.stringify(referralsRegistry, null, 2), "utf-8");
-  } catch (err) {
-    console.error("[Referrals Registry] Error saving referrals file:", err);
+    return identity;
   }
-}
+  const VAPID_FILE = path.join("", "vapid.json");
+  let vapidKeys: { publicKey: string; privateKey: string };
 
-function loadPartnerCodesRegistry() {
-  try {
-    if (fs.existsSync(PARTNER_CODES_FILE)) {
-      partnerCodesRegistry = JSON.parse(fs.readFileSync(PARTNER_CODES_FILE, "utf-8"));
-      console.log(`[Partner Registry] Loaded ${Object.keys(partnerCodesRegistry).length} partner code keys into memory.`);
+  // 3.5. Local Resilient Data Store (Partner Codes, Referrals, Checkout Config, Admin Users)
+  const PARTNER_CODES_FILE = path.join("", "data", "partner_codes.json");
+  const REFERRALS_FILE = path.join("", "data", "referrals.json");
+  const CHECKOUT_CONFIG_FILE = path.join("", "data", "checkout_config.json");
+  const BACKUP_FILE = path.join("", "backups", "firestore_backup_1788541842897.json");
+  const AUDIT_FILE = path.join("", "consolidation_audit_report.json");
+
+  let partnerCodesRegistry: Record<string, any> = {};
+  let referralsRegistry: Record<string, any> = {};
+
+  function loadReferralsRegistry() {
+    try {
+      if (fs.existsSync(REFERRALS_FILE)) {
+        referralsRegistry = JSON.parse(fs.readFileSync(REFERRALS_FILE, "utf-8"));
+        console.log(
+          `[Referrals Registry] Loaded ${Object.keys(referralsRegistry).length} referrals into memory.`,
+        );
+      }
+    } catch (err) {
+      console.error("[Referrals Registry] Error loading referrals file:", err);
     }
+  }
 
-    // Always guarantee canonical Admin & Platform aliases
-    const adminFallback = {
-      partnerCode: "MB-ADMIN",
-      uid: "AeFhlkWG5MgTinLV9MsDNyVjqER2",
-      phone: "+258840773823",
-      fullName: "Ducerto Arlindo",
-      shopName: "Minha Banca"
+  function saveReferralsRegistry() {
+    try {
+      const dataDir = path.dirname(REFERRALS_FILE);
+      if (!fs.existsSync(dataDir)) {
+        fs.mkdirSync(dataDir, { recursive: true });
+      }
+      fs.writeFileSync(REFERRALS_FILE, JSON.stringify(referralsRegistry, null, 2), "utf-8");
+    } catch (err) {
+      console.error("[Referrals Registry] Error saving referrals file:", err);
+    }
+  }
+
+  function loadPartnerCodesRegistry() {
+    try {
+      if (fs.existsSync(PARTNER_CODES_FILE)) {
+        partnerCodesRegistry = JSON.parse(fs.readFileSync(PARTNER_CODES_FILE, "utf-8"));
+        console.log(
+          `[Partner Registry] Loaded ${Object.keys(partnerCodesRegistry).length} partner code keys into memory.`,
+        );
+      }
+
+      // Always guarantee canonical Admin & Platform aliases
+      const adminFallback = {
+        partnerCode: "MB-ADMIN",
+        uid: "AeFhlkWG5MgTinLV9MsDNyVjqER2",
+        phone: "+258840773823",
+        fullName: "Ducerto Arlindo",
+        shopName: "Minha Banca",
+      };
+
+      if (!partnerCodesRegistry["MB-ADMIN"]) partnerCodesRegistry["MB-ADMIN"] = adminFallback;
+      if (!partnerCodesRegistry["ADMIN"]) partnerCodesRegistry["ADMIN"] = adminFallback;
+      if (!partnerCodesRegistry["MB-BANCA"]) partnerCodesRegistry["MB-BANCA"] = adminFallback;
+      if (!partnerCodesRegistry["BANCA"]) partnerCodesRegistry["BANCA"] = adminFallback;
+      if (!partnerCodesRegistry["MB-MINHA-BANCA"])
+        partnerCodesRegistry["MB-MINHA-BANCA"] = adminFallback;
+      if (!partnerCodesRegistry["MB-MINHABANCA"])
+        partnerCodesRegistry["MB-MINHABANCA"] = adminFallback;
+      if (!partnerCodesRegistry["MB-EDSON-TCHIWASS"])
+        partnerCodesRegistry["MB-EDSON-TCHIWASS"] = adminFallback;
+      if (!partnerCodesRegistry["MB-773823"]) partnerCodesRegistry["MB-773823"] = adminFallback;
+      if (!partnerCodesRegistry["MB-840773823"])
+        partnerCodesRegistry["MB-840773823"] = adminFallback;
+    } catch (err) {
+      console.error("[Partner Registry] Error loading registry file:", err);
+    }
+  }
+
+  function savePartnerCodesRegistry() {
+    try {
+      const dataDir = path.dirname(PARTNER_CODES_FILE);
+      if (!fs.existsSync(dataDir)) {
+        fs.mkdirSync(dataDir, { recursive: true });
+      }
+      fs.writeFileSync(PARTNER_CODES_FILE, JSON.stringify(partnerCodesRegistry, null, 2), "utf-8");
+    } catch (err) {
+      console.error("[Partner Registry] Error saving registry file:", err);
+    }
+  }
+
+  function registerPartnerCodeInRegistry(entry: {
+    partnerCode: string;
+    uid: string;
+    phone?: string;
+    fullName?: string;
+    shopName?: string;
+  }) {
+    if (!entry.partnerCode || entry.partnerCode.length < 3) return;
+    const rawClean = entry.partnerCode.trim().toUpperCase();
+    const withoutMB = rawClean.replace(/^MB-/, "").replace(/^MB_/, "").replace(/^MB/, "");
+    const noAccents = withoutMB.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const normalizedHyphen = noAccents
+      .replace(/\s+/g, "-")
+      .replace(/[^A-Z0-9-]/g, "")
+      .replace(/^-+|-+$/g, "");
+    const alphanumericOnly = noAccents.replace(/[^A-Z0-9]/g, "");
+    const canonicalCode = `MB-${normalizedHyphen || withoutMB}`;
+
+    const payload = {
+      partnerCode: canonicalCode,
+      uid: entry.uid,
+      phone: entry.phone || "",
+      fullName: entry.fullName || "",
+      shopName: entry.shopName || "",
     };
 
-    if (!partnerCodesRegistry["MB-ADMIN"]) partnerCodesRegistry["MB-ADMIN"] = adminFallback;
-    if (!partnerCodesRegistry["ADMIN"]) partnerCodesRegistry["ADMIN"] = adminFallback;
-    if (!partnerCodesRegistry["MB-BANCA"]) partnerCodesRegistry["MB-BANCA"] = adminFallback;
-    if (!partnerCodesRegistry["BANCA"]) partnerCodesRegistry["BANCA"] = adminFallback;
-    if (!partnerCodesRegistry["MB-MINHA-BANCA"]) partnerCodesRegistry["MB-MINHA-BANCA"] = adminFallback;
-    if (!partnerCodesRegistry["MB-MINHABANCA"]) partnerCodesRegistry["MB-MINHABANCA"] = adminFallback;
-    if (!partnerCodesRegistry["MB-EDSON-TCHIWASS"]) partnerCodesRegistry["MB-EDSON-TCHIWASS"] = adminFallback;
-    if (!partnerCodesRegistry["MB-773823"]) partnerCodesRegistry["MB-773823"] = adminFallback;
-    if (!partnerCodesRegistry["MB-840773823"]) partnerCodesRegistry["MB-840773823"] = adminFallback;
-  } catch (err) {
-    console.error("[Partner Registry] Error loading registry file:", err);
-  }
-}
-
-function savePartnerCodesRegistry() {
-  try {
-    const dataDir = path.dirname(PARTNER_CODES_FILE);
-    if (!fs.existsSync(dataDir)) {
-      fs.mkdirSync(dataDir, { recursive: true });
+    partnerCodesRegistry[rawClean] = payload;
+    partnerCodesRegistry[canonicalCode] = payload;
+    if (!rawClean.startsWith("MB-")) {
+      partnerCodesRegistry[`MB-${rawClean}`] = payload;
     }
-    fs.writeFileSync(PARTNER_CODES_FILE, JSON.stringify(partnerCodesRegistry, null, 2), "utf-8");
-  } catch (err) {
-    console.error("[Partner Registry] Error saving registry file:", err);
-  }
-}
-
-function registerPartnerCodeInRegistry(entry: {
-  partnerCode: string;
-  uid: string;
-  phone?: string;
-  fullName?: string;
-  shopName?: string;
-}) {
-  if (!entry.partnerCode || entry.partnerCode.length < 3) return;
-  const rawClean = entry.partnerCode.trim().toUpperCase();
-  const withoutMB = rawClean.replace(/^MB-/, "").replace(/^MB_/, "").replace(/^MB/, "");
-  const noAccents = withoutMB.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  const normalizedHyphen = noAccents.replace(/\s+/g, "-").replace(/[^A-Z0-9-]/g, "").replace(/^-+|-+$/g, "");
-  const alphanumericOnly = noAccents.replace(/[^A-Z0-9]/g, "");
-  const canonicalCode = `MB-${normalizedHyphen || withoutMB}`;
-
-  const payload = {
-    partnerCode: canonicalCode,
-    uid: entry.uid,
-    phone: entry.phone || "",
-    fullName: entry.fullName || "",
-    shopName: entry.shopName || ""
-  };
-
-  partnerCodesRegistry[rawClean] = payload;
-  partnerCodesRegistry[canonicalCode] = payload;
-  if (!rawClean.startsWith("MB-")) {
-    partnerCodesRegistry[`MB-${rawClean}`] = payload;
-  }
-  if (normalizedHyphen) {
-    partnerCodesRegistry[normalizedHyphen] = payload;
-    partnerCodesRegistry[`MB-${normalizedHyphen}`] = payload;
-  }
-  if (alphanumericOnly) {
-    partnerCodesRegistry[alphanumericOnly] = payload;
-    partnerCodesRegistry[`MB-${alphanumericOnly}`] = payload;
-  }
-  if (entry.phone) {
-    const digits = entry.phone.replace(/[^0-9]/g, "");
-    if (digits.length >= 8) {
-      partnerCodesRegistry[`MB-${digits.slice(-9)}`] = payload;
-      partnerCodesRegistry[`MB-${digits.slice(-6)}`] = payload;
-      partnerCodesRegistry[digits.slice(-9)] = payload;
+    if (normalizedHyphen) {
+      partnerCodesRegistry[normalizedHyphen] = payload;
+      partnerCodesRegistry[`MB-${normalizedHyphen}`] = payload;
     }
-  }
-
-  savePartnerCodesRegistry();
-}
-
-loadPartnerCodesRegistry();
-loadReferralsRegistry();
-
-if (fs.existsSync(VAPID_FILE)) {
-  vapidKeys = JSON.parse(fs.readFileSync(VAPID_FILE, "utf8"));
-  console.log("VAPID Keys loaded successfully from vapid.json");
-} else {
-  vapidKeys = webpush.generateVAPIDKeys();
-  fs.writeFileSync(VAPID_FILE, JSON.stringify(vapidKeys, null, 2), "utf8");
-  console.log("New VAPID Keys generated and saved to vapid.json");
-}
-
-webpush.setVapidDetails(
-  "mailto:suporte@minhabanca.co.mz",
-  vapidKeys.publicKey,
-  vapidKeys.privateKey
-);
-
-const ADMIN_PHONE = "+258840773823";
-
-// Push Notification Helpers
-async function sendPushNotification(subscription: any, payload: any) {
-  try {
-    await webpush.sendNotification(subscription, JSON.stringify(payload));
-    return { success: true, prune: false };
-  } catch (err: any) {
-    if (err.statusCode === 410 || err.statusCode === 404) {
-      console.log("Subscription expired or unregistered. Flagging for pruning.");
-      return { success: false, prune: true };
+    if (alphanumericOnly) {
+      partnerCodesRegistry[alphanumericOnly] = payload;
+      partnerCodesRegistry[`MB-${alphanumericOnly}`] = payload;
     }
-    console.error("Error sending push notification:", err);
-    return { success: false, prune: false };
-  }
-}
-
-async function notifyUser(uid: string, payload: any) {
-  if (!adminDb || adminDbDisabled) {
-    console.log(`[Push Notifications] Skipped notifyUser for ${uid} (Admin Firestore disabled or unauthorized).`);
-    return;
-  }
-  try {
-    const subscriptionsRef = adminDb.collection("users").doc(uid).collection("push_subscriptions");
-    const snapshot = await subscriptionsRef.get();
-    if (snapshot.empty) {
-      console.log(`No active push subscriptions found for user UID: ${uid}`);
-      return;
-    }
-    console.log(`Sending push notification to ${snapshot.size} device(s) for user UID: ${uid}`);
-    for (const doc of snapshot.docs) {
-      const sub = doc.data().subscription;
-      const res = await sendPushNotification(sub, payload);
-      if (res.prune) {
-        console.log(`Pruning invalid subscription doc: ${doc.id}`);
-        await doc.ref.delete();
+    if (entry.phone) {
+      const digits = entry.phone.replace(/[^0-9]/g, "");
+      if (digits.length >= 8) {
+        partnerCodesRegistry[`MB-${digits.slice(-9)}`] = payload;
+        partnerCodesRegistry[`MB-${digits.slice(-6)}`] = payload;
+        partnerCodesRegistry[digits.slice(-9)] = payload;
       }
     }
-  } catch (error) {
-    console.error(`Failed to notify user ${uid}:`, error);
-  }
-}
 
-async function notifyAdmin(payload: any) {
-  if (!adminDb || adminDbDisabled) {
-    console.log("[Push Notifications] Skipped notifyAdmin (Admin Firestore disabled or unauthorized).");
-    return;
+    savePartnerCodesRegistry();
   }
-  try {
-    // Resolve Admin UID from phone_mappings
-    const mappingSnap = await adminDb.collection("phone_mappings").doc(ADMIN_PHONE).get();
-    if (!mappingSnap.exists) {
-      console.warn(`Admin phone mapping not found for ${ADMIN_PHONE}`);
+
+  loadPartnerCodesRegistry();
+  loadReferralsRegistry();
+
+  if (fs.existsSync(VAPID_FILE)) {
+    vapidKeys = JSON.parse(fs.readFileSync(VAPID_FILE, "utf8"));
+    console.log("VAPID Keys loaded successfully from vapid.json");
+  } else {
+    vapidKeys = webpush.generateVAPIDKeys();
+    fs.writeFileSync(VAPID_FILE, JSON.stringify(vapidKeys, null, 2), "utf8");
+    console.log("New VAPID Keys generated and saved to vapid.json");
+  }
+
+  webpush.setVapidDetails(
+    "mailto:suporte@minhabanca.co.mz",
+    vapidKeys.publicKey,
+    vapidKeys.privateKey,
+  );
+
+  const ADMIN_PHONE = "+258840773823";
+
+  // Push Notification Helpers
+  async function sendPushNotification(subscription: any, payload: any) {
+    try {
+      await webpush.sendNotification(subscription, JSON.stringify(payload));
+      return { success: true, prune: false };
+    } catch (err: any) {
+      if (err.statusCode === 410 || err.statusCode === 404) {
+        console.log("Subscription expired or unregistered. Flagging for pruning.");
+        return { success: false, prune: true };
+      }
+      console.error("Error sending push notification:", err);
+      return { success: false, prune: false };
+    }
+  }
+
+  async function notifyUser(uid: string, payload: any) {
+    if (!adminDb || adminDbDisabled) {
+      console.log(
+        `[Push Notifications] Skipped notifyUser for ${uid} (Admin Firestore disabled or unauthorized).`,
+      );
       return;
     }
-    const adminUid = mappingSnap.data()?.uid;
-    if (!adminUid) {
-      console.warn(`No UID mapped for admin phone ${ADMIN_PHONE}`);
+    try {
+      const subscriptionsRef = adminDb
+        .collection("users")
+        .doc(uid)
+        .collection("push_subscriptions");
+      const snapshot = await subscriptionsRef.get();
+      if (snapshot.empty) {
+        console.log(`No active push subscriptions found for user UID: ${uid}`);
+        return;
+      }
+      console.log(`Sending push notification to ${snapshot.size} device(s) for user UID: ${uid}`);
+      for (const doc of snapshot.docs) {
+        const sub = doc.data().subscription;
+        const res = await sendPushNotification(sub, payload);
+        if (res.prune) {
+          console.log(`Pruning invalid subscription doc: ${doc.id}`);
+          await doc.ref.delete();
+        }
+      }
+    } catch (error) {
+      console.error(`Failed to notify user ${uid}:`, error);
+    }
+  }
+
+  async function notifyAdmin(payload: any) {
+    if (!adminDb || adminDbDisabled) {
+      console.log(
+        "[Push Notifications] Skipped notifyAdmin (Admin Firestore disabled or unauthorized).",
+      );
       return;
     }
-    await notifyUser(adminUid, payload);
-  } catch (err) {
-    console.error("Failed to notify Admin:", err);
+    try {
+      // Resolve Admin UID from phone_mappings
+      const mappingSnap = await adminDb.collection("phone_mappings").doc(ADMIN_PHONE).get();
+      if (!mappingSnap.exists) {
+        console.warn(`Admin phone mapping not found for ${ADMIN_PHONE}`);
+        return;
+      }
+      const adminUid = mappingSnap.data()?.uid;
+      if (!adminUid) {
+        console.warn(`No UID mapped for admin phone ${ADMIN_PHONE}`);
+        return;
+      }
+      await notifyUser(adminUid, payload);
+    } catch (err) {
+      console.error("Failed to notify Admin:", err);
+    }
   }
-}
 
-function isAllowedOrigin(origin: string | undefined): boolean {
-  if (!origin) return false;
-  const trimmed = origin.trim();
-  // Native mobile app schemes (Capacitor Android/iOS)
-  if (trimmed === "capacitor://localhost" || trimmed === "ionic://localhost" || trimmed === "http://localhost") {
-    return true;
-  }
-  try {
-    const url = new URL(trimmed);
-    const hostname = url.hostname.toLowerCase();
-    const protocol = url.protocol.toLowerCase();
+  function isAllowedOrigin(origin: string | undefined): boolean {
+    if (!origin) return false;
+    const trimmed = origin.trim();
+    // Native mobile app schemes (Capacitor Android/iOS)
+    if (
+      trimmed === "capacitor://localhost" ||
+      trimmed === "ionic://localhost" ||
+      trimmed === "http://localhost"
+    ) {
+      return true;
+    }
+    try {
+      const url = new URL(trimmed);
+      const hostname = url.hostname.toLowerCase();
+      const protocol = url.protocol.toLowerCase();
 
-    if (protocol !== "http:" && protocol !== "https:") {
+      if (protocol !== "http:" && protocol !== "https:") {
+        return false;
+      }
+
+      // Local development
+      if (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]") {
+        return true;
+      }
+
+      // Google AI Studio preview containers
+      if (
+        hostname === "aistudio.google.com" ||
+        hostname.endsWith(".aistudio.google.com") ||
+        hostname.endsWith(".run.app")
+      ) {
+        return true;
+      }
+
+      // v0 preview environments
+      if (
+        hostname === "v0.dev" ||
+        hostname.endsWith(".v0.dev") ||
+        hostname === "v0.build" ||
+        hostname.endsWith(".v0.build")
+      ) {
+        return true;
+      }
+
+      // Minha Banca production & staging domains
+      if (
+        hostname === "minhabanca.co.mz" ||
+        hostname.endsWith(".minhabanca.co.mz") ||
+        hostname === "minhabanca.app" ||
+        hostname.endsWith(".minhabanca.app")
+      ) {
+        return true;
+      }
+
+      return false;
+    } catch {
       return false;
     }
+  }
 
-    // Local development
-    if (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]") {
+  function applyCorsIfAllowed(res: express.Response, origin: string | undefined): boolean {
+    if (origin && isAllowedOrigin(origin)) {
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Vary", "Origin");
+      res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+      res.setHeader(
+        "Access-Control-Allow-Headers",
+        "Content-Type, Authorization, X-Requested-With",
+      );
       return true;
     }
-
-    // Google AI Studio preview containers
-    if (
-      hostname === "aistudio.google.com" || 
-      hostname.endsWith(".aistudio.google.com") || 
-      hostname.endsWith(".run.app")
-    ) {
-      return true;
-    }
-
-    // v0 preview environments
-    if (
-      hostname === "v0.dev" || 
-      hostname.endsWith(".v0.dev") || 
-      hostname === "v0.build" || 
-      hostname.endsWith(".v0.build")
-    ) {
-      return true;
-    }
-
-    // Minha Banca production & staging domains
-    if (
-      hostname === "minhabanca.co.mz" || 
-      hostname.endsWith(".minhabanca.co.mz") ||
-      hostname === "minhabanca.app" || 
-      hostname.endsWith(".minhabanca.app")
-    ) {
-      return true;
-    }
-
-    return false;
-  } catch {
     return false;
   }
-}
-
-function applyCorsIfAllowed(res: express.Response, origin: string | undefined): boolean {
-  if (origin && isAllowedOrigin(origin)) {
-    res.setHeader("Access-Control-Allow-Origin", origin);
-    res.setHeader("Vary", "Origin");
-    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With");
-    return true;
-  }
-  return false;
-}
 
   const app: any = new MiniApp();
   app.use((req, res, next) => {
@@ -348,14 +388,17 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
   });
 
   // Explicit static route for downloads (APK installer) bypassing auth/cookie check redirects
-  app.use("/downloads", express.static(path.join("", "public", "downloads"), {
-    setHeaders: (res, _filePath) => {
-      res.setHeader("Content-Type", "application/vnd.android.package-archive");
-      res.setHeader("Content-Disposition", 'attachment; filename="minha-banca.apk"');
-      res.setHeader("Cache-Control", "public, max-age=3600");
-      applyCorsIfAllowed(res, (res.req as express.Request)?.headers?.origin);
-    }
-  }));
+  app.use(
+    "/downloads",
+    express.static(path.join("", "public", "downloads"), {
+      setHeaders: (res, _filePath) => {
+        res.setHeader("Content-Type", "application/vnd.android.package-archive");
+        res.setHeader("Content-Disposition", 'attachment; filename="minha-banca.apk"');
+        res.setHeader("Cache-Control", "public, max-age=3600");
+        applyCorsIfAllowed(res, (res.req as express.Request)?.headers?.origin);
+      },
+    }),
+  );
 
   // Increase payload limit to support base64 image uploads for payment proofs
   app.use(express.json({ limit: "50mb" }));
@@ -372,16 +415,20 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
       // If user passed a full URL, extract query parameter
       if (rawCode.includes("?") || rawCode.includes("http://") || rawCode.includes("https://")) {
         try {
-          const url = new URL(rawCode.startsWith("http") ? rawCode : `https://minhabanca.app/${rawCode.startsWith("?") ? "" : "?"}${rawCode}`);
-          const p = 
-            url.searchParams.get("ref") || 
-            url.searchParams.get("convite") || 
-            url.searchParams.get("invite") || 
-            url.searchParams.get("partner") || 
-            url.searchParams.get("parceiro") || 
-            url.searchParams.get("codigo") || 
-            url.searchParams.get("code") || 
-            url.searchParams.get("p") || 
+          const url = new URL(
+            rawCode.startsWith("http")
+              ? rawCode
+              : `https://minhabanca.app/${rawCode.startsWith("?") ? "" : "?"}${rawCode}`,
+          );
+          const p =
+            url.searchParams.get("ref") ||
+            url.searchParams.get("convite") ||
+            url.searchParams.get("invite") ||
+            url.searchParams.get("partner") ||
+            url.searchParams.get("parceiro") ||
+            url.searchParams.get("codigo") ||
+            url.searchParams.get("code") ||
+            url.searchParams.get("p") ||
             url.searchParams.get("c");
           if (p) rawCode = p.trim();
         } catch (_) {}
@@ -389,10 +436,13 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
 
       const rawClean = rawCode.trim().toUpperCase();
       const withoutMB = rawClean.replace(/^MB-/, "").replace(/^MB_/, "").replace(/^MB/, "");
-      
+
       // Normalize: strip accents and replace spaces with hyphens
       const noAccents = withoutMB.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-      const normalizedHyphen = noAccents.replace(/\s+/g, "-").replace(/[^A-Z0-9-]/g, "").replace(/^-+|-+$/g, "");
+      const normalizedHyphen = noAccents
+        .replace(/\s+/g, "-")
+        .replace(/[^A-Z0-9-]/g, "")
+        .replace(/^-+|-+$/g, "");
       const alphanumericOnly = noAccents.replace(/[^A-Z0-9]/g, "");
 
       const searchCodesSet = new Set<string>();
@@ -409,7 +459,7 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
         searchCodesSet.add(alphanumericOnly);
       }
 
-      const searchCodes = Array.from(searchCodesSet).filter(c => c && c.length >= 3);
+      const searchCodes = Array.from(searchCodesSet).filter((c) => c && c.length >= 3);
 
       // 1. Check in persistent local partner registry (0ms latency, 0 quota cost, fully resilient)
       for (const c of searchCodes) {
@@ -420,7 +470,7 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
             partnerUid: entry.uid,
             partnerName: entry.shopName || entry.fullName || "Parceiro Minha Banca",
             partnerPhone: entry.phone || "",
-            partnerCode: entry.partnerCode || c
+            partnerCode: entry.partnerCode || c,
           });
         }
       }
@@ -439,21 +489,25 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
               uid: data.uid,
               phone: data.phone,
               fullName: data.fullName,
-              shopName: data.shopName
+              shopName: data.shopName,
             });
             return res.json({
               valid: true,
               partnerUid: data.uid,
               partnerName: resolvedName,
               partnerPhone: data.phone || "",
-              partnerCode: resolvedCode
+              partnerCode: resolvedCode,
             });
           }
         }
 
         // Query users by partnerCode
         for (const c of searchCodes) {
-          const uSnap = await adminDb.collection("users").where("partnerCode", "==", c).limit(1).get();
+          const uSnap = await adminDb
+            .collection("users")
+            .where("partnerCode", "==", c)
+            .limit(1)
+            .get();
           if (!uSnap.empty) {
             const uDoc = uSnap.docs[0];
             const uData = uDoc.data() || {};
@@ -463,21 +517,25 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
               uid: uDoc.id,
               phone: uData.phone,
               fullName: uData.fullName,
-              shopName: uData.shopName
+              shopName: uData.shopName,
             });
             return res.json({
               valid: true,
               partnerUid: uDoc.id,
               partnerName: resolvedName,
               partnerPhone: uData.phone || "",
-              partnerCode: c
+              partnerCode: c,
             });
           }
         }
 
         // Query users by partnerCodeAliases
         for (const c of searchCodes) {
-          const aliasSnap = await adminDb.collection("users").where("partnerCodeAliases", "array-contains", c).limit(1).get();
+          const aliasSnap = await adminDb
+            .collection("users")
+            .where("partnerCodeAliases", "array-contains", c)
+            .limit(1)
+            .get();
           if (!aliasSnap.empty) {
             const uDoc = aliasSnap.docs[0];
             const uData = uDoc.data() || {};
@@ -487,14 +545,14 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
               uid: uDoc.id,
               phone: uData.phone,
               fullName: uData.fullName,
-              shopName: uData.shopName
+              shopName: uData.shopName,
             });
             return res.json({
               valid: true,
               partnerUid: uDoc.id,
               partnerName: resolvedName,
               partnerPhone: uData.phone || "",
-              partnerCode: uData.partnerCode || c
+              partnerCode: uData.partnerCode || c,
             });
           }
         }
@@ -503,7 +561,11 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
         for (const c of searchCodes) {
           const rawDigits = c.replace(/[^0-9]/g, "");
           if (rawDigits.length >= 8) {
-            const phoneSnap = await adminDb.collection("users").where("phone", "==", rawDigits).limit(1).get();
+            const phoneSnap = await adminDb
+              .collection("users")
+              .where("phone", "==", rawDigits)
+              .limit(1)
+              .get();
             if (!phoneSnap.empty) {
               const matchingDoc = phoneSnap.docs[0];
               const uData = matchingDoc.data() || {};
@@ -514,14 +576,14 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
                 uid: matchingDoc.id,
                 phone: uData.phone,
                 fullName: uData.fullName,
-                shopName: uData.shopName
+                shopName: uData.shopName,
               });
               return res.json({
                 valid: true,
                 partnerUid: matchingDoc.id,
                 partnerName: resolvedName,
                 partnerPhone: uData.phone || "",
-                partnerCode: resolvedCode
+                partnerCode: resolvedCode,
               });
             }
           }
@@ -551,7 +613,7 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
                 uid,
                 phone,
                 fullName,
-                shopName
+                shopName,
               });
 
               return res.json({
@@ -559,7 +621,7 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
                 partnerUid: uid,
                 partnerName: resolvedName,
                 partnerPhone: phone,
-                partnerCode: resolvedCode
+                partnerCode: resolvedCode,
               });
             }
           }
@@ -569,10 +631,14 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
       }
 
       // If not found in any real partner registry, strictly return invalid
-      return res.status(404).json({ valid: false, error: "Código de parceiro inválido ou não encontrado." });
+      return res
+        .status(404)
+        .json({ valid: false, error: "Código de parceiro inválido ou não encontrado." });
     } catch (err: any) {
       console.error("[VALIDATE PARTNER CODE ERROR]", err);
-      return res.status(500).json({ valid: false, error: "Erro interno ao validar código de parceiro." });
+      return res
+        .status(500)
+        .json({ valid: false, error: "Erro interno ao validar código de parceiro." });
     }
   });
 
@@ -589,7 +655,7 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
         uid,
         phone,
         fullName,
-        shopName
+        shopName,
       });
 
       if (Array.isArray(aliases)) {
@@ -600,7 +666,7 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
               uid,
               phone,
               fullName,
-              shopName
+              shopName,
             });
           }
         }
@@ -609,14 +675,20 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
       // Also write asynchronously to Firestore partner_codes
       if (adminDb && !adminDbDisabled) {
         try {
-          await adminDb.collection("partner_codes").doc(partnerCode).set({
-            uid,
-            partnerCode,
-            phone: phone || "",
-            fullName: fullName || "",
-            shopName: shopName || "",
-            createdAt: new Date().toISOString()
-          }, { merge: true });
+          await adminDb
+            .collection("partner_codes")
+            .doc(partnerCode)
+            .set(
+              {
+                uid,
+                partnerCode,
+                phone: phone || "",
+                fullName: fullName || "",
+                shopName: shopName || "",
+                createdAt: new Date().toISOString(),
+              },
+              { merge: true },
+            );
         } catch (e) {
           console.warn("[Register Partner Code] Firestore async write warning:", e);
         }
@@ -690,14 +762,15 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
         return res.status(400).json({ valid: false, error: "Dados inválidos." });
       }
 
-      const clientIp = (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() || req.ip || "unknown";
+      const clientIp =
+        (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() || req.ip || "unknown";
       const rateLimitKey = `verify_pin:${clientIp}:${cleanDigits}`;
 
       const rateLimitStatus = checkPinRateLimit(rateLimitKey);
       if (!rateLimitStatus.allowed) {
         return res.status(429).json({
           valid: false,
-          error: `Demasiadas tentativas de PIN incorretas. Conta bloqueada temporariamente para segurança. Tente novamente em ${rateLimitStatus.remainingSeconds} segundos.`
+          error: `Demasiadas tentativas de PIN incorretas. Conta bloqueada temporariamente para segurança. Tente novamente em ${rateLimitStatus.remainingSeconds} segundos.`,
         });
       }
 
@@ -750,7 +823,11 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
               accountFound = true;
               const mapData = mapSnap.data() || {};
               if (mapData.uid) matchedUid = mapData.uid;
-              if (mapData.pin !== undefined && mapData.pin !== null && String(mapData.pin).trim() !== "") {
+              if (
+                mapData.pin !== undefined &&
+                mapData.pin !== null &&
+                String(mapData.pin).trim() !== ""
+              ) {
                 storedPin = String(mapData.pin).trim();
                 break;
               }
@@ -766,7 +843,13 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
               accountFound = true;
               const uData = userSnap.data() || {};
               const profile = uData.profile || {};
-              const rawPin = profile.pin ?? uData.pin ?? uData.pinCode ?? uData.passcode ?? uData.senha ?? uData.password;
+              const rawPin =
+                profile.pin ??
+                uData.pin ??
+                uData.pinCode ??
+                uData.passcode ??
+                uData.senha ??
+                uData.password;
               if (rawPin !== undefined && rawPin !== null) {
                 storedPin = String(rawPin).trim();
               }
@@ -784,7 +867,13 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
                 matchedUid = uSnap.id;
                 const uData = uSnap.data() || {};
                 const profile = uData.profile || {};
-                const rawPin = profile.pin ?? uData.pin ?? uData.pinCode ?? uData.passcode ?? uData.senha ?? uData.password;
+                const rawPin =
+                  profile.pin ??
+                  uData.pin ??
+                  uData.pinCode ??
+                  uData.passcode ??
+                  uData.senha ??
+                  uData.password;
                 if (rawPin !== undefined && rawPin !== null) {
                   storedPin = String(rawPin).trim();
                 }
@@ -798,14 +887,24 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
         if (!matchedUid) {
           for (const pVar of phoneVars) {
             try {
-              const qSnap = await adminDb.collection("users").where("profile.phone", "==", pVar).limit(1).get();
+              const qSnap = await adminDb
+                .collection("users")
+                .where("profile.phone", "==", pVar)
+                .limit(1)
+                .get();
               if (!qSnap.empty) {
                 accountFound = true;
                 const uDoc = qSnap.docs[0];
                 matchedUid = uDoc.id;
                 const uData = uDoc.data() || {};
                 const profile = uData.profile || {};
-                const rawPin = profile.pin ?? uData.pin ?? uData.pinCode ?? uData.passcode ?? uData.senha ?? uData.password;
+                const rawPin =
+                  profile.pin ??
+                  uData.pin ??
+                  uData.pinCode ??
+                  uData.passcode ??
+                  uData.senha ??
+                  uData.password;
                 if (rawPin !== undefined && rawPin !== null) {
                   storedPin = String(rawPin).trim();
                 }
@@ -819,14 +918,24 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
         if (!matchedUid) {
           for (const pVar of phoneVars) {
             try {
-              const qSnap = await adminDb.collection("users").where("phone", "==", pVar).limit(1).get();
+              const qSnap = await adminDb
+                .collection("users")
+                .where("phone", "==", pVar)
+                .limit(1)
+                .get();
               if (!qSnap.empty) {
                 accountFound = true;
                 const uDoc = qSnap.docs[0];
                 matchedUid = uDoc.id;
                 const uData = uDoc.data() || {};
                 const profile = uData.profile || {};
-                const rawPin = profile.pin ?? uData.pin ?? uData.pinCode ?? uData.passcode ?? uData.senha ?? uData.password;
+                const rawPin =
+                  profile.pin ??
+                  uData.pin ??
+                  uData.pinCode ??
+                  uData.passcode ??
+                  uData.senha ??
+                  uData.password;
                 if (rawPin !== undefined && rawPin !== null) {
                   storedPin = String(rawPin).trim();
                 }
@@ -842,7 +951,7 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
         try {
           if (fs.existsSync(BACKUP_FILE)) {
             const backup = JSON.parse(fs.readFileSync(BACKUP_FILE, "utf-8"));
-            
+
             // Check backup phone_mappings
             if (backup.phone_mappings) {
               for (const pVar of phoneVars) {
@@ -863,7 +972,9 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
                 const p = uRecord?.profile || uRecord;
                 if (p && p.phone) {
                   const pPhoneClean = String(p.phone).replace(/\D/g, "");
-                  const isMatch = phoneVars.some(v => v.replace(/\D/g, "") === pPhoneClean || v === p.phone);
+                  const isMatch = phoneVars.some(
+                    (v) => v.replace(/\D/g, "") === pPhoneClean || v === p.phone,
+                  );
                   if (isMatch) {
                     accountFound = true;
                     if (!matchedUid) matchedUid = uid;
@@ -883,32 +994,53 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
       }
 
       if (!accountFound && !matchedUid && !storedPin) {
-        return res.status(404).json({ valid: false, exists: false, error: "Esta conta ainda não existe no sistema." });
+        return res
+          .status(404)
+          .json({ valid: false, exists: false, error: "Esta conta ainda não existe no sistema." });
       }
 
       const sanitizedStoredPin = sanitizePinServer(storedPin);
-      const isMatch = sanitizedStoredPin !== "" && targetInputPin !== "" && targetInputPin === sanitizedStoredPin;
+      const isMatch =
+        sanitizedStoredPin !== "" && targetInputPin !== "" && targetInputPin === sanitizedStoredPin;
 
       if (isMatch) {
         clearPinFailures(rateLimitKey);
         // Sync PIN into phone_mappings to make subsequent local checks instant
         if (adminDb && !adminDbDisabled && matchedUid) {
           for (const pVar of phoneVars) {
-            adminDb.collection("phone_mappings").doc(pVar).set({
-              uid: matchedUid,
-              pin: targetInputPin,
-              phone
-            }, { merge: true }).catch(() => {});
+            adminDb
+              .collection("phone_mappings")
+              .doc(pVar)
+              .set(
+                {
+                  uid: matchedUid,
+                  pin: targetInputPin,
+                  phone,
+                },
+                { merge: true },
+              )
+              .catch(() => {});
           }
         }
         return res.json({ valid: true, exists: true, uid: matchedUid });
       } else {
         recordPinFailure(rateLimitKey);
-        return res.status(401).json({ valid: false, exists: true, error: "PIN incorreto. Por favor, verifique a senha digitada." });
+        return res
+          .status(401)
+          .json({
+            valid: false,
+            exists: true,
+            error: "PIN incorreto. Por favor, verifique a senha digitada.",
+          });
       }
     } catch (err: any) {
       console.error("[VERIFY PIN ERROR]", err);
-      return res.status(500).json({ valid: false, error: "Erro de conexão ao servidor: " + (err.message || "Tente novamente.") });
+      return res
+        .status(500)
+        .json({
+          valid: false,
+          error: "Erro de conexão ao servidor: " + (err.message || "Tente novamente."),
+        });
     }
   });
 
@@ -975,7 +1107,11 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
         if (!found) {
           for (const pVar of phoneVars) {
             try {
-              const qSnap = await adminDb.collection("users").where("profile.phone", "==", pVar).limit(1).get();
+              const qSnap = await adminDb
+                .collection("users")
+                .where("profile.phone", "==", pVar)
+                .limit(1)
+                .get();
               if (!qSnap.empty) {
                 found = true;
                 matchedUid = qSnap.docs[0].id;
@@ -988,7 +1124,11 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
         if (!found) {
           for (const pVar of phoneVars) {
             try {
-              const qSnap = await adminDb.collection("users").where("phone", "==", pVar).limit(1).get();
+              const qSnap = await adminDb
+                .collection("users")
+                .where("phone", "==", pVar)
+                .limit(1)
+                .get();
               if (!qSnap.empty) {
                 found = true;
                 matchedUid = qSnap.docs[0].id;
@@ -1017,7 +1157,7 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
               const p = backup.users[uid]?.profile || backup.users[uid];
               if (p?.phone) {
                 const clean = String(p.phone).replace(/\D/g, "");
-                if (phoneVars.some(v => v.replace(/\D/g, "") === clean || v === p.phone)) {
+                if (phoneVars.some((v) => v.replace(/\D/g, "") === clean || v === p.phone)) {
                   found = true;
                   matchedUid = uid;
                   break;
@@ -1072,7 +1212,9 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
               if (!phone || !candPhone || phonesMatch(phone, candPhone)) {
                 rawUserData = candData;
               } else {
-                console.warn(`[GET_USER_PROFILE] Discarding doc for UID ${resolvedUid}: doc phone (${candPhone}) does not match requested (${phone})`);
+                console.warn(
+                  `[GET_USER_PROFILE] Discarding doc for UID ${resolvedUid}: doc phone (${candPhone}) does not match requested (${phone})`,
+                );
                 resolvedUid = "";
               }
             }
@@ -1149,7 +1291,11 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
           if (!rawUserData) {
             for (const pVar of phoneVars) {
               try {
-                const qSnap = await adminDb.collection("users").where("profile.phone", "==", pVar).limit(1).get();
+                const qSnap = await adminDb
+                  .collection("users")
+                  .where("profile.phone", "==", pVar)
+                  .limit(1)
+                  .get();
                 if (!qSnap.empty) {
                   const uDoc = qSnap.docs[0];
                   rawUserData = uDoc.data();
@@ -1164,7 +1310,11 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
           if (!rawUserData) {
             for (const pVar of phoneVars) {
               try {
-                const qSnap = await adminDb.collection("users").where("phone", "==", pVar).limit(1).get();
+                const qSnap = await adminDb
+                  .collection("users")
+                  .where("phone", "==", pVar)
+                  .limit(1)
+                  .get();
                 if (!qSnap.empty) {
                   const uDoc = qSnap.docs[0];
                   rawUserData = uDoc.data();
@@ -1203,8 +1353,15 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
         const finalPhone = rawUserData.phone || rawUserData.profile?.phone;
         const d2 = finalPhone ? String(finalPhone).replace(/\D/g, "") : "";
         if (d1 && d2 && d1.length >= 9 && d2.length >= 9 && d1.slice(-9) !== d2.slice(-9)) {
-          console.error(`[GET_USER_PROFILE] Security violation intercepted: Requested phone ${phone} does not match profile phone ${finalPhone}`);
-          return res.status(403).json({ success: false, error: "Identidade inconsistente com o número de telefone autenticado." });
+          console.error(
+            `[GET_USER_PROFILE] Security violation intercepted: Requested phone ${phone} does not match profile phone ${finalPhone}`,
+          );
+          return res
+            .status(403)
+            .json({
+              success: false,
+              error: "Identidade inconsistente com o número de telefone autenticado.",
+            });
         }
       }
 
@@ -1214,22 +1371,29 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
         // 1. Provide a valid Bearer token for this UID or admin, OR
         // 2. Provide the correct phone AND PIN matching the account's credentials
         const authIdentity = await verifyBearerToken(req);
-        const isBearerAuthorized = authIdentity && (authIdentity.uid === resolvedUid || authIdentity.admin);
+        const isBearerAuthorized =
+          authIdentity && (authIdentity.uid === resolvedUid || authIdentity.admin);
 
-        const clientIp = (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() || req.ip || "unknown";
+        const clientIp =
+          (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() || req.ip || "unknown";
         const cleanDigits = phone ? String(phone).replace(/\D/g, "") : "";
         const rateLimitKey = `profile:${clientIp}:${cleanDigits || resolvedUid || "unknown"}`;
 
         if (!isBearerAuthorized) {
           if (!phone) {
-            return res.status(400).json({ success: false, error: "Telefone obrigatório para recuperação de perfil por PIN." });
+            return res
+              .status(400)
+              .json({
+                success: false,
+                error: "Telefone obrigatório para recuperação de perfil por PIN.",
+              });
           }
 
           const rateLimitStatus = checkPinRateLimit(rateLimitKey);
           if (!rateLimitStatus.allowed) {
             return res.status(429).json({
               success: false,
-              error: `Demasiadas tentativas de autenticação incorretas. Acesso bloqueado temporariamente por segurança. Tente novamente em ${rateLimitStatus.remainingSeconds} segundos.`
+              error: `Demasiadas tentativas de autenticação incorretas. Acesso bloqueado temporariamente por segurança. Tente novamente em ${rateLimitStatus.remainingSeconds} segundos.`,
             });
           }
         }
@@ -1237,16 +1401,29 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
         let isPinAuthorized = false;
         const cleanInputPin = _pin ? String(_pin).trim() : "";
         if (cleanInputPin) {
-          const storedPin = String(rawUserData.profile?.pin || rawUserData.pin || rawUserData.pinCode || "").trim();
-          if (storedPin && (storedPin === cleanInputPin || storedPin.padStart(4, "0") === cleanInputPin.padStart(4, "0"))) {
+          const storedPin = String(
+            rawUserData.profile?.pin || rawUserData.pin || rawUserData.pinCode || "",
+          ).trim();
+          if (
+            storedPin &&
+            (storedPin === cleanInputPin ||
+              storedPin.padStart(4, "0") === cleanInputPin.padStart(4, "0"))
+          ) {
             isPinAuthorized = true;
           }
         }
 
         if (!isBearerAuthorized && !isPinAuthorized) {
           recordPinFailure(rateLimitKey);
-          console.warn(`[GET_USER_PROFILE] Unauthorized access attempt for UID ${resolvedUid} / Phone ${phone}`);
-          return res.status(401).json({ success: false, error: "Autenticação ou PIN obrigatório para aceder a este perfil." });
+          console.warn(
+            `[GET_USER_PROFILE] Unauthorized access attempt for UID ${resolvedUid} / Phone ${phone}`,
+          );
+          return res
+            .status(401)
+            .json({
+              success: false,
+              error: "Autenticação ou PIN obrigatório para aceder a este perfil.",
+            });
         }
 
         clearPinFailures(rateLimitKey);
@@ -1258,17 +1435,28 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
           fullName: profile.fullName || rawUserData.fullName || "",
           shopName: profile.shopName || rawUserData.shopName || "",
           phone: profile.phone || rawUserData.phone || phone || "",
-          pin: isPinAuthorized ? cleanInputPin : (authIdentity?.admin ? (profile.pin || rawUserData.pin || "") : ""),
-          country: profile.country || rawUserData.country || (phone?.startsWith("+55") ? "BR" : "MZ"),
+          pin: isPinAuthorized
+            ? cleanInputPin
+            : authIdentity?.admin
+              ? profile.pin || rawUserData.pin || ""
+              : "",
+          country:
+            profile.country || rawUserData.country || (phone?.startsWith("+55") ? "BR" : "MZ"),
           avatarId: Number(profile.avatarId || rawUserData.avatarId) || 1,
           avatarPhoto: profile.avatarPhoto || rawUserData.avatarPhoto || "",
           onboardingAnswers: profile.onboardingAnswers || rawUserData.onboardingAnswers || {},
-          subscriptionPlan: profile.subscriptionPlan || rawUserData.subscriptionPlan || "plano_gratis",
-          subscriptionStatus: profile.subscriptionStatus || rawUserData.subscriptionStatus || "active",
+          subscriptionPlan:
+            profile.subscriptionPlan || rawUserData.subscriptionPlan || "plano_gratis",
+          subscriptionStatus:
+            profile.subscriptionStatus || rawUserData.subscriptionStatus || "active",
           role: profile.role || rawUserData.role || "user",
-          lilasBalance: Number(profile.lilasBalance !== undefined ? profile.lilasBalance : (rawUserData.lilasBalance || 0)),
+          lilasBalance: Number(
+            profile.lilasBalance !== undefined
+              ? profile.lilasBalance
+              : rawUserData.lilasBalance || 0,
+          ),
           firebaseUid: resolvedUid,
-          id: resolvedUid
+          id: resolvedUid,
         };
 
         // Strict sanitization: strip raw database credentials/secrets from response
@@ -1300,25 +1488,30 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
         status = "conta_criada",
         country = "MZ",
         referredCountry,
-        partnerCountry
+        partnerCountry,
       } = req.body || {};
 
       if (!referredUid || !partnerUid || !partnerCode) {
-        return res.status(400).json({ success: false, error: "referredUid, partnerUid and partnerCode are required." });
+        return res
+          .status(400)
+          .json({ success: false, error: "referredUid, partnerUid and partnerCode are required." });
       }
 
-      const resolvedReferredCountry: "MZ" | "BR" = (referredCountry || country || (referredPhone?.startsWith("+55") ? "BR" : "MZ")) as "MZ" | "BR";
-      
+      const resolvedReferredCountry: "MZ" | "BR" = (referredCountry ||
+        country ||
+        (referredPhone?.startsWith("+55") ? "BR" : "MZ")) as "MZ" | "BR";
+
       let resolvedPartnerCountry: "MZ" | "BR" = (partnerCountry || "MZ") as "MZ" | "BR";
       if (!partnerCountry) {
-        const partnerRecord = partnerCodesRegistry[partnerCode.toUpperCase()] || 
-                              Object.values(partnerCodesRegistry).find((p: any) => p.uid === partnerUid);
+        const partnerRecord =
+          partnerCodesRegistry[partnerCode.toUpperCase()] ||
+          Object.values(partnerCodesRegistry).find((p: any) => p.uid === partnerUid);
         if (partnerRecord && (partnerRecord as any).phone) {
           resolvedPartnerCountry = (partnerRecord as any).phone.startsWith("+55") ? "BR" : "MZ";
         }
       }
 
-      const isCrossBorder = (resolvedPartnerCountry !== resolvedReferredCountry);
+      const isCrossBorder = resolvedPartnerCountry !== resolvedReferredCountry;
       const commissionEligible = true; // Cross-border invites earn commission in the payer currency
 
       const referralRecord = {
@@ -1337,7 +1530,7 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
         country: resolvedReferredCountry,
         firstSubscriptionPaid: false,
         totalRewardsAmount: 0,
-        createdAt: new Date().toISOString()
+        createdAt: new Date().toISOString(),
       };
 
       referralsRegistry[referredUid] = referralRecord;
@@ -1346,13 +1539,18 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
       // Write asynchronously to Firestore referrals if available
       if (adminDb && !adminDbDisabled) {
         try {
-          await adminDb.collection("referrals").doc(referredUid).set(referralRecord, { merge: true });
+          await adminDb
+            .collection("referrals")
+            .doc(referredUid)
+            .set(referralRecord, { merge: true });
         } catch (e) {
           console.warn("[Register Referral] Firestore async write warning:", e);
         }
       }
 
-      console.log(`[Referral Registered] User ${referredName} (${referredPhone}, ${resolvedReferredCountry}) referred by ${partnerCode} (${partnerUid}, ${resolvedPartnerCountry}) - Cross-border: ${isCrossBorder}`);
+      console.log(
+        `[Referral Registered] User ${referredName} (${referredPhone}, ${resolvedReferredCountry}) referred by ${partnerCode} (${partnerUid}, ${resolvedPartnerCountry}) - Cross-border: ${isCrossBorder}`,
+      );
       return res.json({ success: true, referral: referralRecord });
     } catch (err: any) {
       console.error("[REGISTER REFERRAL ERROR]", err);
@@ -1367,12 +1565,19 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
       const partnerCode = (req.query.partnerCode || "").toString().trim().toUpperCase();
 
       if (!partnerUid && !partnerCode) {
-        return res.status(400).json({ success: false, error: "partnerUid or partnerCode required." });
+        return res
+          .status(400)
+          .json({ success: false, error: "partnerUid or partnerCode required." });
       }
 
       const identity = await verifyBearerToken(req);
       if (partnerUid && identity && identity.uid !== partnerUid && !identity.admin) {
-        return res.status(403).json({ success: false, error: "Não autorizado a visualizar convidados de outro parceiro." });
+        return res
+          .status(403)
+          .json({
+            success: false,
+            error: "Não autorizado a visualizar convidados de outro parceiro.",
+          });
       }
 
       const list = Object.values(referralsRegistry).filter((r: any) => {
@@ -1417,10 +1622,10 @@ function applyCorsIfAllowed(res: express.Response, origin: string | undefined): 
     }
   });
 
-app.post(["/api/checkout-config", "/api/admin/checkout-config"], async (req, res) => {
-  try {
-    if (!await requireAdmin(req, res)) return;
-    const config = req.body;
+  app.post(["/api/checkout-config", "/api/admin/checkout-config"], async (req, res) => {
+    try {
+      if (!(await requireAdmin(req, res))) return;
+      const config = req.body;
       if (!config) {
         return res.status(400).json({ success: false, error: "Dados de configuração ausentes." });
       }
@@ -1432,9 +1637,15 @@ app.post(["/api/checkout-config", "/api/admin/checkout-config"], async (req, res
 
       if (adminDb && !adminDbDisabled) {
         await adminDb.collection("settings").doc("checkout").set(config, { merge: true });
-        return res.json({ success: true, message: "Configurações de checkout salvas com sucesso no servidor." });
+        return res.json({
+          success: true,
+          message: "Configurações de checkout salvas com sucesso no servidor.",
+        });
       }
-      return res.json({ success: true, message: "Configurações de checkout salvas localmente no servidor." });
+      return res.json({
+        success: true,
+        message: "Configurações de checkout salvas localmente no servidor.",
+      });
     } catch (err: any) {
       console.error("[POST /api/checkout-config ERROR]", err);
       return res.status(500).json({ success: false, error: err.message });
@@ -1442,17 +1653,17 @@ app.post(["/api/checkout-config", "/api/admin/checkout-config"], async (req, res
   });
 
   // Admin Data Sync Endpoints (for installed PWAs / mobile apps)
-app.get("/api/admin/users", async (req, res) => {
-  try {
-    if (!await requireAdmin(req, res)) return;
-    if (adminDb && !adminDbDisabled) {
+  app.get("/api/admin/users", async (req, res) => {
+    try {
+      if (!(await requireAdmin(req, res))) return;
+      if (adminDb && !adminDbDisabled) {
         const usersSnap = await adminDb.collection("users").get();
         const usersList: any[] = [];
         usersSnap.forEach((doc: FirebaseFirestore.QueryDocumentSnapshot) => {
           usersList.push({
             id: doc.id,
             firebaseUid: doc.id,
-            ...doc.data()
+            ...doc.data(),
           });
         });
         return res.json({ success: true, count: usersList.length, users: usersList });
@@ -1461,7 +1672,9 @@ app.get("/api/admin/users", async (req, res) => {
       // Resilient fallback from consolidated backup
       if (fs.existsSync(BACKUP_FILE)) {
         const backup = JSON.parse(fs.readFileSync(BACKUP_FILE, "utf-8"));
-        const audit = fs.existsSync(AUDIT_FILE) ? JSON.parse(fs.readFileSync(AUDIT_FILE, "utf-8")) : [];
+        const audit = fs.existsSync(AUDIT_FILE)
+          ? JSON.parse(fs.readFileSync(AUDIT_FILE, "utf-8"))
+          : [];
         const canonicalMap: Record<string, string> = {};
         audit.forEach((a: any) => {
           if (a.phone && a.canonicalUid) canonicalMap[a.phone] = a.canonicalUid;
@@ -1481,8 +1694,9 @@ app.get("/api/admin/users", async (req, res) => {
               subscriptionPlan: p.subscriptionPlan || "anual",
               subscriptionStatus: p.subscriptionStatus || "active",
               role: p.phone === "+258840773823" ? "admin" : "user",
-              partnerCode: p.partnerCode || `MB-${(p.shopName || "BANCA").toUpperCase().replace(/\s+/g, "-")}`,
-              createdAt: p.createdAt || new Date().toISOString()
+              partnerCode:
+                p.partnerCode || `MB-${(p.shopName || "BANCA").toUpperCase().replace(/\s+/g, "-")}`,
+              createdAt: p.createdAt || new Date().toISOString(),
             });
           }
         }
@@ -1496,10 +1710,10 @@ app.get("/api/admin/users", async (req, res) => {
     }
   });
 
-app.get("/api/admin/receipts", async (req, res) => {
-  try {
-    if (!await requireAdmin(req, res)) return;
-    if (!adminDb || adminDbDisabled) {
+  app.get("/api/admin/receipts", async (req, res) => {
+    try {
+      if (!(await requireAdmin(req, res))) return;
+      if (!adminDb || adminDbDisabled) {
         return res.status(503).json({ success: false, error: "Admin DB indisponível" });
       }
 
@@ -1508,7 +1722,7 @@ app.get("/api/admin/receipts", async (req, res) => {
       receiptsSnap.forEach((doc: FirebaseFirestore.QueryDocumentSnapshot) => {
         receiptsList.push({
           id: doc.id,
-          ...doc.data()
+          ...doc.data(),
         });
       });
 
@@ -1519,48 +1733,61 @@ app.get("/api/admin/receipts", async (req, res) => {
     }
   });
 
-app.post("/api/admin/restore-subscription", async (req, res) => {
-  try {
-    if (!await requireAdmin(req, res)) return;
-    const { phone } = req.body;
+  app.post("/api/admin/restore-subscription", async (req, res) => {
+    try {
+      if (!(await requireAdmin(req, res))) return;
+      const { phone } = req.body;
       if (!adminDb || adminDbDisabled) return res.status(500).json({ error: "Admin disabled" });
-      
+
       const userSnap = await adminDb.collection("users").where("phone", "==", phone).get();
       if (userSnap.empty) return res.status(404).json({ error: "User not found" });
       const userDoc = userSnap.docs[0];
       const uid = userDoc.id;
-      
-      const receiptsSnap = await adminDb.collection("receipts").where("userId", "==", uid).where("status", "==", "approved").get();
+
+      const receiptsSnap = await adminDb
+        .collection("receipts")
+        .where("userId", "==", uid)
+        .where("status", "==", "approved")
+        .get();
       if (receiptsSnap.empty) return res.status(404).json({ error: "No receipts found" });
-      
-      const userReceipts = receiptsSnap.docs.map((r: FirebaseFirestore.QueryDocumentSnapshot) => r.data());
-      userReceipts.sort((a: any, b: any) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+
+      const userReceipts = receiptsSnap.docs.map((r: FirebaseFirestore.QueryDocumentSnapshot) =>
+        r.data(),
+      );
+      userReceipts.sort(
+        (a: any, b: any) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
+      );
       const latestReceipt = userReceipts[0];
-      
+
       const purchaseDate = new Date(latestReceipt.timestamp);
-      const planId = (latestReceipt.planId || '').toLowerCase();
+      const planId = (latestReceipt.planId || "").toLowerCase();
       const expiryDate = new Date(purchaseDate);
 
-      if (planId === 'teste') {
+      if (planId === "teste") {
         expiryDate.setDate(expiryDate.getDate() + 7);
-      } else if (planId === 'anual') {
+      } else if (planId === "anual") {
         expiryDate.setMonth(expiryDate.getMonth() + 12);
-      } else if (planId === 'bianual') {
+      } else if (planId === "bianual") {
         expiryDate.setMonth(expiryDate.getMonth() + 24);
       } else {
         expiryDate.setMonth(expiryDate.getMonth() + 1);
       }
-      
+
       const correctExpiryISO = expiryDate.toISOString();
-      
+
       await userDoc.ref.update({
-          subscriptionPlan: latestReceipt.planId,
-          subscriptionStatus: 'active',
-          subscriptionExpiresAt: correctExpiryISO,
-          updatedAt: Date.now()
+        subscriptionPlan: latestReceipt.planId,
+        subscriptionStatus: "active",
+        subscriptionExpiresAt: correctExpiryISO,
+        updatedAt: Date.now(),
       });
-      
-      return res.json({ success: true, phone, planId: latestReceipt.planId, expiry: correctExpiryISO });
+
+      return res.json({
+        success: true,
+        phone,
+        planId: latestReceipt.planId,
+        expiry: correctExpiryISO,
+      });
     } catch (error) {
       console.error(error);
       return res.status(500).json({ error: "Internal error" });
@@ -1570,22 +1797,23 @@ app.post("/api/admin/restore-subscription", async (req, res) => {
   // POST: Admin Cancel Subscription (Guaranteed server-side cancellation)
   app.post("/api/admin/cancel-subscription", async (req, res) => {
     try {
-      if (!await requireAdmin(req, res)) return;
+      if (!(await requireAdmin(req, res))) return;
       const { uid, phone, allDocIds, reason } = req.body;
-      if (!uid && !phone) return res.status(400).json({ success: false, error: "UID ou Telefone obrigatório" });
+      if (!uid && !phone)
+        return res.status(400).json({ success: false, error: "UID ou Telefone obrigatório" });
       const finalReason = String(reason || "Cancelamento administrativo da assinatura").trim();
       const nowISO = new Date().toISOString();
       const expiredISO = new Date(Date.now() - 1000).toISOString();
 
-      const targetKeys = Array.from(new Set([
-        uid,
-        phone,
-        ...(Array.isArray(allDocIds) ? allDocIds : [])
-      ].filter(Boolean))) as string[];
+      const targetKeys = Array.from(
+        new Set([uid, phone, ...(Array.isArray(allDocIds) ? allDocIds : [])].filter(Boolean)),
+      ) as string[];
 
       // Immunity: Administrators cannot have their subscriptions cancelled
-      if (targetKeys.some(k => ADMIN_UIDS.includes(k) || k === 'AeFhlkWG5MgTinLV9MsDNyVjqER2')) {
-        return res.status(403).json({ success: false, error: "Contas de administrador não podem ser canceladas." });
+      if (targetKeys.some((k) => ADMIN_UIDS.includes(k) || k === "AeFhlkWG5MgTinLV9MsDNyVjqER2")) {
+        return res
+          .status(403)
+          .json({ success: false, error: "Contas de administrador não podem ser canceladas." });
       }
 
       if (adminDb && !adminDbDisabled) {
@@ -1595,8 +1823,18 @@ app.post("/api/admin/restore-subscription", async (req, res) => {
             const userDoc = await adminDb.collection("users").doc(key).get();
             if (userDoc.exists) {
               const uData = userDoc.data();
-              if (uData?.role === 'admin' || uData?.isAdmin === true || uData?.isSuperAdmin === true || (uData?.email && ADMIN_EMAILS.includes(String(uData.email).toLowerCase()))) {
-                return res.status(403).json({ success: false, error: "Contas de administrador não podem ser canceladas." });
+              if (
+                uData?.role === "admin" ||
+                uData?.isAdmin === true ||
+                uData?.isSuperAdmin === true ||
+                (uData?.email && ADMIN_EMAILS.includes(String(uData.email).toLowerCase()))
+              ) {
+                return res
+                  .status(403)
+                  .json({
+                    success: false,
+                    error: "Contas de administrador não podem ser canceladas.",
+                  });
               }
             }
           } catch (_) {}
@@ -1607,28 +1845,35 @@ app.post("/api/admin/restore-subscription", async (req, res) => {
         // 1. Update all user doc variations
         for (const key of targetKeys) {
           const userRef = adminDb.collection("users").doc(key);
-          batch.set(userRef, {
-            subscriptionPlan: "none",
-            subscriptionStatus: "cancelled",
-            subscriptionExpiresAt: expiredISO,
-            lastCancellationReason: finalReason,
-            lastCancelledAt: nowISO,
-            isCancelled: true,
-            updatedAt: Date.now()
-          }, { merge: true });
+          batch.set(
+            userRef,
+            {
+              subscriptionPlan: "none",
+              subscriptionStatus: "cancelled",
+              subscriptionExpiresAt: expiredISO,
+              lastCancellationReason: finalReason,
+              lastCancelledAt: nowISO,
+              isCancelled: true,
+              updatedAt: Date.now(),
+            },
+            { merge: true },
+          );
         }
 
         // 2. Update bancas owned by any of these keys
         for (const key of targetKeys) {
           try {
-            const bancasSnap = await adminDb.collection("bancas").where("ownerUid", "==", key).get();
+            const bancasSnap = await adminDb
+              .collection("bancas")
+              .where("ownerUid", "==", key)
+              .get();
             bancasSnap.forEach((bDoc: FirebaseFirestore.QueryDocumentSnapshot) => {
               batch.update(bDoc.ref, {
                 ownerHasActivePlan: false,
                 ownerSubscriptionStatus: "cancelled",
                 ownerSubscriptionPlan: "none",
                 ownerCancellationReason: finalReason,
-                updatedAt: Date.now()
+                updatedAt: Date.now(),
               });
             });
           } catch (e) {}
@@ -1637,7 +1882,10 @@ app.post("/api/admin/restore-subscription", async (req, res) => {
         // 3. Reverse rewards for this referred user
         for (const key of targetKeys) {
           try {
-            const rewardsSnap = await adminDb.collection("rewards").where("referredUid", "==", key).get();
+            const rewardsSnap = await adminDb
+              .collection("rewards")
+              .where("referredUid", "==", key)
+              .get();
             rewardsSnap.forEach((rDoc: FirebaseFirestore.QueryDocumentSnapshot) => {
               const rData = rDoc.data();
               if (rData.status === "pago") {
@@ -1646,8 +1894,8 @@ app.post("/api/admin/restore-subscription", async (req, res) => {
                   subscriptionCancellationReason: finalReason,
                   subscriptionCancelledAt: nowISO,
                   paidOutBeforeCancellation: true,
-                  reversalStatus: 'already_paid_retained',
-                  updatedAt: Date.now()
+                  reversalStatus: "already_paid_retained",
+                  updatedAt: Date.now(),
                 });
               } else if (rData.status !== "cancelado") {
                 batch.update(rDoc.ref, {
@@ -1655,8 +1903,8 @@ app.post("/api/admin/restore-subscription", async (req, res) => {
                   previousStatus: rData.status,
                   cancelledAt: nowISO,
                   cancellationReason: finalReason,
-                  reversalStatus: 'reverted',
-                  updatedAt: Date.now()
+                  reversalStatus: "reverted",
+                  updatedAt: Date.now(),
                 });
               }
             });
@@ -1666,13 +1914,16 @@ app.post("/api/admin/restore-subscription", async (req, res) => {
         // 4. Update receipts for this user (preserve financial records and mark subscriptionCancelled)
         for (const key of targetKeys) {
           try {
-            const receiptsSnap = await adminDb.collection("receipts").where("userId", "==", key).get();
+            const receiptsSnap = await adminDb
+              .collection("receipts")
+              .where("userId", "==", key)
+              .get();
             receiptsSnap.forEach((recDoc: FirebaseFirestore.QueryDocumentSnapshot) => {
               batch.update(recDoc.ref, {
                 subscriptionCancelled: true,
                 subscriptionCancelledAt: nowISO,
                 cancellationReason: finalReason,
-                updatedAt: Date.now()
+                updatedAt: Date.now(),
               });
             });
           } catch (e) {}
@@ -1683,17 +1934,23 @@ app.post("/api/admin/restore-subscription", async (req, res) => {
         // 5. Send system notification
         const primaryUid = uid || targetKeys[0];
         const notifId = `notif_sub_cancelled_${primaryUid}_${Date.now().toString().slice(-6)}`;
-        await adminDb.collection("system_notifications").doc(notifId).set({
-          id: notifId,
-          targetUserUid: primaryUid,
-          title: "⚠️ Assinatura Cancelada",
-          body: `A sua assinatura foi cancelada porque: ${finalReason}. Fale com o suporte para mais informações.`,
-          type: "subscription_cancelled",
-          category: "sistema",
-          read: false,
-          createdAt: nowISO,
-          actionTab: "configuracoes"
-        }, { merge: true });
+        await adminDb
+          .collection("system_notifications")
+          .doc(notifId)
+          .set(
+            {
+              id: notifId,
+              targetUserUid: primaryUid,
+              title: "⚠️ Assinatura Cancelada",
+              body: `A sua assinatura foi cancelada porque: ${finalReason}. Fale com o suporte para mais informações.`,
+              type: "subscription_cancelled",
+              category: "sistema",
+              read: false,
+              createdAt: nowISO,
+              actionTab: "configuracoes",
+            },
+            { merge: true },
+          );
       }
 
       // Also update backup file if present
@@ -1701,11 +1958,14 @@ app.post("/api/admin/restore-subscription", async (req, res) => {
         try {
           const backup = JSON.parse(fs.readFileSync(BACKUP_FILE, "utf-8"));
           if (backup.users) {
-            const phoneClean = phone ? String(phone).replace(/\D/g, '').slice(-9) : '';
+            const phoneClean = phone ? String(phone).replace(/\D/g, "").slice(-9) : "";
             for (const bUid of Object.keys(backup.users)) {
               const p = backup.users[bUid]?.profile;
               const matchesUid = targetKeys.includes(bUid);
-              const matchesPhone = phoneClean && p?.phone && String(p.phone).replace(/\D/g, '').slice(-9) === phoneClean;
+              const matchesPhone =
+                phoneClean &&
+                p?.phone &&
+                String(p.phone).replace(/\D/g, "").slice(-9) === phoneClean;
               if (matchesUid || matchesPhone) {
                 backup.users[bUid].profile = {
                   ...(p || {}),
@@ -1714,7 +1974,7 @@ app.post("/api/admin/restore-subscription", async (req, res) => {
                   subscriptionExpiresAt: expiredISO,
                   lastCancellationReason: finalReason,
                   lastCancelledAt: nowISO,
-                  isCancelled: true
+                  isCancelled: true,
                 };
               }
             }
@@ -1741,7 +2001,9 @@ app.post("/api/admin/restore-subscription", async (req, res) => {
       const targetUid = identity.uid;
       // Administrator accounts can never be cancelled
       if (identity.admin || ADMIN_UIDS.includes(targetUid)) {
-        return res.status(403).json({ success: false, error: "Contas de administrador não podem ser canceladas." });
+        return res
+          .status(403)
+          .json({ success: false, error: "Contas de administrador não podem ser canceladas." });
       }
 
       const { reason } = req.body;
@@ -1754,51 +2016,63 @@ app.post("/api/admin/restore-subscription", async (req, res) => {
         const userSnap = await userRef.get();
         if (userSnap.exists) {
           const uData = userSnap.data();
-          if (uData?.role === 'admin' || uData?.isAdmin === true) {
-            return res.status(403).json({ success: false, error: "Contas de administrador não podem ser canceladas." });
+          if (uData?.role === "admin" || uData?.isAdmin === true) {
+            return res
+              .status(403)
+              .json({ success: false, error: "Contas de administrador não podem ser canceladas." });
           }
-          if (uData?.subscriptionStatus === 'cancelled' && uData?.isCancelled === true) {
-            return res.json({ success: true, alreadyCancelled: true, status: 'cancelled' });
+          if (uData?.subscriptionStatus === "cancelled" && uData?.isCancelled === true) {
+            return res.json({ success: true, alreadyCancelled: true, status: "cancelled" });
           }
         }
 
         const batch = adminDb.batch();
-        batch.set(userRef, {
-          subscriptionPlan: "none",
-          subscriptionStatus: "cancelled",
-          subscriptionExpiresAt: expiredISO,
-          lastCancellationReason: finalReason,
-          lastCancelledAt: nowISO,
-          isCancelled: true,
-          updatedAt: Date.now()
-        }, { merge: true });
+        batch.set(
+          userRef,
+          {
+            subscriptionPlan: "none",
+            subscriptionStatus: "cancelled",
+            subscriptionExpiresAt: expiredISO,
+            lastCancellationReason: finalReason,
+            lastCancelledAt: nowISO,
+            isCancelled: true,
+            updatedAt: Date.now(),
+          },
+          { merge: true },
+        );
 
         // Update owned bancas
-        const bancasSnap = await adminDb.collection("bancas").where("ownerUid", "==", targetUid).get();
+        const bancasSnap = await adminDb
+          .collection("bancas")
+          .where("ownerUid", "==", targetUid)
+          .get();
         bancasSnap.forEach((bDoc: FirebaseFirestore.QueryDocumentSnapshot) => {
           batch.update(bDoc.ref, {
             ownerHasActivePlan: false,
             ownerSubscriptionStatus: "cancelled",
             ownerSubscriptionPlan: "none",
             ownerCancellationReason: finalReason,
-            updatedAt: Date.now()
+            updatedAt: Date.now(),
           });
         });
 
         await batch.commit();
 
         const notifId = `notif_user_cancel_${targetUid}_${Date.now().toString().slice(-6)}`;
-        await adminDb.collection("system_notifications").doc(notifId).set({
-          id: notifId,
-          targetUserUid: targetUid,
-          title: "Assinatura Cancelada",
-          body: "A sua assinatura foi cancelada. O seu plano passará para o nível gratuito.",
-          type: "subscription_cancelled",
-          category: "sistema",
-          read: false,
-          createdAt: nowISO,
-          actionTab: "configuracoes"
-        }, { merge: true });
+        await adminDb.collection("system_notifications").doc(notifId).set(
+          {
+            id: notifId,
+            targetUserUid: targetUid,
+            title: "Assinatura Cancelada",
+            body: "A sua assinatura foi cancelada. O seu plano passará para o nível gratuito.",
+            type: "subscription_cancelled",
+            category: "sistema",
+            read: false,
+            createdAt: nowISO,
+            actionTab: "configuracoes",
+          },
+          { merge: true },
+        );
       }
 
       return res.json({ success: true, uid: targetUid, status: "cancelled", cancelledAt: nowISO });
@@ -1821,7 +2095,14 @@ app.post("/api/admin/restore-subscription", async (req, res) => {
           authorized: true,
           role: "admin",
           tier: "admin",
-          features: ["all", "unlimited_products", "unlimited_sales", "reports", "multi_device", "backup"]
+          features: [
+            "all",
+            "unlimited_products",
+            "unlimited_sales",
+            "reports",
+            "multi_device",
+            "backup",
+          ],
         });
       }
 
@@ -1840,10 +2121,14 @@ app.post("/api/admin/restore-subscription", async (req, res) => {
         } catch (_) {}
       }
 
-      const isCancelled = userDoc?.isCancelled === true || userDoc?.subscriptionStatus === 'cancelled';
-      const expiresAt = userDoc?.subscriptionExpiresAt ? new Date(userDoc.subscriptionExpiresAt).getTime() : 0;
+      const isCancelled =
+        userDoc?.isCancelled === true || userDoc?.subscriptionStatus === "cancelled";
+      const expiresAt = userDoc?.subscriptionExpiresAt
+        ? new Date(userDoc.subscriptionExpiresAt).getTime()
+        : 0;
       const isExpired = !expiresAt || expiresAt <= Date.now();
-      const isActive = userDoc?.subscriptionStatus === 'active' || userDoc?.subscriptionStatus === 'trial';
+      const isActive =
+        userDoc?.subscriptionStatus === "active" || userDoc?.subscriptionStatus === "trial";
 
       if (!isCancelled && !isExpired && isActive) {
         return res.json({
@@ -1851,19 +2136,19 @@ app.post("/api/admin/restore-subscription", async (req, res) => {
           role: "subscriber",
           plan: userDoc.subscriptionPlan,
           expiresAt: userDoc.subscriptionExpiresAt,
-          features: ["unlimited_products", "unlimited_sales", "reports", "multi_device", "backup"]
+          features: ["unlimited_products", "unlimited_sales", "reports", "multi_device", "backup"],
         });
       }
 
       return res.json({
         authorized: false,
-        reason: isCancelled ? "cancelled" : (isExpired ? "expired" : "free_tier"),
+        reason: isCancelled ? "cancelled" : isExpired ? "expired" : "free_tier",
         tier: "free",
         limits: {
           maxProducts: 2,
           maxSales: 5,
-          maxDebts: 2
-        }
+          maxDebts: 2,
+        },
       });
     } catch (err: any) {
       return res.status(500).json({ authorized: false, error: err.message });
@@ -1873,7 +2158,7 @@ app.post("/api/admin/restore-subscription", async (req, res) => {
   // GET: Public Push config (VAPID public key)
   app.get("/api/push-config", (_req, res) => {
     return res.json({
-      publicKey: vapidKeys.publicKey
+      publicKey: vapidKeys.publicKey,
     });
   });
 
@@ -1886,7 +2171,10 @@ app.post("/api/admin/restore-subscription", async (req, res) => {
       }
 
       if (!adminDb || adminDbDisabled) {
-        return res.json({ success: false, warning: "Firestore Admin is disabled or unauthorized. Push subscription skipped." });
+        return res.json({
+          success: false,
+          warning: "Firestore Admin is disabled or unauthorized. Push subscription skipped.",
+        });
       }
 
       // Hash endpoint to create a unique ID to avoid duplicates on same device
@@ -1900,10 +2188,12 @@ app.post("/api/admin/restore-subscription", async (req, res) => {
 
       await subRef.set({
         subscription,
-        updatedAt: new Date().toISOString()
+        updatedAt: new Date().toISOString(),
       });
 
-      console.log(`Registered push subscription for UID: ${uid} on device endpoint hash: ${endpointHash}`);
+      console.log(
+        `Registered push subscription for UID: ${uid} on device endpoint hash: ${endpointHash}`,
+      );
       return res.json({ success: true });
     } catch (err: any) {
       console.error("Error registering push subscription:", err);
@@ -1918,7 +2208,10 @@ app.post("/api/admin/restore-subscription", async (req, res) => {
       console.log(`[Event Trigger] Event: ${eventName}, uid: ${uid}`);
 
       if (!adminDb || adminDbDisabled) {
-        return res.json({ success: false, warning: "Firestore Admin is disabled or unauthorized. Event notification skipped." });
+        return res.json({
+          success: false,
+          warning: "Firestore Admin is disabled or unauthorized. Event notification skipped.",
+        });
       }
 
       switch (eventName) {
@@ -1926,16 +2219,16 @@ app.post("/api/admin/restore-subscription", async (req, res) => {
           await notifyAdmin({
             title: "Minha Banca — Nova Conta 🌟",
             body: `Nome: ${data.fullName}\nPaís: ${data.country === "BR" ? "Brasil 🇧🇷" : "Moçambique 🇲🇿"}\nNúmero: ${data.phone}`,
-            url: "/profile"
+            url: "/profile",
           });
           break;
         }
-        
+
         case "PLAN_ACTIVATED": {
           await notifyUser(uid, {
             title: "Plano Ativado com Sucesso! 🎉",
             body: `O seu Plano ${data.planName || "Trimestral"} foi ativado. Desfrute de todas as funcionalidades da Minha Banca!`,
-            url: "/profile"
+            url: "/profile",
           });
           break;
         }
@@ -1944,7 +2237,7 @@ app.post("/api/admin/restore-subscription", async (req, res) => {
           await notifyAdmin({
             title: "Novo Comprovante Recebido 📄",
             body: `Utilizador: ${data.userName}\nPlano: ${data.planName}\nValor: ${data.amount} ${data.currency}`,
-            url: "/profile"
+            url: "/profile",
           });
           break;
         }
@@ -1953,13 +2246,13 @@ app.post("/api/admin/restore-subscription", async (req, res) => {
           const payload = {
             title: "Comprovante Rejeitado (IA) ⚠️",
             body: `O comprovante enviado não pôde ser validado automaticamente. Motivo: ${data.reason}`,
-            url: "/profile"
+            url: "/profile",
           };
           await notifyUser(uid, payload);
           await notifyAdmin({
             title: "Comprovante Rejeitado por IA 🤖",
             body: `Utilizador UID: ${uid}\nMotivo: ${data.reason}`,
-            url: "/profile"
+            url: "/profile",
           });
           break;
         }
@@ -1968,7 +2261,7 @@ app.post("/api/admin/restore-subscription", async (req, res) => {
           await notifyAdmin({
             title: "Comprovante Aprovado por IA 🤖✅",
             body: `Utilizador: ${data.userName}\nOperação: ${data.operationType} (${data.planName})\nValor: ${data.amount} ${data.currency}`,
-            url: "/profile"
+            url: "/profile",
           });
           break;
         }
@@ -1977,7 +2270,7 @@ app.post("/api/admin/restore-subscription", async (req, res) => {
           await notifyUser(uid, {
             title: "Comprovante Rejeitado ❌",
             body: `Infelizmente o seu comprovante não pôde ser aceito. Motivo: ${data.reason}. Clique para falar com o suporte no WhatsApp.`,
-            url: "https://wa.me/258840773823"
+            url: "https://wa.me/258840773823",
           });
           break;
         }
@@ -2000,7 +2293,7 @@ app.post("/api/admin/restore-subscription", async (req, res) => {
           await notifyUser(uid, {
             title,
             body,
-            url: "/history"
+            url: "/history",
           });
           break;
         }
@@ -2009,7 +2302,7 @@ app.post("/api/admin/restore-subscription", async (req, res) => {
           await notifyUser(uid, {
             title: "Aviso de Estoque Baixo! ⚠️",
             body: `O produto '${data.productName}' atingiu o estoque mínimo com apenas ${data.quantity} ${data.unit} restantes.`,
-            url: "/inventory"
+            url: "/inventory",
           });
           break;
         }
@@ -2018,7 +2311,7 @@ app.post("/api/admin/restore-subscription", async (req, res) => {
           await notifyUser(uid, {
             title: "Produto Esgotado! 🚨",
             body: `O produto '${data.productName}' esgotou completamente no seu estoque.`,
-            url: "/inventory"
+            url: "/inventory",
           });
           break;
         }
@@ -2027,7 +2320,7 @@ app.post("/api/admin/restore-subscription", async (req, res) => {
           await notifyUser(uid, {
             title: "Nova Dívida Registada 💸",
             body: `A dívida do cliente '${data.customerName}' no valor de ${data.amount} ${data.currency} foi registada com sucesso.`,
-            url: "/debts"
+            url: "/debts",
           });
           break;
         }
@@ -2036,7 +2329,7 @@ app.post("/api/admin/restore-subscription", async (req, res) => {
           await notifyUser(uid, {
             title: "Pagamento de Dívida Confirmado ✅",
             body: `O cliente '${data.customerName}' pagou ${data.amount} ${data.currency}. Dívida restante: ${data.remainingAmount} ${data.currency}.`,
-            url: "/debts"
+            url: "/debts",
           });
           break;
         }
@@ -2045,7 +2338,7 @@ app.post("/api/admin/restore-subscription", async (req, res) => {
           await notifyUser(uid, {
             title: "Segurança: PIN Alterado 🔒",
             body: "O PIN de acesso à sua banca foi atualizado com sucesso.",
-            url: "/profile"
+            url: "/profile",
           });
           break;
         }
@@ -2054,7 +2347,7 @@ app.post("/api/admin/restore-subscription", async (req, res) => {
           await notifyUser(uid, {
             title: "Perfil: Foto Atualizada 📸",
             body: "A sua foto de perfil foi alterada com sucesso.",
-            url: "/profile"
+            url: "/profile",
           });
           break;
         }

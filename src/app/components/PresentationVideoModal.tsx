@@ -1,15 +1,19 @@
-import React, { useState } from 'react';
-import { Play, RotateCcw, X, CheckSquare, Square, Tv } from 'lucide-react';
-import { User } from '../types';
-import { VideoPlayerCore } from './VideoPlayerCore';
-import { updateUserVideoState, formatVideoTime, PRESENTATION_VIDEO_ID } from '../services/videoPresentationService';
+import React, { useState } from "react";
+import { Play, RotateCcw, X, CheckSquare, Square, Tv } from "lucide-react";
+import { User } from "../types";
+import { VideoPlayerCore } from "./VideoPlayerCore";
+import {
+  updateUserVideoState,
+  formatVideoTime,
+  PRESENTATION_VIDEO_ID,
+} from "../services/videoPresentationService";
 
 interface PresentationVideoModalProps {
   user: User | null;
   isOpen: boolean;
   onClose: () => void;
   onUserUpdate?: (updatedUser: User) => void;
-  initialMode?: 'intro' | 'player';
+  initialMode?: "intro" | "player";
 }
 
 export const PresentationVideoModal: React.FC<PresentationVideoModalProps> = ({
@@ -17,7 +21,7 @@ export const PresentationVideoModal: React.FC<PresentationVideoModalProps> = ({
   isOpen,
   onClose,
   onUserUpdate,
-  initialMode = 'intro'
+  initialMode = "intro",
 }) => {
   if (!isOpen) return null;
 
@@ -27,20 +31,20 @@ export const PresentationVideoModal: React.FC<PresentationVideoModalProps> = ({
     progressSeconds: 0,
     durationSeconds: 600,
     completed: false,
-    watched: false
+    watched: false,
   };
 
   const savedProgress = Math.floor(videoState.progressSeconds || 0);
   const isWatched = Boolean(videoState.watched);
   const hasSavedProgress = savedProgress > 5;
 
-  const [mode, setMode] = useState<'intro' | 'player'>(initialMode);
+  const [mode, setMode] = useState<"intro" | "player">(initialMode);
   const [startSec, setStartSec] = useState<number>(savedProgress);
 
   const handleStartWatching = (fromBeginning = false) => {
     const targetSec = fromBeginning ? 0 : savedProgress;
     setStartSec(targetSec);
-    setMode('player');
+    setMode("player");
 
     // Update started state
     if (user) {
@@ -49,9 +53,9 @@ export const PresentationVideoModal: React.FC<PresentationVideoModalProps> = ({
         {
           started: true,
           progressSeconds: targetSec,
-          lastViewedAt: Date.now()
+          lastViewedAt: Date.now(),
         },
-        onUserUpdate
+        onUserUpdate,
       );
     }
   };
@@ -73,9 +77,9 @@ export const PresentationVideoModal: React.FC<PresentationVideoModalProps> = ({
         progressSeconds: cleanCur,
         durationSeconds: cleanDur,
         completed: cleanCur >= cleanDur - 10 ? true : videoState.completed,
-        lastViewedAt: Date.now()
+        lastViewedAt: Date.now(),
       },
-      onUserUpdate
+      onUserUpdate,
     );
   };
 
@@ -87,9 +91,9 @@ export const PresentationVideoModal: React.FC<PresentationVideoModalProps> = ({
         watched: newWatched,
         completed: newWatched ? true : videoState.completed,
         watchedAt: newWatched ? new Date().toISOString() : undefined,
-        lastViewedAt: Date.now()
+        lastViewedAt: Date.now(),
       },
-      onUserUpdate
+      onUserUpdate,
     );
   };
 
@@ -101,9 +105,9 @@ export const PresentationVideoModal: React.FC<PresentationVideoModalProps> = ({
         completed: true,
         watched: true,
         watchedAt: new Date().toISOString(),
-        lastViewedAt: Date.now()
+        lastViewedAt: Date.now(),
       },
-      onUserUpdate
+      onUserUpdate,
     );
   };
 
@@ -111,7 +115,6 @@ export const PresentationVideoModal: React.FC<PresentationVideoModalProps> = ({
     <div className="fixed inset-0 z-[9990] flex items-center justify-center p-3 sm:p-6 bg-neutral-950/75 backdrop-blur-xl animate-fade-in">
       {/* Glassmorphism Card Container */}
       <div className="relative w-full max-w-md bg-neutral-900/80 backdrop-blur-2xl border border-white/12 rounded-3xl shadow-[0_25px_60px_-15px_rgba(0,0,0,0.7)] overflow-hidden flex flex-col max-h-[92vh] transition-all">
-        
         {/* Subtle Ambient Gradient Accents */}
         <div className="absolute -top-24 -left-24 w-48 h-48 bg-orange-500/15 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute -bottom-24 -right-24 w-48 h-48 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
@@ -126,9 +129,7 @@ export const PresentationVideoModal: React.FC<PresentationVideoModalProps> = ({
               <h3 className="text-sm font-black tracking-tight text-white leading-tight">
                 Minha Banca • Apresentação
               </h3>
-              <p className="text-[11px] text-neutral-300/80">
-                Tutorial completo do sistema
-              </p>
+              <p className="text-[11px] text-neutral-300/80">Tutorial completo do sistema</p>
             </div>
           </div>
 
@@ -144,10 +145,10 @@ export const PresentationVideoModal: React.FC<PresentationVideoModalProps> = ({
 
         {/* Modal Content */}
         <div className="relative z-10 p-4 sm:p-6 overflow-y-auto flex-1 flex flex-col items-center justify-center text-center space-y-5">
-          {mode === 'intro' ? (
+          {mode === "intro" ? (
             <div className="w-full space-y-5 my-auto">
               {/* Preview Thumbnail Glass Card */}
-              <div 
+              <div
                 onClick={() => handleStartWatching(false)}
                 className="group relative w-full aspect-[9/16] max-h-[310px] mx-auto rounded-2xl overflow-hidden bg-neutral-950/80 border border-white/10 shadow-2xl cursor-pointer flex flex-col items-center justify-center transition-all duration-300 hover:scale-[1.015] hover:border-white/25"
               >
@@ -176,14 +177,20 @@ export const PresentationVideoModal: React.FC<PresentationVideoModalProps> = ({
                   Conheça o Minha Banca em 10 Minutos
                 </h2>
                 <p className="text-xs text-neutral-300/90 leading-relaxed max-w-xs mx-auto">
-                  Assista à apresentação para aprender a gerir vendas, dívidas, estoque e relatórios com facilidade.
+                  Assista à apresentação para aprender a gerir vendas, dívidas, estoque e relatórios
+                  com facilidade.
                 </p>
               </div>
 
               {/* Saved Progress Glass Badge */}
               {hasSavedProgress && (
                 <div className="bg-orange-500/15 border border-orange-500/30 text-orange-300 p-3 rounded-2xl text-xs flex items-center justify-between font-medium backdrop-blur-md shadow-xs">
-                  <span>Progresso guardado: <strong className="font-mono text-white">{formatVideoTime(savedProgress)}</strong></span>
+                  <span>
+                    Progresso guardado:{" "}
+                    <strong className="font-mono text-white">
+                      {formatVideoTime(savedProgress)}
+                    </strong>
+                  </span>
                   <button
                     type="button"
                     onClick={() => handleStartWatching(true)}
@@ -203,7 +210,7 @@ export const PresentationVideoModal: React.FC<PresentationVideoModalProps> = ({
                   className="w-full py-3.5 px-4 rounded-xl font-bold text-sm text-white bg-gradient-to-r from-[#F97316] to-[#EA580C] hover:from-[#EA580C] hover:to-[#C2410C] shadow-lg shadow-orange-950/40 border border-orange-400/30 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98"
                 >
                   <Play className="w-4 h-4 fill-white" />
-                  <span>{hasSavedProgress ? 'Continuar assistindo' : 'Assistir agora'}</span>
+                  <span>{hasSavedProgress ? "Continuar assistindo" : "Assistir agora"}</span>
                 </button>
 
                 <button
@@ -239,7 +246,9 @@ export const PresentationVideoModal: React.FC<PresentationVideoModalProps> = ({
                   ) : (
                     <Square className="w-4 h-4 text-neutral-500" />
                   )}
-                  <span className={isWatched ? 'text-emerald-400 font-extrabold' : 'text-neutral-300'}>
+                  <span
+                    className={isWatched ? "text-emerald-400 font-extrabold" : "text-neutral-300"}
+                  >
                     Já assisti este vídeo
                   </span>
                 </button>

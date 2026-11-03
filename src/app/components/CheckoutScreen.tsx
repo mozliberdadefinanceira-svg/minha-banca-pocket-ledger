@@ -1,36 +1,40 @@
 import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { manualPaymentSchema } from "../lib/manualPayment";
-import { 
-  Upload, 
-  Sparkles, 
-  AlertCircle, 
-  CheckCircle, 
-  X, 
-  Copy, 
-  MessageSquare, 
-  Clock, 
+import {
+  Upload,
+  Sparkles,
+  AlertCircle,
+  CheckCircle,
+  X,
+  Copy,
+  MessageSquare,
+  Clock,
   ArrowLeft,
   ChevronRight,
   ShieldAlert,
   Loader2,
-  FileText
+  FileText,
 } from "lucide-react";
 import { doc, collection, onSnapshot, query, where } from "@/app/shims/firestore";
 import { db as firestoreDb, auth, handleFirestoreError, OperationType, setDoc } from "../firebase";
 import { motion, AnimatePresence } from "motion/react";
 import Logo from "./Logo";
-import { 
-  notifyAdminNewReceiptUploaded, 
-  notifyAdminIaApprovedReceipt, 
-  notifyAdminIaRejectedReceipt, 
-  notifyAdminPaymentConfirmedAndActivated 
+import {
+  notifyAdminNewReceiptUploaded,
+  notifyAdminIaApprovedReceipt,
+  notifyAdminIaRejectedReceipt,
+  notifyAdminPaymentConfirmedAndActivated,
 } from "../services/systemNotificationService";
 import { formatCurrencyWithSymbol, ADMIN_PHONE } from "../lib/country";
 import { calculateRenewalExpiry } from "../services/subscriptionService";
 import { processPartnerRewardForPayment } from "../services/partnerService";
 import { getCheckoutConfig, DEFAULT_CONFIGS } from "../services/checkoutConfigService";
-import { getPlanDetails, getSubscriptionDetails, getCountryPlans } from "../services/subscriptionUtils";
+import {
+  getPlanDetails,
+  getSubscriptionDetails,
+  getCountryPlans,
+} from "../services/subscriptionUtils";
 
 interface CheckoutScreenProps {
   user: any;
@@ -39,26 +43,32 @@ interface CheckoutScreenProps {
   onClose?: () => void;
 }
 
-
-export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated, onClose }: CheckoutScreenProps) {
-  const [step, setStep] = useState<"select_plan" | "checkout" | "upload_receipt" | "pending_review" | "rejected" | "success">("select_plan");
+export default function CheckoutScreen({
+  user,
+  onLogout,
+  onSubscriptionActivated,
+  onClose,
+}: CheckoutScreenProps) {
+  const [step, setStep] = useState<
+    "select_plan" | "checkout" | "upload_receipt" | "pending_review" | "rejected" | "success"
+  >("select_plan");
   const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<"pix" | "mpesa" | "mmola" | "banco">("mpesa");
   const [checkoutConfig, setCheckoutConfig] = useState<any>(DEFAULT_CONFIGS);
 
   useEffect(() => {
-    getCheckoutConfig().then(cfg => {
-        if (cfg) setCheckoutConfig(cfg);
+    getCheckoutConfig().then((cfg) => {
+      if (cfg) setCheckoutConfig(cfg);
     });
   }, []);
-  
+
   // Upload States
   const [dragActive, setDragActive] = useState(false);
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [receiptBase64, setReceiptBase64] = useState<string>("");
   const [receiptText, setReceiptText] = useState("");
   const [holderName, setHolderName] = useState("");
-  
+
   // Processing & Error States
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -78,27 +88,31 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
 
   // Fetch configs from Cloud & Local Cache immediately on mount
   useEffect(() => {
-    getCheckoutConfig().then(cfg => {
+    getCheckoutConfig().then((cfg) => {
       if (cfg) setCheckoutConfig(cfg);
     });
 
     const configRef = doc(firestoreDb, "settings", "checkout");
-    const unsub = onSnapshot(configRef, (docSnap) => {
-      if (docSnap.exists()) {
-        const cloudData = docSnap.data();
-        setCheckoutConfig({
-          BR: cloudData.BR || DEFAULT_CONFIGS.BR,
-          MZ: cloudData.MZ || DEFAULT_CONFIGS.MZ,
-          testCode: cloudData.testCode || DEFAULT_CONFIGS.testCode
-        });
-      }
-    }, (err) => {
-      try {
-        handleFirestoreError(err, OperationType.GET, "settings/checkout");
-      } catch (e) {
-        console.error("Config listener error:", e);
-      }
-    });
+    const unsub = onSnapshot(
+      configRef,
+      (docSnap) => {
+        if (docSnap.exists()) {
+          const cloudData = docSnap.data();
+          setCheckoutConfig({
+            BR: cloudData.BR || DEFAULT_CONFIGS.BR,
+            MZ: cloudData.MZ || DEFAULT_CONFIGS.MZ,
+            testCode: cloudData.testCode || DEFAULT_CONFIGS.testCode,
+          });
+        }
+      },
+      (err) => {
+        try {
+          handleFirestoreError(err, OperationType.GET, "settings/checkout");
+        } catch (e) {
+          console.error("Config listener error:", e);
+        }
+      },
+    );
 
     // Default payment method depending on country
     if (country === "BR") {
@@ -112,7 +126,7 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
 
   const getExpiryMs = (val: any): number => {
     if (!val) return 0;
-    if (typeof val.toDate === 'function') return val.toDate().getTime();
+    if (typeof val.toDate === "function") return val.toDate().getTime();
     if (val.seconds !== undefined) return val.seconds * 1000;
     const d = new Date(val);
     return isNaN(d.getTime()) ? 0 : d.getTime();
@@ -121,7 +135,7 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
   const initialSubState = useRef({
     isActive: getSubscriptionDetails(user).isActive,
     expiresAtMs: getExpiryMs(user.subscriptionExpiresAt),
-    plan: user.subscriptionPlan || ''
+    plan: user.subscriptionPlan || "",
   });
 
   const onSubActivatedRef = useRef(onSubscriptionActivated);
@@ -137,40 +151,45 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
     const usersRef = collection(firestoreDb, "users");
     const q = query(usersRef, where("phone", "==", user.phone));
 
-    const unsub = onSnapshot(q, (snap) => {
-      let activeDocData: any = null;
-      let hasStateChanged = false;
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        let activeDocData: any = null;
+        let hasStateChanged = false;
 
-      snap.forEach((docSnap) => {
-        const uData = docSnap.data();
-        const subDetails = getSubscriptionDetails(uData);
-        if (subDetails.isActive) {
-          activeDocData = uData;
-          const uExpiryMs = getExpiryMs(uData.subscriptionExpiresAt);
+        snap.forEach((docSnap) => {
+          const uData = docSnap.data();
+          const subDetails = getSubscriptionDetails(uData);
+          if (subDetails.isActive) {
+            activeDocData = uData;
+            const uExpiryMs = getExpiryMs(uData.subscriptionExpiresAt);
 
-          // Check if subscription was newly activated OR extended/updated since checkout was opened
-          if (!initialSubState.current.isActive) {
-            hasStateChanged = true;
-          } else if (
-            uExpiryMs > initialSubState.current.expiresAtMs ||
-            (uData.subscriptionPlan !== initialSubState.current.plan && uExpiryMs >= initialSubState.current.expiresAtMs)
-          ) {
-            hasStateChanged = true;
+            // Check if subscription was newly activated OR extended/updated since checkout was opened
+            if (!initialSubState.current.isActive) {
+              hasStateChanged = true;
+            } else if (
+              uExpiryMs > initialSubState.current.expiresAtMs ||
+              (uData.subscriptionPlan !== initialSubState.current.plan &&
+                uExpiryMs >= initialSubState.current.expiresAtMs)
+            ) {
+              hasStateChanged = true;
+            }
           }
-        }
-      });
+        });
 
-      if (activeDocData && hasStateChanged && activeDocData.paymentStatus !== "pending_review") {
-        // Activated or extended! Trigger callback with the valid active subscription data
-        onSubActivatedRef.current({ ...user, ...activeDocData });
-      }
-    }, (err) => {
-      try {
-        handleFirestoreError(err, OperationType.GET, `users by phone ${user.phone}`);
-      } catch (e) {
-        console.error("User subscription snapshot listener error:", e);
-      }
-    });
+        if (activeDocData && hasStateChanged && activeDocData.paymentStatus !== "pending_review") {
+          // Activated or extended! Trigger callback with the valid active subscription data
+          onSubActivatedRef.current({ ...user, ...activeDocData });
+        }
+      },
+      (err) => {
+        try {
+          handleFirestoreError(err, OperationType.GET, `users by phone ${user.phone}`);
+        } catch (e) {
+          console.error("User subscription snapshot listener error:", e);
+        }
+      },
+    );
     return () => unsub();
   }, [user.phone, isAuthReady]);
 
@@ -182,7 +201,7 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
 
   const handleSelectPlan = async (plan: string) => {
     setSelectedPlan(plan);
-    setStep('checkout');
+    setStep("checkout");
   };
 
   const handleDrag = (e: React.DragEvent) => {
@@ -217,7 +236,7 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
       reader.onload = (event) => {
         const img = new Image();
         img.onload = () => {
-          const canvas = document.createElement('canvas');
+          const canvas = document.createElement("canvas");
           let width = img.width;
           let height = img.height;
           const maxDim = 900;
@@ -234,11 +253,11 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
 
           canvas.width = width;
           canvas.height = height;
-          const ctx = canvas.getContext('2d');
+          const ctx = canvas.getContext("2d");
           if (ctx) {
             ctx.drawImage(img, 0, 0, width, height);
             // Export as JPEG with 0.75 quality for optimal readability and ultra-compact payload
-            const compressedBase64 = canvas.toDataURL('image/jpeg', 0.75);
+            const compressedBase64 = canvas.toDataURL("image/jpeg", 0.75);
             resolve(compressedBase64);
           } else {
             resolve(event.target?.result as string);
@@ -257,18 +276,22 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
   };
 
   const processFile = async (file: File) => {
-    if (!['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(file.type) || file.size > 5 * 1024 * 1024) {
-      setError('Envie JPG, PNG, WEBP ou PDF com até 5 MB.'); return;
+    if (
+      !["image/jpeg", "image/png", "image/webp", "application/pdf"].includes(file.type) ||
+      file.size > 5 * 1024 * 1024
+    ) {
+      setError("Envie JPG, PNG, WEBP ou PDF com até 5 MB.");
+      return;
     }
-    setError('');
+    setError("");
     setReceiptFile(file);
-    setReceiptBase64('');
-    if (file.type.startsWith('image/')) {
+    setReceiptBase64("");
+    if (file.type.startsWith("image/")) {
       try {
         const compressed = await compressImage(file);
         setReceiptBase64(compressed);
       } catch (e) {
-        console.error('Image compression failed, using original:', e);
+        console.error("Image compression failed, using original:", e);
         const reader = new FileReader();
         reader.onloadend = () => {
           setReceiptBase64(reader.result as string);
@@ -295,32 +318,54 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
   const handleAnalyzePayment = async () => {
     setError("");
     const payload = manualPaymentSchema.safeParse({
-      planId: selectedPlan, holderName, text: receiptText,
+      planId: selectedPlan,
+      holderName,
+      text: receiptText,
       image: receiptBase64 || null,
-      mimeType: receiptBase64.startsWith('data:image/jpeg;') ? 'image/jpeg' : (receiptFile?.type || null),
-      fileName: receiptFile?.name || '', paymentMethod,
+      mimeType: receiptBase64.startsWith("data:image/jpeg;")
+        ? "image/jpeg"
+        : receiptFile?.type || null,
+      fileName: receiptFile?.name || "",
+      paymentMethod,
     });
-    if (!payload.success) { setError(payload.error.issues[0]?.message || 'Verifique os dados.'); return; }
-    if (!auth.currentUser) { setError('Entre na sua conta para enviar o comprovativo.'); return; }
+    if (!payload.success) {
+      setError(payload.error.issues[0]?.message || "Verifique os dados.");
+      return;
+    }
+    if (!auth.currentUser) {
+      setError("Entre na sua conta para enviar o comprovativo.");
+      return;
+    }
     setLoading(true);
     try {
       const token = await auth.currentUser.getIdToken();
-      const response = await fetch('/api/verify-payment', {
-        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      const response = await fetch("/api/verify-payment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify(payload.data),
       });
       const result = await response.json();
-      if (!response.ok || !result.success) throw new Error(result.error || 'Não foi possível guardar o comprovativo. Tente novamente.');
+      if (!response.ok || !result.success)
+        throw new Error(
+          result.error || "Não foi possível guardar o comprovativo. Tente novamente.",
+        );
       setPendingActivatedUser({ ...user, ...result.user });
-      setStep('success');
-      setSuccessMsg('Comprovativo recebido! Tem acesso temporário completo ao plano escolhido por 24 horas enquanto aguarda aprovação manual. O período contratado só começa após a aprovação. Se houver rejeição ou o prazo terminar, o acesso temporário termina, mas os seus dados são preservados.');
+      setStep("success");
+      setSuccessMsg(
+        "Comprovativo recebido! Tem acesso temporário completo ao plano escolhido por 24 horas enquanto aguarda aprovação manual. O período contratado só começa após a aprovação. Se houver rejeição ou o prazo terminar, o acesso temporário termina, mas os seus dados são preservados.",
+      );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Não foi possível enviar. Tente novamente.');
-    } finally { setLoading(false); }
+      setError(err instanceof Error ? err.message : "Não foi possível enviar. Tente novamente.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
-    <div className="min-h-screen w-full bg-[#F3EDE2] text-neutral-800 flex flex-col p-4 sm:p-6 md:p-10 pb-28 sm:pb-32 overflow-x-hidden overflow-y-auto" id="checkout-root">
+    <div
+      className="min-h-screen w-full bg-[#F3EDE2] text-neutral-800 flex flex-col p-4 sm:p-6 md:p-10 pb-28 sm:pb-32 overflow-x-hidden overflow-y-auto"
+      id="checkout-root"
+    >
       {/* HEADER BAR */}
       <header className="max-w-4xl w-full mx-auto flex flex-wrap justify-between items-center gap-3 py-3 sm:py-4 border-b border-neutral-200/90 shrink-0">
         <div className="flex items-center space-x-3">
@@ -336,7 +381,7 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
         </div>
         <div className="flex items-center space-x-2">
           {onClose && (
-            <button 
+            <button
               type="button"
               onClick={onClose}
               className="px-3.5 py-2 bg-[#F97316] hover:bg-[#EA580C] text-white rounded-xl text-xs font-bold transition-all cursor-pointer shadow-xs active:scale-95 flex items-center gap-1.5"
@@ -345,7 +390,7 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
               <span>Voltar ao Aplicativo</span>
             </button>
           )}
-          <button 
+          <button
             type="button"
             onClick={onLogout}
             className="px-3.5 py-2 bg-neutral-200/80 hover:bg-neutral-300 text-neutral-700 rounded-xl text-xs font-bold transition-all cursor-pointer"
@@ -358,7 +403,11 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
       {/* FLOATING WHATSAPP BUTTON */}
       <button
         type="button"
-        onClick={() => handleOpenWhatsApp(`Olá Suporte, preciso de ajuda com o pagamento da minha conta Minha Banca (${user.phone})`)}
+        onClick={() =>
+          handleOpenWhatsApp(
+            `Olá Suporte, preciso de ajuda com o pagamento da minha conta Minha Banca (${user.phone})`,
+          )
+        }
         className="fixed bottom-6 right-6 bg-[#25D366] hover:bg-[#128C7E] text-white p-3.5 sm:p-4 rounded-full shadow-lg shadow-green-600/30 z-50 flex items-center justify-center cursor-pointer transition-all active:scale-95"
         title="Falar com o Suporte"
       >
@@ -375,8 +424,22 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
 
       {/* MAIN CONTENT AREA */}
       <main className="flex-1 max-w-4xl w-full mx-auto flex flex-col justify-start py-6 sm:py-8 space-y-6">
-        {user.lastCancellationReason && user.paymentStatus === 'rejected' && <div role="alert" className="mb-4 rounded-lg border border-destructive p-4 text-destructive">Pagamento rejeitado: {user.lastCancellationReason}. O acesso temporário foi encerrado; os seus dados estão preservados.</div>}
-        {user.paymentStatus === 'pending_review' && new Date(user.temporaryAccessExpiresAt || 0).getTime() <= Date.now() && <div role="status" className="mb-4 rounded-lg border border-border p-4 text-foreground">As 24 horas de acesso temporário terminaram. O comprovativo continua em revisão manual e os seus dados estão preservados.</div>}
+        {user.lastCancellationReason && user.paymentStatus === "rejected" && (
+          <div
+            role="alert"
+            className="mb-4 rounded-lg border border-destructive p-4 text-destructive"
+          >
+            Pagamento rejeitado: {user.lastCancellationReason}. O acesso temporário foi encerrado;
+            os seus dados estão preservados.
+          </div>
+        )}
+        {user.paymentStatus === "pending_review" &&
+          new Date(user.temporaryAccessExpiresAt || 0).getTime() <= Date.now() && (
+            <div role="status" className="mb-4 rounded-lg border border-border p-4 text-foreground">
+              As 24 horas de acesso temporário terminaram. O comprovativo continua em revisão manual
+              e os seus dados estão preservados.
+            </div>
+          )}
         <AnimatePresence mode="wait">
           {/* STEP 1: SELECT PLAN */}
           {step === "select_plan" && (
@@ -388,9 +451,13 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
               className="space-y-6 w-full"
             >
               <div className="text-center space-y-2 max-w-2xl mx-auto px-2">
-                <h2 className="text-2xl sm:text-3xl font-black text-neutral-900 tracking-tight">Ative a Sua Conta</h2>
+                <h2 className="text-2xl sm:text-3xl font-black text-neutral-900 tracking-tight">
+                  Ative a Sua Conta
+                </h2>
                 <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed">
-                  Para aceder à gestão completa da sua banca em {country === "BR" ? "Brasil 🇧🇷" : "Moçambique 🇲🇿"}, selecione o plano ideal para a sua necessidade.
+                  Para aceder à gestão completa da sua banca em{" "}
+                  {country === "BR" ? "Brasil 🇧🇷" : "Moçambique 🇲🇿"}, selecione o plano ideal para a
+                  sua necessidade.
                 </p>
               </div>
 
@@ -412,14 +479,14 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto w-full items-stretch">
                 {getCountryPlans(country, checkoutConfig).map((plan) => {
                   const isHighlighted = plan.isRecommended || plan.isBestValue;
-                  const borderClass = isHighlighted 
-                    ? "border-2 border-[#F97316] ring-1 ring-[#F97316]/20 shadow-md shadow-orange-500/10" 
+                  const borderClass = isHighlighted
+                    ? "border-2 border-[#F97316] ring-1 ring-[#F97316]/20 shadow-md shadow-orange-500/10"
                     : "border border-neutral-200/90 shadow-sm";
 
                   const durationText = plan.durationDays
-                    ? (plan.durationLabel.includes(String(plan.durationDays))
-                        ? plan.durationLabel
-                        : `${plan.durationLabel} • ${plan.durationDays} dias`)
+                    ? plan.durationLabel.includes(String(plan.durationDays))
+                      ? plan.durationLabel
+                      : `${plan.durationLabel} • ${plan.durationDays} dias`
                     : plan.durationLabel;
 
                   return (
@@ -433,7 +500,9 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                         {/* Decorative Badge: in-flow tag at the very top */}
                         {plan.highlightBadge && (
                           <div className="mb-3">
-                            <span className={`inline-flex items-center text-[10px] sm:text-xs font-black uppercase tracking-wider px-3 py-1 rounded-full shadow-xs ${plan.highlightBadgeClass || 'bg-[#F97316] text-white'}`}>
+                            <span
+                              className={`inline-flex items-center text-[10px] sm:text-xs font-black uppercase tracking-wider px-3 py-1 rounded-full shadow-xs ${plan.highlightBadgeClass || "bg-[#F97316] text-white"}`}
+                            >
                               <Sparkles className="w-3 h-3 mr-1.5 shrink-0" />
                               {plan.highlightBadge}
                             </span>
@@ -459,7 +528,8 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                             {formatCurrencyWithSymbol(plan.price, country)}
                           </span>
                           <span className="text-xs sm:text-sm text-neutral-500 font-semibold">
-                            preço total ({plan.durationMonths} {plan.durationMonths === 1 ? 'mês' : 'meses'})
+                            preço total ({plan.durationMonths}{" "}
+                            {plan.durationMonths === 1 ? "mês" : "meses"})
                           </span>
                         </div>
 
@@ -477,7 +547,9 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                             {plan.features.map((feat, idx) => (
                               <li key={idx} className="flex items-start space-x-2.5">
                                 <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                                <span className="break-words font-medium leading-relaxed">{feat}</span>
+                                <span className="break-words font-medium leading-relaxed">
+                                  {feat}
+                                </span>
                               </li>
                             ))}
                           </ul>
@@ -492,12 +564,14 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                           onClick={() => handleSelectPlan(plan.id)}
                           className={`w-full py-3.5 px-4 rounded-xl text-center text-xs sm:text-sm font-black uppercase tracking-wider transition-all cursor-pointer shadow-sm active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-offset-2 flex items-center justify-center space-x-2 ${
                             isHighlighted
-                              ? 'bg-[#F97316] hover:bg-[#EA580C] text-white shadow-orange-500/20 shadow-md focus:ring-[#F97316]'
-                              : 'bg-neutral-900 hover:bg-neutral-800 text-white focus:ring-neutral-900'
+                              ? "bg-[#F97316] hover:bg-[#EA580C] text-white shadow-orange-500/20 shadow-md focus:ring-[#F97316]"
+                              : "bg-neutral-900 hover:bg-neutral-800 text-white focus:ring-neutral-900"
                           }`}
                         >
                           <span>
-                            {user.subscriptionPlan === plan.id ? 'Continuar com este plano' : 'Escolher este plano'}
+                            {user.subscriptionPlan === plan.id
+                              ? "Continuar com este plano"
+                              : "Escolher este plano"}
                           </span>
                           <ChevronRight className="w-4 h-4 shrink-0 stroke-[2.5]" />
                         </button>
@@ -515,7 +589,9 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                   </div>
                   <div>
                     <div className="flex items-center space-x-2">
-                      <span className="font-bold text-sm text-purple-900">Sistema Lilas (Ducma)</span>
+                      <span className="font-bold text-sm text-purple-900">
+                        Sistema Lilas (Ducma)
+                      </span>
                     </div>
                     <p className="text-purple-700 mt-0.5 text-xs">
                       Lilas: Sistema de utilização e gestão de créditos do seu negócio.
@@ -547,7 +623,9 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                   <h3 className="text-base font-black text-neutral-800 uppercase tracking-wider">
                     Instruções de Pagamento — {getPlanDetails(selectedPlan).name}
                   </h3>
-                  <p className="text-xs text-neutral-400 font-medium">Efetue o pagamento utilizando as dados abaixo.</p>
+                  <p className="text-xs text-neutral-400 font-medium">
+                    Efetue o pagamento utilizando as dados abaixo.
+                  </p>
                 </div>
               </div>
 
@@ -559,17 +637,26 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                     /* BRAZIL: PIX */
                     (() => {
                       const activePlanKey = selectedPlan || "trimestral";
-                      const directPlan = checkoutConfig.BR?.[activePlanKey] || 
-                                         (activePlanKey === "dois_anos" ? checkoutConfig.BR?.bianual : null) || 
-                                         (activePlanKey === "bianual" ? checkoutConfig.BR?.dois_anos : null);
+                      const directPlan =
+                        checkoutConfig.BR?.[activePlanKey] ||
+                        (activePlanKey === "dois_anos" ? checkoutConfig.BR?.bianual : null) ||
+                        (activePlanKey === "bianual" ? checkoutConfig.BR?.dois_anos : null);
                       // Fallback para outros planos configurados
-                      const fallbackBrPlan = checkoutConfig.BR?.trimestral || 
-                                             checkoutConfig.BR?.anual || 
-                                             checkoutConfig.BR?.semestral || 
-                                             checkoutConfig.BR?.mensal;
-                      const activePixKey = directPlan?.pixKey || fallbackBrPlan?.pixKey || "financeiro@minhabanca.com.br";
-                      const activeTitular = directPlan?.titular || fallbackBrPlan?.titular || "Minha Banca Brasil";
-                      const activePixType = directPlan?.pixType || fallbackBrPlan?.pixType || "Chave Pix (E-mail/Aleatória)";
+                      const fallbackBrPlan =
+                        checkoutConfig.BR?.trimestral ||
+                        checkoutConfig.BR?.anual ||
+                        checkoutConfig.BR?.semestral ||
+                        checkoutConfig.BR?.mensal;
+                      const activePixKey =
+                        directPlan?.pixKey ||
+                        fallbackBrPlan?.pixKey ||
+                        "financeiro@minhabanca.com.br";
+                      const activeTitular =
+                        directPlan?.titular || fallbackBrPlan?.titular || "Minha Banca Brasil";
+                      const activePixType =
+                        directPlan?.pixType ||
+                        fallbackBrPlan?.pixType ||
+                        "Chave Pix (E-mail/Aleatória)";
                       const activeQrCode = directPlan?.qrCode || fallbackBrPlan?.qrCode || "";
 
                       return (
@@ -578,14 +665,22 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                           <div className="bg-orange-50/40 rounded-2xl p-4 border border-orange-200/80 space-y-3">
                             <div className="flex justify-between items-center pb-2 border-b border-orange-200/50">
                               <div>
-                                <span className="text-[10px] text-neutral-400 font-black uppercase tracking-widest block">Beneficiário / Titular</span>
-                                <p className="text-sm font-black text-neutral-900 mt-0.5">{activeTitular}</p>
+                                <span className="text-[10px] text-neutral-400 font-black uppercase tracking-widest block">
+                                  Beneficiário / Titular
+                                </span>
+                                <p className="text-sm font-black text-neutral-900 mt-0.5">
+                                  {activeTitular}
+                                </p>
                               </div>
-                              <span className="text-[10px] font-bold text-orange-700 bg-orange-100 px-2 py-0.5 rounded-md">{activePixType}</span>
+                              <span className="text-[10px] font-bold text-orange-700 bg-orange-100 px-2 py-0.5 rounded-md">
+                                {activePixType}
+                              </span>
                             </div>
 
                             <div className="space-y-1 pt-1">
-                              <span className="text-[10px] font-black text-neutral-400 uppercase tracking-widest block">Código Pix Copia e Cola</span>
+                              <span className="text-[10px] font-black text-neutral-400 uppercase tracking-widest block">
+                                Código Pix Copia e Cola
+                              </span>
                               <div className="flex items-center bg-white border border-orange-200 rounded-xl p-2.5">
                                 <p className="flex-1 text-xs font-mono font-medium text-neutral-800 select-all overflow-hidden text-ellipsis whitespace-nowrap mr-2">
                                   {activePixKey}
@@ -604,14 +699,18 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
 
                           {activeQrCode ? (
                             <div className="flex flex-col items-center justify-center p-5 border border-neutral-200 rounded-2xl bg-neutral-50 space-y-2">
-                              <span className="text-[10px] font-black text-neutral-400 uppercase tracking-widest">QR Code Pix</span>
-                              <img 
-                                src={activeQrCode} 
-                                alt="QR Code Pix" 
+                              <span className="text-[10px] font-black text-neutral-400 uppercase tracking-widest">
+                                QR Code Pix
+                              </span>
+                              <img
+                                src={activeQrCode}
+                                alt="QR Code Pix"
                                 className="w-56 h-56 object-contain rounded-xl shadow-sm bg-white p-2 border border-neutral-100"
                                 referrerPolicy="no-referrer"
                               />
-                              <span className="text-[10px] text-neutral-500 font-bold uppercase mt-1">Aponte a câmera do aplicativo do seu banco</span>
+                              <span className="text-[10px] text-neutral-500 font-bold uppercase mt-1">
+                                Aponte a câmera do aplicativo do seu banco
+                              </span>
                             </div>
                           ) : null}
                         </div>
@@ -622,7 +721,9 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                     <div className="space-y-5">
                       {/* Payment Method Selector Tabs */}
                       <div>
-                        <label className="text-[10px] font-black text-neutral-400 uppercase tracking-widest block mb-2">Selecione a Forma de Envio</label>
+                        <label className="text-[10px] font-black text-neutral-400 uppercase tracking-widest block mb-2">
+                          Selecione a Forma de Envio
+                        </label>
                         <div className="grid grid-cols-3 gap-2">
                           <Button
                             onClick={() => setPaymentMethod("mpesa")}
@@ -660,18 +761,47 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                       {/* Operator Instructions Box */}
                       <div className="bg-neutral-50 rounded-2xl p-5 border border-neutral-200 space-y-4">
                         <h4 className="text-xs font-black text-neutral-800 uppercase tracking-wider">
-                          Dados da Conta ({paymentMethod === "mpesa" ? "M-Pesa" : paymentMethod === "mmola" ? "M-Mola" : "Banco"}):
+                          Dados da Conta (
+                          {paymentMethod === "mpesa"
+                            ? "M-Pesa"
+                            : paymentMethod === "mmola"
+                              ? "M-Mola"
+                              : "Banco"}
+                          ):
                         </h4>
-                        
+
                         <div className="space-y-3">
                           <div>
-                            <span className="text-[10px] text-neutral-400 font-black uppercase tracking-widest block">Titular da Conta</span>
+                            <span className="text-[10px] text-neutral-400 font-black uppercase tracking-widest block">
+                              Titular da Conta
+                            </span>
                             <p className="text-sm font-black text-neutral-800 mt-0.5">
                               {(() => {
-                                const mzConfig = checkoutConfig.MZ?.[selectedPlan || "trimestral"] || (selectedPlan === "dois_anos" ? checkoutConfig.MZ?.["bianual"] : checkoutConfig.MZ?.trimestral || checkoutConfig.MZ?.mensal);
-                                if (paymentMethod === "mpesa") return mzConfig?.mpesaName || checkoutConfig.MZ?.trimestral?.mpesaName || checkoutConfig.MZ?.mensal?.mpesaName || "DURCERTO";
-                                if (paymentMethod === "mmola") return mzConfig?.mmolaName || checkoutConfig.MZ?.trimestral?.mmolaName || checkoutConfig.MZ?.mensal?.mmolaName || "DUCERTO ARLINDO";
-                                return mzConfig?.bancoName || checkoutConfig.MZ?.trimestral?.bancoName || checkoutConfig.MZ?.mensal?.bancoName || "DUCERTO ARLINDO MUCHIUA";
+                                const mzConfig =
+                                  checkoutConfig.MZ?.[selectedPlan || "trimestral"] ||
+                                  (selectedPlan === "dois_anos"
+                                    ? checkoutConfig.MZ?.["bianual"]
+                                    : checkoutConfig.MZ?.trimestral || checkoutConfig.MZ?.mensal);
+                                if (paymentMethod === "mpesa")
+                                  return (
+                                    mzConfig?.mpesaName ||
+                                    checkoutConfig.MZ?.trimestral?.mpesaName ||
+                                    checkoutConfig.MZ?.mensal?.mpesaName ||
+                                    "DURCERTO"
+                                  );
+                                if (paymentMethod === "mmola")
+                                  return (
+                                    mzConfig?.mmolaName ||
+                                    checkoutConfig.MZ?.trimestral?.mmolaName ||
+                                    checkoutConfig.MZ?.mensal?.mmolaName ||
+                                    "DUCERTO ARLINDO"
+                                  );
+                                return (
+                                  mzConfig?.bancoName ||
+                                  checkoutConfig.MZ?.trimestral?.bancoName ||
+                                  checkoutConfig.MZ?.mensal?.bancoName ||
+                                  "DUCERTO ARLINDO MUCHIUA"
+                                );
                               })()}
                             </p>
                           </div>
@@ -683,21 +813,56 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                               </span>
                               <p className="text-base font-mono font-black text-[#F97316]">
                                 {(() => {
-                                  const mzConfig = checkoutConfig.MZ?.[selectedPlan || "trimestral"] || (selectedPlan === "dois_anos" ? checkoutConfig.MZ?.["bianual"] : checkoutConfig.MZ?.trimestral || checkoutConfig.MZ?.mensal);
-                                  if (paymentMethod === "mpesa") return mzConfig?.mpesaPhone || checkoutConfig.MZ?.trimestral?.mpesaPhone || checkoutConfig.MZ?.mensal?.mpesaPhone || "841291074";
-                                  if (paymentMethod === "mmola") return mzConfig?.mmolaPhone || checkoutConfig.MZ?.trimestral?.mmolaPhone || checkoutConfig.MZ?.mensal?.mmolaPhone || "878030659";
-                                  return mzConfig?.bancoNumber || checkoutConfig.MZ?.trimestral?.bancoNumber || checkoutConfig.MZ?.mensal?.bancoNumber || "962933260";
+                                  const mzConfig =
+                                    checkoutConfig.MZ?.[selectedPlan || "trimestral"] ||
+                                    (selectedPlan === "dois_anos"
+                                      ? checkoutConfig.MZ?.["bianual"]
+                                      : checkoutConfig.MZ?.trimestral || checkoutConfig.MZ?.mensal);
+                                  if (paymentMethod === "mpesa")
+                                    return (
+                                      mzConfig?.mpesaPhone ||
+                                      checkoutConfig.MZ?.trimestral?.mpesaPhone ||
+                                      checkoutConfig.MZ?.mensal?.mpesaPhone ||
+                                      "841291074"
+                                    );
+                                  if (paymentMethod === "mmola")
+                                    return (
+                                      mzConfig?.mmolaPhone ||
+                                      checkoutConfig.MZ?.trimestral?.mmolaPhone ||
+                                      checkoutConfig.MZ?.mensal?.mmolaPhone ||
+                                      "878030659"
+                                    );
+                                  return (
+                                    mzConfig?.bancoNumber ||
+                                    checkoutConfig.MZ?.trimestral?.bancoNumber ||
+                                    checkoutConfig.MZ?.mensal?.bancoNumber ||
+                                    "962933260"
+                                  );
                                 })()}
                               </p>
                             </div>
                             <Button
                               onClick={() => {
-                                const mzConfig = checkoutConfig.MZ?.[selectedPlan || "trimestral"] || (selectedPlan === "dois_anos" ? checkoutConfig.MZ?.["bianual"] : checkoutConfig.MZ?.trimestral || checkoutConfig.MZ?.mensal);
-                                const textToCopy = paymentMethod === "mpesa" 
-                                  ? (mzConfig?.mpesaPhone || checkoutConfig.MZ?.trimestral?.mpesaPhone || checkoutConfig.MZ?.mensal?.mpesaPhone || "841291074")
-                                  : paymentMethod === "mmola"
-                                    ? (mzConfig?.mmolaPhone || checkoutConfig.MZ?.trimestral?.mmolaPhone || checkoutConfig.MZ?.mensal?.mmolaPhone || "878030659")
-                                    : (mzConfig?.bancoNumber || checkoutConfig.MZ?.trimestral?.bancoNumber || checkoutConfig.MZ?.mensal?.bancoNumber || "962933260");
+                                const mzConfig =
+                                  checkoutConfig.MZ?.[selectedPlan || "trimestral"] ||
+                                  (selectedPlan === "dois_anos"
+                                    ? checkoutConfig.MZ?.["bianual"]
+                                    : checkoutConfig.MZ?.trimestral || checkoutConfig.MZ?.mensal);
+                                const textToCopy =
+                                  paymentMethod === "mpesa"
+                                    ? mzConfig?.mpesaPhone ||
+                                      checkoutConfig.MZ?.trimestral?.mpesaPhone ||
+                                      checkoutConfig.MZ?.mensal?.mpesaPhone ||
+                                      "841291074"
+                                    : paymentMethod === "mmola"
+                                      ? mzConfig?.mmolaPhone ||
+                                        checkoutConfig.MZ?.trimestral?.mmolaPhone ||
+                                        checkoutConfig.MZ?.mensal?.mmolaPhone ||
+                                        "878030659"
+                                      : mzConfig?.bancoNumber ||
+                                        checkoutConfig.MZ?.trimestral?.bancoNumber ||
+                                        checkoutConfig.MZ?.mensal?.bancoNumber ||
+                                        "962933260";
                                 handleCopyText(textToCopy);
                               }}
                               className="px-3 py-2 bg-neutral-100 hover:bg-neutral-200 rounded-xl text-neutral-700 text-xs font-black uppercase transition-all cursor-pointer flex items-center space-x-1"
@@ -715,7 +880,9 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                 {/* Right Column: Order Summary & Next Action */}
                 <div className="lg:col-span-5 bg-white p-6 sm:p-8 rounded-3xl border border-neutral-200 shadow-sm space-y-6">
                   <div className="space-y-3 pb-4 border-b border-neutral-100">
-                    <span className="text-[10px] font-black text-neutral-400 uppercase tracking-widest block">Resumo do Pedido</span>
+                    <span className="text-[10px] font-black text-neutral-400 uppercase tracking-widest block">
+                      Resumo do Pedido
+                    </span>
                     <div className="flex justify-between items-center">
                       <span className="text-sm font-bold text-neutral-700">Plano Selecionado:</span>
                       <span className="text-sm font-black text-neutral-900 uppercase">
@@ -727,10 +894,17 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                       <span className="text-2xl font-black text-[#F97316]">
                         {(() => {
                           const planDetails = getPlanDetails(selectedPlan);
-                          const defaultPrice = country === "BR" ? planDetails.priceBR : planDetails.priceMZ;
-                          const customPrice = checkoutConfig[country]?.[selectedPlan || "trimestral"]?.price ?? 
-                                              (selectedPlan === "dois_anos" ? checkoutConfig[country]?.bianual?.price : undefined);
-                          const price = (customPrice !== undefined && customPrice > 0) ? customPrice : defaultPrice;
+                          const defaultPrice =
+                            country === "BR" ? planDetails.priceBR : planDetails.priceMZ;
+                          const customPrice =
+                            checkoutConfig[country]?.[selectedPlan || "trimestral"]?.price ??
+                            (selectedPlan === "dois_anos"
+                              ? checkoutConfig[country]?.bianual?.price
+                              : undefined);
+                          const price =
+                            customPrice !== undefined && customPrice > 0
+                              ? customPrice
+                              : defaultPrice;
                           return formatCurrencyWithSymbol(price, country);
                         })()}
                       </span>
@@ -746,7 +920,8 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                   </Button>
 
                   <p className="text-[10px] text-neutral-400 text-center leading-relaxed">
-                    Ao clicar em "Já fiz o pagamento", você avançará para o envio do comprovante para acesso temporário de 24 horas enquanto aguarda aprovação manual.
+                    Ao clicar em "Já fiz o pagamento", você avançará para o envio do comprovante
+                    para acesso temporário de 24 horas enquanto aguarda aprovação manual.
                   </p>
                 </div>
               </div>
@@ -774,7 +949,9 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                   <h3 className="text-base font-black text-neutral-800 uppercase tracking-wider">
                     Enviar Comprovante de Pagamento
                   </h3>
-                  <p className="text-xs text-neutral-400 font-medium">Revisão manual pelo administrador.</p>
+                  <p className="text-xs text-neutral-400 font-medium">
+                    Revisão manual pelo administrador.
+                  </p>
                 </div>
               </div>
 
@@ -786,12 +963,25 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
               )}
 
               <div className="space-y-2">
-                <label htmlFor="receipt-holder" className="text-sm font-bold text-foreground">Nome do titular no comprovativo (obrigatório)</label>
-                <input id="receipt-holder" required maxLength={150} value={holderName} onChange={e => setHolderName(e.target.value)}
+                <label htmlFor="receipt-holder" className="text-sm font-bold text-foreground">
+                  Nome do titular no comprovativo (obrigatório)
+                </label>
+                <input
+                  id="receipt-holder"
+                  required
+                  maxLength={150}
+                  value={holderName}
+                  onChange={(e) => setHolderName(e.target.value)}
                   placeholder="Nome que consta no extrato, M-Pesa, e-Mola ou Pix"
-                  className="w-full rounded-lg border border-input bg-background p-3 text-foreground" />
+                  className="w-full rounded-lg border border-input bg-background p-3 text-foreground"
+                />
               </div>
-              {user.lastCancellationReason && <p role="alert" className="text-destructive">Pagamento rejeitado: {user.lastCancellationReason}. Os seus dados foram preservados.</p>}
+              {user.lastCancellationReason && (
+                <p role="alert" className="text-destructive">
+                  Pagamento rejeitado: {user.lastCancellationReason}. Os seus dados foram
+                  preservados.
+                </p>
+              )}
               {/* Desktop 2-Column Upload Form */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
                 {/* Left: Drag & Drop File Upload */}
@@ -805,15 +995,21 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                     onDragLeave={handleDrag}
                     onDrop={handleDrop}
                     className={`border-2 border-dashed rounded-2xl p-8 text-center transition-all flex flex-col items-center justify-center space-y-3 ${
-                      dragActive ? "border-[#D9C19E] bg-[#D9C19E]/10" : "border-neutral-200 bg-neutral-50/60 hover:bg-neutral-50"
+                      dragActive
+                        ? "border-[#D9C19E] bg-[#D9C19E]/10"
+                        : "border-neutral-200 bg-neutral-50/60 hover:bg-neutral-50"
                     }`}
                   >
                     <div className="w-14 h-14 bg-[#F97316]/10 text-[#F97316] rounded-full flex items-center justify-center">
                       <Upload className="w-7 h-7" />
                     </div>
                     <div>
-                      <p className="text-xs font-black text-neutral-700">Arraste e solte o ficheiro do comprovante</p>
-                      <p className="text-[10px] text-neutral-400 mt-1">Imagens (PNG, JPG) ou PDFs de transferência</p>
+                      <p className="text-xs font-black text-neutral-700">
+                        Arraste e solte o ficheiro do comprovante
+                      </p>
+                      <p className="text-[10px] text-neutral-400 mt-1">
+                        Imagens (PNG, JPG) ou PDFs de transferência
+                      </p>
                     </div>
                     <label className="px-4 py-2.5 bg-neutral-900 hover:bg-neutral-800 text-white rounded-xl text-[10px] font-black uppercase cursor-pointer tracking-wider transition-all shadow-xs">
                       Selecionar Ficheiro
@@ -829,7 +1025,13 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                       <div className="mt-3 flex items-center space-x-2 bg-neutral-100 rounded-xl px-3 py-2 text-xs font-bold text-neutral-700 border border-neutral-200">
                         <FileText className="w-4 h-4 text-[#F97316]" />
                         <span className="truncate max-w-[200px]">{receiptFile.name}</span>
-                        <Button onClick={() => { setReceiptFile(null); setReceiptBase64(""); }} className="text-red-500 hover:text-red-700 cursor-pointer ml-1">
+                        <Button
+                          onClick={() => {
+                            setReceiptFile(null);
+                            setReceiptBase64("");
+                          }}
+                          className="text-red-500 hover:text-red-700 cursor-pointer ml-1"
+                        >
                           <X className="w-3.5 h-3.5" />
                         </Button>
                       </div>
@@ -858,7 +1060,9 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                   {/* SUBMIT BUTTON */}
                   <Button
                     onClick={handleAnalyzePayment}
-                    disabled={loading || !holderName.trim() || (!receiptBase64 && !receiptText.trim())}
+                    disabled={
+                      loading || !holderName.trim() || (!receiptBase64 && !receiptText.trim())
+                    }
                     className="w-full py-4 bg-[#F97316] hover:bg-[#EA580C] disabled:opacity-50 text-white rounded-2xl text-xs font-black uppercase tracking-wider shadow-lg shadow-orange-500/20 transition-all flex items-center justify-center space-x-2 cursor-pointer active:scale-98"
                   >
                     {loading ? (
@@ -891,22 +1095,34 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                 <Clock className="w-8 h-8 stroke-[2.5]" />
               </div>
               <div className="space-y-2">
-                <h3 className="text-2xl font-black text-neutral-800 tracking-tight">Sob Análise Manual</h3>
+                <h3 className="text-2xl font-black text-neutral-800 tracking-tight">
+                  Sob Análise Manual
+                </h3>
                 <p className="text-xs text-neutral-500 max-w-sm">
-                  O seu comprovante foi guardado e está a ser verificado de forma manual pela nossa equipe de administração.
+                  O seu comprovante foi guardado e está a ser verificado de forma manual pela nossa
+                  equipe de administração.
                 </p>
               </div>
 
               {aiEvaluation && (
                 <div className="bg-amber-50 border border-amber-100 rounded-2xl p-4 text-left text-xs text-neutral-600 max-w-sm w-full space-y-1">
-                  <span className="text-[9px] font-black text-amber-500 uppercase tracking-widest block">Nota do Validador</span>
-                  <p>{aiEvaluation.explanation || "O sistema registou o seu comprovante para auditoria manual rápida."}</p>
+                  <span className="text-[9px] font-black text-amber-500 uppercase tracking-widest block">
+                    Nota do Validador
+                  </span>
+                  <p>
+                    {aiEvaluation.explanation ||
+                      "O sistema registou o seu comprovante para auditoria manual rápida."}
+                  </p>
                 </div>
               )}
 
               <div className="pt-4 border-t border-neutral-100 w-full flex flex-col space-y-3">
                 <Button
-                  onClick={() => handleOpenWhatsApp(`Olá Administrador, enviei o meu comprovante de pagamento para o plano ${selectedPlan} (${user.phone}) e aguardo ativação.`)}
+                  onClick={() =>
+                    handleOpenWhatsApp(
+                      `Olá Administrador, enviei o meu comprovante de pagamento para o plano ${selectedPlan} (${user.phone}) e aguardo ativação.`,
+                    )
+                  }
                   className="w-full py-3.5 bg-[#25D366] hover:bg-[#128C7E] text-white rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center space-x-2 cursor-pointer shadow-md shadow-green-500/10"
                 >
                   <MessageSquare className="w-4 h-4" />
@@ -935,7 +1151,9 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                 <ShieldAlert className="w-8 h-8 stroke-[2.5]" />
               </div>
               <div className="space-y-2">
-                <h3 className="text-2xl font-black text-neutral-800 tracking-tight">Comprovante Não Aprovado</h3>
+                <h3 className="text-2xl font-black text-neutral-800 tracking-tight">
+                  Comprovante Não Aprovado
+                </h3>
                 <p className="text-xs text-neutral-500 max-w-sm">
                   O administrador rejeitou o pagamento. Os seus dados estão preservados.
                 </p>
@@ -943,8 +1161,13 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
 
               {aiEvaluation && (
                 <div className="bg-red-50/80 border border-red-200/60 rounded-2xl p-4 text-left text-xs text-red-900 max-w-sm w-full space-y-1.5 shadow-xs">
-                  <span className="text-[10px] font-black text-red-600 uppercase tracking-widest block">Motivo da Rejeição:</span>
-                  <p className="font-semibold leading-relaxed">{aiEvaluation.explanation || "Os dados do comprovante não coincidem com o valor ou beneficiário do plano."}</p>
+                  <span className="text-[10px] font-black text-red-600 uppercase tracking-widest block">
+                    Motivo da Rejeição:
+                  </span>
+                  <p className="font-semibold leading-relaxed">
+                    {aiEvaluation.explanation ||
+                      "Os dados do comprovante não coincidem com o valor ou beneficiário do plano."}
+                  </p>
                 </div>
               )}
 
@@ -958,7 +1181,11 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                 </Button>
 
                 <Button
-                  onClick={() => handleOpenWhatsApp(`Olá Suporte, o meu pagamento de assinatura do plano ${selectedPlan} (${user.phone}) apresentou a seguinte observação: "${aiEvaluation?.explanation || 'Comprovante não aprovado'}". Preciso de ajuda.`)}
+                  onClick={() =>
+                    handleOpenWhatsApp(
+                      `Olá Suporte, o meu pagamento de assinatura do plano ${selectedPlan} (${user.phone}) apresentou a seguinte observação: "${aiEvaluation?.explanation || "Comprovante não aprovado"}". Preciso de ajuda.`,
+                    )
+                  }
                   className="w-full py-3.5 bg-[#25D366] hover:bg-[#128C7E] text-white rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center space-x-2 cursor-pointer shadow-md shadow-green-500/10"
                 >
                   <MessageSquare className="w-4 h-4" />
@@ -992,9 +1219,12 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                   <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
                   <span>Enviado • Acesso temporário de 24 horas</span>
                 </span>
-                <h3 className="text-2xl sm:text-3xl font-black text-neutral-800 tracking-tight">Comprovativo Enviado!</h3>
+                <h3 className="text-2xl sm:text-3xl font-black text-neutral-800 tracking-tight">
+                  Comprovativo Enviado!
+                </h3>
                 <p className="text-xs text-neutral-500 max-w-sm">
-                  {successMsg || "O seu comprovante foi validado com sucesso e a sua conta está 100% desbloqueada."}
+                  {successMsg ||
+                    "O seu comprovante foi validado com sucesso e a sua conta está 100% desbloqueada."}
                 </p>
               </div>
 
@@ -1007,13 +1237,17 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                   {aiEvaluation.amount && (
                     <div className="flex justify-between items-center text-[11px] font-semibold text-neutral-600">
                       <span>Valor Validado:</span>
-                      <span className="font-bold text-neutral-800">{aiEvaluation.amount} {country === 'BR' ? 'R$' : 'MT'}</span>
+                      <span className="font-bold text-neutral-800">
+                        {aiEvaluation.amount} {country === "BR" ? "R$" : "MT"}
+                      </span>
                     </div>
                   )}
                   {aiEvaluation.transactionId && (
                     <div className="flex justify-between items-center text-[11px] font-semibold text-neutral-600">
                       <span>Ref / ID:</span>
-                      <span className="font-mono text-neutral-800">{aiEvaluation.transactionId}</span>
+                      <span className="font-mono text-neutral-800">
+                        {aiEvaluation.transactionId}
+                      </span>
                     </div>
                   )}
                   <p className="pt-2 border-t border-emerald-100/80 text-[11px] text-emerald-800 italic">

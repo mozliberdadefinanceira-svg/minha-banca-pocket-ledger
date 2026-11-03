@@ -13,7 +13,8 @@ function encode(v: any): any {
   if (v === undefined) return undefined;
   if (v === null) return null;
   if (v instanceof Date) return { [TS_KEY]: v.toISOString() };
-  if (v && typeof v === "object" && typeof v.toDate === "function") return { [TS_KEY]: v.toDate().toISOString() };
+  if (v && typeof v === "object" && typeof v.toDate === "function")
+    return { [TS_KEY]: v.toDate().toISOString() };
   if (Array.isArray(v)) return v.map((x) => (x === undefined ? null : encode(x)));
   if (typeof v === "object") {
     if ("__sentinel" in v) return v;
@@ -33,7 +34,13 @@ function decode(v: any): any {
   const keys = Object.keys(v);
   if (keys.length === 1 && keys[0] === TS_KEY) {
     const d = new Date(v[TS_KEY]);
-    return { toDate: () => d, toMillis: () => d.getTime(), seconds: Math.floor(d.getTime() / 1000), nanoseconds: 0, toJSON: () => d.toISOString() };
+    return {
+      toDate: () => d,
+      toMillis: () => d.getTime(),
+      seconds: Math.floor(d.getTime() / 1000),
+      nanoseconds: 0,
+      toJSON: () => d.toISOString(),
+    };
   }
   const o: any = {};
   for (const k of keys) o[k] = decode(v[k]);
@@ -48,11 +55,14 @@ function resolveSentinel(cur: any, s: any) {
       return (typeof cur === "number" ? cur : 0) + s.n;
     case "arrayUnion": {
       const a = Array.isArray(cur) ? [...cur] : [];
-      for (const it of s.items) if (!a.some((x) => JSON.stringify(x) === JSON.stringify(it))) a.push(it);
+      for (const it of s.items)
+        if (!a.some((x) => JSON.stringify(x) === JSON.stringify(it))) a.push(it);
       return a;
     }
     case "arrayRemove":
-      return (Array.isArray(cur) ? cur : []).filter((x) => !s.items.some((it: any) => JSON.stringify(it) === JSON.stringify(x)));
+      return (Array.isArray(cur) ? cur : []).filter(
+        (x) => !s.items.some((it: any) => JSON.stringify(it) === JSON.stringify(x)),
+      );
     default:
       return undefined;
   }
@@ -80,16 +90,19 @@ function merge(base: any, data: any): any {
     if (v && typeof v === "object" && "__sentinel" in (v as any)) {
       if ((v as any).__sentinel === "delete") delete out[k];
       else out[k] = resolveSentinel(out[k], v);
-    } else if (v && typeof v === "object" && !Array.isArray(v) && !(v instanceof Date)) out[k] = merge(out[k], v);
+    } else if (v && typeof v === "object" && !Array.isArray(v) && !(v instanceof Date))
+      out[k] = merge(out[k], v);
     else out[k] = encode(v);
   }
   return out;
 }
 
-const getPath = (o: any, f: string) => f.split(".").reduce((a, k) => (a == null ? undefined : a[k]), o);
+const getPath = (o: any, f: string) =>
+  f.split(".").reduce((a, k) => (a == null ? undefined : a[k]), o);
 
 function cmp(a: any, b: any) {
-  const n = (x: any) => (x && typeof x === "object" && TS_KEY in x ? x[TS_KEY] : x instanceof Date ? x.toISOString() : x);
+  const n = (x: any) =>
+    x && typeof x === "object" && TS_KEY in x ? x[TS_KEY] : x instanceof Date ? x.toISOString() : x;
   const x = n(a);
   const y = n(b);
   if (x === y) return 0;
@@ -98,7 +111,8 @@ function cmp(a: any, b: any) {
   if (typeof x === "number" && typeof y === "number") return x - y;
   return String(x) < String(y) ? -1 : 1;
 }
-const eq = (a: any, b: any) => JSON.stringify(encode(a)) === JSON.stringify(encode(b)) || cmp(a, b) === 0;
+const eq = (a: any, b: any) =>
+  JSON.stringify(encode(a)) === JSON.stringify(encode(b)) || cmp(a, b) === 0;
 
 type W = { field: string; op: string; value: any };
 
@@ -257,7 +271,9 @@ export function createAdminDb(sb: SupabaseClient<any>) {
       return this._path;
     }
     doc(id?: string) {
-      return new DocRef(`${this._path}/${id ?? crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`);
+      return new DocRef(
+        `${this._path}/${id ?? crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`,
+      );
     }
     async add(data: any) {
       const ref = this.doc();

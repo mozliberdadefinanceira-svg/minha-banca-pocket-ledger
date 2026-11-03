@@ -1,12 +1,12 @@
-import React, { useState } from 'react';
-import { Store, MapPin, FileText, X, Camera, Upload, Sparkles } from 'lucide-react';
-import { motion } from 'motion/react';
-import { User, Banca } from '../types';
-import { useActiveBanca } from '../hooks/useActiveBanca';
-import { triggerProcessing } from '../lib/processing';
-import { resizeImage } from '../lib/imageUtils';
-import { getPlanLimits } from '../services/subscriptionUtils';
-import PortalModal from './PortalModal';
+import React, { useState } from "react";
+import { Store, MapPin, FileText, X, Camera, Upload, Sparkles } from "lucide-react";
+import { motion } from "motion/react";
+import { User, Banca } from "../types";
+import { useActiveBanca } from "../hooks/useActiveBanca";
+import { triggerProcessing } from "../lib/processing";
+import { resizeImage } from "../lib/imageUtils";
+import { getPlanLimits } from "../services/subscriptionUtils";
+import PortalModal from "./PortalModal";
 
 interface CreateBancaModalProps {
   isOpen: boolean;
@@ -21,39 +21,40 @@ export default function CreateBancaModal({
   onClose,
   user,
   onBancaCreated,
-  onViewPlans
+  onViewPlans,
 }: CreateBancaModalProps) {
   const { allBancas, createBanca, switchBanca } = useActiveBanca(user);
 
-  const [name, setName] = useState('');
-  const [logoUrl, setLogoUrl] = useState('');
-  const [address, setAddress] = useState('');
-  const [taxId, setTaxId] = useState('');
+  const [name, setName] = useState("");
+  const [logoUrl, setLogoUrl] = useState("");
+  const [address, setAddress] = useState("");
+  const [taxId, setTaxId] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [errorMsg, setErrorMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState("");
   const [isCompressingLogo, setIsCompressingLogo] = useState(false);
   const [blockedNoticeMsg, setBlockedNoticeMsg] = useState<string | null>(null);
 
-  const isMozambique = user?.country !== 'BR';
+  const isMozambique = user?.country !== "BR";
   const limits = getPlanLimits(user);
-  const ownedBancas = allBancas.filter(b => b.type === 'principal' || b.type === 'additional');
+  const ownedBancas = allBancas.filter((b) => b.type === "principal" || b.type === "additional");
 
   // Reset form when opening
   React.useEffect(() => {
     if (isOpen) {
       if (ownedBancas.length >= limits.maxBancas) {
-        const msg = limits.maxBancas === 1 
-          ? 'O seu plano actual permite apenas 1 banca. Actualize o seu plano para criar e gerir mais bancas.'
-          : `O seu plano actual permite gerir até ${limits.maxBancas} bancas. Actualize o seu plano para criar e gerir mais bancas.`;
+        const msg =
+          limits.maxBancas === 1
+            ? "O seu plano actual permite apenas 1 banca. Actualize o seu plano para criar e gerir mais bancas."
+            : `O seu plano actual permite gerir até ${limits.maxBancas} bancas. Actualize o seu plano para criar e gerir mais bancas.`;
         setBlockedNoticeMsg(msg);
       } else {
         setBlockedNoticeMsg(null);
       }
-      setName('');
-      setLogoUrl('');
-      setAddress('');
-      setTaxId('');
-      setErrorMsg('');
+      setName("");
+      setLogoUrl("");
+      setAddress("");
+      setTaxId("");
+      setErrorMsg("");
       setIsSubmitting(false);
     }
   }, [isOpen, ownedBancas.length, limits.maxBancas]);
@@ -62,41 +63,41 @@ export default function CreateBancaModal({
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
-      setErrorMsg('Por favor, selecione um ficheiro de imagem válido.');
+    if (!file.type.startsWith("image/")) {
+      setErrorMsg("Por favor, selecione um ficheiro de imagem válido.");
       return;
     }
 
     setIsCompressingLogo(true);
-    setErrorMsg('');
+    setErrorMsg("");
 
     try {
       const reader = new FileReader();
       reader.onerror = () => {
         setIsCompressingLogo(false);
-        setErrorMsg('Erro ao ler a imagem selecionada.');
+        setErrorMsg("Erro ao ler a imagem selecionada.");
       };
       reader.onload = async (event) => {
         try {
           const base64 = event.target?.result as string;
           if (!base64) {
-            setErrorMsg('Erro ao ler conteúdo da imagem.');
+            setErrorMsg("Erro ao ler conteúdo da imagem.");
             return;
           }
           const compressed = await resizeImage(base64, 250, 250, 0.8);
           setLogoUrl(compressed);
         } catch (err) {
-          console.error('Error compressing banca logo:', err);
-          setErrorMsg('Erro ao comprimir a imagem da banca.');
+          console.error("Error compressing banca logo:", err);
+          setErrorMsg("Erro ao comprimir a imagem da banca.");
         } finally {
           setIsCompressingLogo(false);
         }
       };
       reader.readAsDataURL(file);
     } catch (err) {
-      console.error('Error initiating banca logo read:', err);
+      console.error("Error initiating banca logo read:", err);
       setIsCompressingLogo(false);
-      setErrorMsg('Erro ao processar a imagem da banca.');
+      setErrorMsg("Erro ao processar a imagem da banca.");
     }
   };
 
@@ -105,43 +106,45 @@ export default function CreateBancaModal({
     if (isSubmitting) return;
 
     if (isCompressingLogo) {
-      setErrorMsg('Aguarde a otimização da foto da banca...');
+      setErrorMsg("Aguarde a otimização da foto da banca...");
       return;
     }
 
     if (!name.trim()) {
-      setErrorMsg('Por favor, informe o nome da banca.');
+      setErrorMsg("Por favor, informe o nome da banca.");
       return;
     }
 
     if (!logoUrl.trim()) {
-      setErrorMsg('Por favor, adicione uma foto para a banca.');
+      setErrorMsg("Por favor, adicione uma foto para a banca.");
       return;
     }
 
     setIsSubmitting(true);
-    setErrorMsg('');
+    setErrorMsg("");
 
     try {
       const created = await createBanca(name.trim(), {
         address: address.trim() || undefined,
         taxId: taxId.trim() || undefined,
-        logoUrl: logoUrl.trim() || undefined
+        logoUrl: logoUrl.trim() || undefined,
       });
 
-      setName('');
-      setLogoUrl('');
-      setAddress('');
-      setTaxId('');
+      setName("");
+      setLogoUrl("");
+      setAddress("");
+      setTaxId("");
       onClose();
-      triggerProcessing(`Banca "${created.name}" criada com sucesso!`, 2500, 'success');
+      triggerProcessing(`Banca "${created.name}" criada com sucesso!`, 2500, "success");
       switchBanca(created.id);
       if (onBancaCreated) {
         onBancaCreated(created);
       }
     } catch (err: any) {
-      console.error('Error creating banca:', err);
-      setErrorMsg(err.message || 'Não foi possível criar a banca. Verifique os dados e tente novamente.');
+      console.error("Error creating banca:", err);
+      setErrorMsg(
+        err.message || "Não foi possível criar a banca. Verifique os dados e tente novamente.",
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -161,7 +164,7 @@ export default function CreateBancaModal({
           initial={{ opacity: 0, scale: 0.95, y: 10 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 10 }}
-          transition={{ type: 'spring', damping: 20 }}
+          transition={{ type: "spring", damping: 20 }}
           className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-neutral-200 space-y-5 my-auto"
         >
           {/* Header */}
@@ -223,7 +226,9 @@ export default function CreateBancaModal({
               <div className="bg-amber-50/70 border border-amber-200/70 rounded-2xl p-3.5 flex items-start space-x-2.5 text-amber-900">
                 <Sparkles className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <p className="text-[11px] leading-relaxed">
-                  <strong>Estrutura Segura:</strong> Criar uma nova banca não cria um novo login nem novo utilizador. A nova banca começará vazia, com estoque, vendas e relatórios 100% isolados.
+                  <strong>Estrutura Segura:</strong> Criar uma nova banca não cria um novo login nem
+                  novo utilizador. A nova banca começará vazia, com estoque, vendas e relatórios
+                  100% isolados.
                 </p>
               </div>
 
@@ -241,7 +246,10 @@ export default function CreateBancaModal({
                     Fotografia da Banca <span className="text-red-500">*</span>
                   </label>
                   <div className="relative group">
-                    <label htmlFor="create-banca-logo-upload" className="cursor-pointer block relative">
+                    <label
+                      htmlFor="create-banca-logo-upload"
+                      className="cursor-pointer block relative"
+                    >
                       {logoUrl ? (
                         <div className="relative">
                           <img
@@ -256,7 +264,9 @@ export default function CreateBancaModal({
                       ) : (
                         <div className="w-20 h-20 rounded-2xl bg-orange-50 border-2 border-dashed border-orange-300 flex flex-col items-center justify-center text-orange-600 group-hover:border-[#F97316] transition-all">
                           <Camera className="w-6 h-6 mb-1" />
-                          <span className="text-[9px] font-bold uppercase tracking-wider">Foto</span>
+                          <span className="text-[9px] font-bold uppercase tracking-wider">
+                            Foto
+                          </span>
                         </div>
                       )}
                     </label>
@@ -269,7 +279,9 @@ export default function CreateBancaModal({
                     />
                   </div>
                   {isCompressingLogo && (
-                    <p className="text-[10px] text-[#F97316] font-bold mt-1 animate-pulse">A otimizar foto...</p>
+                    <p className="text-[10px] text-[#F97316] font-bold mt-1 animate-pulse">
+                      A otimizar foto...
+                    </p>
                   )}
                 </div>
 
@@ -292,7 +304,8 @@ export default function CreateBancaModal({
 
                 <div>
                   <label className="block text-[11px] font-black uppercase tracking-wider text-neutral-700 mb-1.5">
-                    Endereço ou Localização <span className="text-neutral-400 text-[10px] font-normal">(Opcional)</span>
+                    Endereço ou Localização{" "}
+                    <span className="text-neutral-400 text-[10px] font-normal">(Opcional)</span>
                   </label>
                   <div className="relative">
                     <MapPin className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" />
@@ -308,13 +321,14 @@ export default function CreateBancaModal({
 
                 <div>
                   <label className="block text-[11px] font-black uppercase tracking-wider text-neutral-700 mb-1.5">
-                    {isMozambique ? 'NUIT Fiscal' : 'CPF / CNPJ Fiscal'} <span className="text-neutral-400 text-[10px] font-normal">(Opcional)</span>
+                    {isMozambique ? "NUIT Fiscal" : "CPF / CNPJ Fiscal"}{" "}
+                    <span className="text-neutral-400 text-[10px] font-normal">(Opcional)</span>
                   </label>
                   <div className="relative">
                     <FileText className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" />
                     <input
                       type="text"
-                      placeholder={isMozambique ? 'Ex: 400123456' : 'Ex: 000.000.000-00'}
+                      placeholder={isMozambique ? "Ex: 400123456" : "Ex: 000.000.000-00"}
                       value={taxId}
                       onChange={(e) => setTaxId(e.target.value)}
                       className="w-full pl-10 pr-3 py-2.5 border border-neutral-200 rounded-xl text-xs font-medium text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#F97316]"
@@ -336,7 +350,7 @@ export default function CreateBancaModal({
                     disabled={isSubmitting || isCompressingLogo}
                     className="flex-1 py-2.5 px-3 bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-black rounded-xl transition-all shadow-md shadow-orange-600/20 active:scale-98 cursor-pointer disabled:opacity-50"
                   >
-                    {isSubmitting ? 'A criar banca...' : 'Salvar e Abrir'}
+                    {isSubmitting ? "A criar banca..." : "Salvar e Abrir"}
                   </button>
                 </div>
               </form>

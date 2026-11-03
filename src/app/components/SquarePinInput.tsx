@@ -1,5 +1,5 @@
-import React, { useRef, useState, useEffect } from 'react';
-import { Eye, EyeOff } from 'lucide-react';
+import React, { useRef, useState, useEffect } from "react";
+import { Eye, EyeOff } from "lucide-react";
 
 interface SquarePinInputProps {
   value: string;
@@ -14,31 +14,26 @@ interface SquarePinInputProps {
 }
 
 export default function SquarePinInput({
-  value = '',
+  value = "",
   onChange,
   label,
-  id = 'square-pin-input',
+  id = "square-pin-input",
   required = false,
   error = false,
   autoFocus = false,
   disabled = false,
-  rightElement
+  rightElement,
 }: SquarePinInputProps) {
   const [showDigits, setShowDigits] = useState(false);
   const inputRefs = [
     useRef<HTMLInputElement>(null),
     useRef<HTMLInputElement>(null),
     useRef<HTMLInputElement>(null),
-    useRef<HTMLInputElement>(null)
+    useRef<HTMLInputElement>(null),
   ];
 
   // Convert current value string to 4-element array
-  const digits = [
-    value[0] || '',
-    value[1] || '',
-    value[2] || '',
-    value[3] || ''
-  ];
+  const digits = [value[0] || "", value[1] || "", value[2] || "", value[3] || ""];
 
   useEffect(() => {
     if (autoFocus && inputRefs[0].current) {
@@ -47,23 +42,23 @@ export default function SquarePinInput({
   }, [autoFocus]);
 
   const handleInputChange = (index: number, e: React.ChangeEvent<HTMLInputElement>) => {
-    const rawVal = e.target.value.replace(/\D/g, '');
+    const rawVal = e.target.value.replace(/\D/g, "");
     if (!rawVal) {
       // Cleared
       const newDigits = [...digits];
-      newDigits[index] = '';
-      onChange(newDigits.join(''));
+      newDigits[index] = "";
+      onChange(newDigits.join(""));
       return;
     }
 
     // If user pasted multiple digits into one box
     if (rawVal.length > 1) {
-      const pastedDigits = rawVal.slice(0, 4).split('');
-      const newDigits = ['', '', '', ''];
+      const pastedDigits = rawVal.slice(0, 4).split("");
+      const newDigits = ["", "", "", ""];
       pastedDigits.forEach((d, i) => {
         newDigits[i] = d;
       });
-      onChange(newDigits.join(''));
+      onChange(newDigits.join(""));
       const focusIndex = Math.min(pastedDigits.length, 3);
       inputRefs[focusIndex].current?.focus();
       return;
@@ -72,7 +67,7 @@ export default function SquarePinInput({
     // Single digit input
     const newDigits = [...digits];
     newDigits[index] = rawVal[rawVal.length - 1];
-    const nextVal = newDigits.join('');
+    const nextVal = newDigits.join("");
     onChange(nextVal);
 
     // Auto advance focus to next box
@@ -82,30 +77,30 @@ export default function SquarePinInput({
   };
 
   const handleKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Backspace') {
+    if (e.key === "Backspace") {
       if (!digits[index] && index > 0) {
         // Move to previous input and clear it
         inputRefs[index - 1].current?.focus();
         const newDigits = [...digits];
-        newDigits[index - 1] = '';
-        onChange(newDigits.join(''));
+        newDigits[index - 1] = "";
+        onChange(newDigits.join(""));
       }
-    } else if (e.key === 'ArrowLeft' && index > 0) {
+    } else if (e.key === "ArrowLeft" && index > 0) {
       inputRefs[index - 1].current?.focus();
-    } else if (e.key === 'ArrowRight' && index < 3) {
+    } else if (e.key === "ArrowRight" && index < 3) {
       inputRefs[index + 1].current?.focus();
     }
   };
 
   const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
     e.preventDefault();
-    const pastedData = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 4);
+    const pastedData = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 4);
     if (pastedData) {
-      const newDigits = ['', '', '', ''];
-      pastedData.split('').forEach((char, idx) => {
+      const newDigits = ["", "", "", ""];
+      pastedData.split("").forEach((char, idx) => {
         newDigits[idx] = char;
       });
-      onChange(newDigits.join(''));
+      onChange(newDigits.join(""));
       const nextFocus = Math.min(pastedData.length, 3);
       inputRefs[nextFocus].current?.focus();
     }
@@ -115,7 +110,10 @@ export default function SquarePinInput({
     <div className="w-full">
       {label && (
         <div className="flex justify-between items-center mb-1.5">
-          <label htmlFor={id} className="block text-xs font-bold text-neutral-600 uppercase tracking-wider">
+          <label
+            htmlFor={id}
+            className="block text-xs font-bold text-neutral-600 uppercase tracking-wider"
+          >
             {label} {required && <span className="text-red-500">*</span>}
           </label>
           {rightElement}
@@ -131,7 +129,7 @@ export default function SquarePinInput({
                 <input
                   ref={inputRefs[idx]}
                   id={idx === 0 ? id : `${id}-${idx}`}
-                  type={showDigits ? 'text' : 'password'}
+                  type={showDigits ? "text" : "password"}
                   inputMode="numeric"
                   pattern="[0-9]*"
                   maxLength={1}
@@ -143,10 +141,10 @@ export default function SquarePinInput({
                   autoComplete="off"
                   className={`w-full h-12 sm:h-14 aspect-square max-w-[3.5rem] text-center font-mono text-xl sm:text-2xl font-black rounded-xl sm:rounded-2xl border-2 transition-all outline-none ${
                     error
-                      ? 'border-red-400 bg-red-50/50 text-red-600 focus:ring-2 focus:ring-red-400'
+                      ? "border-red-400 bg-red-50/50 text-red-600 focus:ring-2 focus:ring-red-400"
                       : hasDigit
-                      ? 'border-[#F97316] bg-orange-50/30 text-neutral-800 shadow-xs ring-1 ring-[#F97316]/20'
-                      : 'border-neutral-200 bg-neutral-50/60 text-neutral-800 focus:border-[#F97316] focus:bg-white focus:ring-2 focus:ring-[#F97316]/20'
+                        ? "border-[#F97316] bg-orange-50/30 text-neutral-800 shadow-xs ring-1 ring-[#F97316]/20"
+                        : "border-neutral-200 bg-neutral-50/60 text-neutral-800 focus:border-[#F97316] focus:bg-white focus:ring-2 focus:ring-[#F97316]/20"
                   } disabled:opacity-50`}
                 />
               </div>
@@ -159,7 +157,7 @@ export default function SquarePinInput({
           type="button"
           onClick={() => setShowDigits(!showDigits)}
           className="p-3 text-neutral-400 hover:text-neutral-700 hover:bg-neutral-100 rounded-xl transition-all cursor-pointer shrink-0 border border-neutral-200"
-          title={showDigits ? 'Ocultar PIN' : 'Mostrar PIN'}
+          title={showDigits ? "Ocultar PIN" : "Mostrar PIN"}
         >
           {showDigits ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
         </button>

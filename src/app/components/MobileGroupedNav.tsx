@@ -1,12 +1,12 @@
-import React, { useState } from 'react';
-import { 
-  LayoutDashboard, 
-  Package, 
-  Receipt, 
-  History, 
-  Settings, 
-  Shield, 
-  MessageSquare, 
+import React, { useState } from "react";
+import {
+  LayoutDashboard,
+  Package,
+  Receipt,
+  History,
+  Settings,
+  Shield,
+  MessageSquare,
   Gift,
   FileText,
   Plus,
@@ -14,10 +14,10 @@ import {
   ChevronRight,
   MoreHorizontal,
   User as UserIcon,
-  ArrowUpRight
-} from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
-import PortalModal from './PortalModal';
+  ArrowUpRight,
+} from "lucide-react";
+import { motion, AnimatePresence } from "motion/react";
+import PortalModal from "./PortalModal";
 
 export interface GroupOption {
   id: string;
@@ -55,168 +55,183 @@ export default function MobileGroupedNav({
   onNewSaleClick,
   onOpenSupport,
   supportUnreadCount,
-  isAdminUser
+  isAdminUser,
 }: MobileGroupedNavProps) {
   const [selectedGroup, setSelectedGroup] = useState<NavGroup | null>(null);
 
   // Group definitions
   const navGroups: NavGroup[] = [
     {
-      id: 'inicio',
-      label: 'Início',
+      id: "inicio",
+      label: "Início",
       icon: LayoutDashboard,
-      associatedTabs: ['painel'],
-      directTab: 'painel',
+      associatedTabs: ["painel"],
+      directTab: "painel",
     },
     {
-      id: 'vendas',
-      label: 'Vendas',
+      id: "vendas",
+      label: "Vendas",
       icon: Receipt,
-      associatedTabs: ['historico', 'dividas'],
+      associatedTabs: ["historico", "dividas"],
       options: [
         {
-          id: 'opt-nova-venda',
-          title: 'Registar Nova Venda',
-          subtitle: 'Lançamento rápido à vista ou fiado',
+          id: "opt-nova-venda",
+          title: "Registar Nova Venda",
+          subtitle: "Lançamento rápido à vista ou fiado",
           icon: Plus,
-          colorClass: 'bg-orange-500 text-white',
+          colorClass: "bg-orange-500 text-white",
           isSpecial: true,
           action: () => {
             setSelectedGroup(null);
             onNewSaleClick();
-          }
+          },
         },
         {
-          id: 'opt-historico',
-          title: 'Extrato e Histórico',
-          subtitle: 'Todas as vendas e movimentações de caixa',
+          id: "opt-historico",
+          title: "Extrato e Histórico",
+          subtitle: "Todas as vendas e movimentações de caixa",
           icon: History,
-          colorClass: 'bg-blue-50 text-blue-600',
+          colorClass: "bg-blue-50 text-blue-600",
           action: () => {
             setSelectedGroup(null);
-            onTabChange('historico');
-          }
+            onTabChange("historico");
+          },
         },
         {
-          id: 'opt-dividas',
-          title: 'Controlo de Dívidas',
-          subtitle: 'Gestão de fiados, prazos e amortizações',
+          id: "opt-dividas",
+          title: "Controlo de Dívidas",
+          subtitle: "Gestão de fiados, prazos e amortizações",
           icon: Receipt,
-          colorClass: 'bg-amber-50 text-amber-600',
+          colorClass: "bg-amber-50 text-amber-600",
           action: () => {
             setSelectedGroup(null);
-            onTabChange('dividas');
-          }
+            onTabChange("dividas");
+          },
         },
-      ]
+      ],
     },
     {
-      id: 'produtos',
-      label: 'Estoque',
+      id: "produtos",
+      label: "Estoque",
       icon: Package,
-      associatedTabs: ['estoque'],
-      directTab: 'estoque',
+      associatedTabs: ["estoque"],
+      directTab: "estoque",
     },
     {
-      id: 'mais',
-      label: 'Mais',
+      id: "mais",
+      label: "Mais",
       icon: MoreHorizontal,
-      associatedTabs: ['dividas', 'historico', 'parceiros', 'documentos', 'configuracoes', 'perfil', 'administracao'],
+      associatedTabs: [
+        "dividas",
+        "historico",
+        "parceiros",
+        "documentos",
+        "configuracoes",
+        "perfil",
+        "administracao",
+      ],
       options: [
         {
-          id: 'opt-dividas',
-          title: 'Controlo de Dívidas',
-          subtitle: 'Gestão de fiados, clientes e amortizações',
+          id: "opt-dividas",
+          title: "Controlo de Dívidas",
+          subtitle: "Gestão de fiados, clientes e amortizações",
           icon: Receipt,
-          colorClass: 'bg-amber-50 text-amber-600',
+          colorClass: "bg-amber-50 text-amber-600",
           action: () => {
             setSelectedGroup(null);
-            onTabChange('dividas');
-          }
+            onTabChange("dividas");
+          },
         },
         {
-          id: 'opt-historico',
-          title: 'Extrato & Histórico',
-          subtitle: 'Histórico completo de vendas e movimentações',
+          id: "opt-historico",
+          title: "Extrato & Histórico",
+          subtitle: "Histórico completo de vendas e movimentações",
           icon: History,
-          colorClass: 'bg-blue-50 text-blue-600',
+          colorClass: "bg-blue-50 text-blue-600",
           action: () => {
             setSelectedGroup(null);
-            onTabChange('historico');
-          }
+            onTabChange("historico");
+          },
         },
         {
-          id: 'opt-parceiros',
-          title: 'Programa de Parceiros',
-          subtitle: 'Indique o app e ganhe comissões recorrentes',
+          id: "opt-parceiros",
+          title: "Programa de Parceiros",
+          subtitle: "Indique o app e ganhe comissões recorrentes",
           icon: Gift,
-          colorClass: 'bg-orange-50 text-[#F97316]',
-          badge: 'Ganhos',
+          colorClass: "bg-orange-50 text-[#F97316]",
+          badge: "Ganhos",
           action: () => {
             setSelectedGroup(null);
-            onTabChange('parceiros');
-          }
+            onTabChange("parceiros");
+          },
         },
         {
-          id: 'opt-documentos',
-          title: 'Documentos e Relatórios',
-          subtitle: 'Faturas, relatórios financeiros e comprovativos',
+          id: "opt-documentos",
+          title: "Documentos e Relatórios",
+          subtitle: "Faturas, relatórios financeiros e comprovativos",
           icon: FileText,
-          colorClass: 'bg-indigo-50 text-indigo-600',
+          colorClass: "bg-indigo-50 text-indigo-600",
           action: () => {
             setSelectedGroup(null);
-            onTabChange('documentos');
-          }
+            onTabChange("documentos");
+          },
         },
         {
-          id: 'opt-suporte',
-          title: 'Suporte & Ajuda',
-          subtitle: 'Atendimento humano em tempo real',
+          id: "opt-suporte",
+          title: "Suporte & Ajuda",
+          subtitle: "Atendimento humano em tempo real",
           icon: MessageSquare,
-          colorClass: 'bg-emerald-50 text-emerald-600',
-          badge: supportUnreadCount > 0 ? (supportUnreadCount > 9 ? '9+' : supportUnreadCount) : undefined,
+          colorClass: "bg-emerald-50 text-emerald-600",
+          badge:
+            supportUnreadCount > 0
+              ? supportUnreadCount > 9
+                ? "9+"
+                : supportUnreadCount
+              : undefined,
           action: () => {
             setSelectedGroup(null);
             onOpenSupport();
-          }
+          },
         },
         {
-          id: 'opt-configuracoes',
-          title: 'Configurações da Banca',
-          subtitle: 'Equipa de operadores, dados e preferências',
+          id: "opt-configuracoes",
+          title: "Configurações da Banca",
+          subtitle: "Equipa de operadores, dados e preferências",
           icon: Settings,
-          colorClass: 'bg-neutral-100 text-neutral-700',
+          colorClass: "bg-neutral-100 text-neutral-700",
           action: () => {
             setSelectedGroup(null);
-            onTabChange('configuracoes');
-          }
+            onTabChange("configuracoes");
+          },
         },
         {
-          id: 'opt-perfil',
-          title: 'Meu Perfil & Segurança',
-          subtitle: 'Dados de acesso, PIN e detalhes da conta',
+          id: "opt-perfil",
+          title: "Meu Perfil & Segurança",
+          subtitle: "Dados de acesso, PIN e detalhes da conta",
           icon: UserIcon,
-          colorClass: 'bg-teal-50 text-teal-600',
+          colorClass: "bg-teal-50 text-teal-600",
           action: () => {
             setSelectedGroup(null);
-            onTabChange('perfil');
-          }
+            onTabChange("perfil");
+          },
         },
-        ...(isAdminUser ? [
-          {
-            id: 'opt-admin',
-            title: 'Painel de Administração',
-            subtitle: 'Gestão de utilizadores, planos e sistema',
-            icon: Shield,
-            colorClass: 'bg-red-50 text-red-600',
-            action: () => {
-              setSelectedGroup(null);
-              onTabChange('administracao');
-            }
-          }
-        ] : [])
-      ]
-    }
+        ...(isAdminUser
+          ? [
+              {
+                id: "opt-admin",
+                title: "Painel de Administração",
+                subtitle: "Gestão de utilizadores, planos e sistema",
+                icon: Shield,
+                colorClass: "bg-red-50 text-red-600",
+                action: () => {
+                  setSelectedGroup(null);
+                  onTabChange("administracao");
+                },
+              },
+            ]
+          : []),
+      ],
+    },
   ];
 
   const handleGroupClick = (group: NavGroup) => {
@@ -229,7 +244,10 @@ export default function MobileGroupedNav({
   };
 
   return (
-    <div id="mobile-grouped-navigation" className="w-full bg-white border-b border-neutral-100 select-none">
+    <div
+      id="mobile-grouped-navigation"
+      className="w-full bg-white border-b border-neutral-100 select-none"
+    >
       {/* 1. Top Segmented Group Tabs Bar */}
       <div className="flex items-center justify-between px-2 py-1.5 gap-1.5 overflow-x-auto no-scrollbar">
         {navGroups.map((group) => {
@@ -245,15 +263,15 @@ export default function MobileGroupedNav({
               onClick={() => handleGroupClick(group)}
               className={`flex-1 min-w-0 py-2 px-2.5 rounded-xl flex items-center justify-center space-x-1.5 transition-all duration-150 cursor-pointer active:scale-95 ${
                 isCurrentActive || isGroupOpen
-                  ? 'bg-neutral-900 text-white shadow-xs font-bold'
-                  : 'bg-neutral-50/80 text-neutral-600 hover:bg-neutral-100 font-semibold'
+                  ? "bg-neutral-900 text-white shadow-xs font-bold"
+                  : "bg-neutral-50/80 text-neutral-600 hover:bg-neutral-100 font-semibold"
               }`}
             >
-              <Icon className={`w-3.5 h-3.5 shrink-0 ${isCurrentActive || isGroupOpen ? 'text-[#F97316]' : 'text-neutral-500'}`} />
-              <span className="text-[11px] tracking-tight truncate">
-                {group.label}
-              </span>
-              {group.id === 'mais' && supportUnreadCount > 0 && (
+              <Icon
+                className={`w-3.5 h-3.5 shrink-0 ${isCurrentActive || isGroupOpen ? "text-[#F97316]" : "text-neutral-500"}`}
+              />
+              <span className="text-[11px] tracking-tight truncate">{group.label}</span>
+              {group.id === "mais" && supportUnreadCount > 0 && (
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
               )}
             </button>
@@ -277,17 +295,19 @@ export default function MobileGroupedNav({
 
               {/* Sheet Card */}
               <motion.div
-                initial={{ y: '100%', opacity: 0.8 }}
+                initial={{ y: "100%", opacity: 0.8 }}
                 animate={{ y: 0, opacity: 1 }}
-                exit={{ y: '100%', opacity: 0 }}
-                transition={{ type: 'spring', damping: 26, stiffness: 280 }}
+                exit={{ y: "100%", opacity: 0 }}
+                transition={{ type: "spring", damping: 26, stiffness: 280 }}
                 className="relative w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl z-10 border border-neutral-100 max-h-[85vh] overflow-y-auto"
               >
                 {/* Header of the Group */}
                 <div className="flex items-center justify-between pb-3.5 border-b border-neutral-100 mb-3">
                   <div className="flex items-center space-x-2.5">
                     <div className="p-2 bg-neutral-100 rounded-xl text-neutral-800">
-                      {React.createElement(selectedGroup.icon, { className: 'w-5 h-5 text-[#F97316]' })}
+                      {React.createElement(selectedGroup.icon, {
+                        className: "w-5 h-5 text-[#F97316]",
+                      })}
                     </div>
                     <div>
                       <h3 className="text-sm font-black text-neutral-900 leading-none">
@@ -347,7 +367,9 @@ export default function MobileGroupedNav({
                         className="w-full p-3 bg-neutral-50/70 hover:bg-neutral-100/90 rounded-2xl flex items-center justify-between transition-all active:scale-98 cursor-pointer border border-neutral-200/60 text-left group"
                       >
                         <div className="flex items-center space-x-3 min-w-0">
-                          <div className={`p-2.5 rounded-xl shrink-0 ${opt.colorClass} group-hover:scale-105 transition-transform`}>
+                          <div
+                            className={`p-2.5 rounded-xl shrink-0 ${opt.colorClass} group-hover:scale-105 transition-transform`}
+                          >
                             <OptIcon className="w-4.5 h-4.5" />
                           </div>
                           <div className="min-w-0">

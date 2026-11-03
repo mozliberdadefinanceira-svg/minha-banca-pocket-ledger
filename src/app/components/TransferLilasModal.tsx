@@ -1,27 +1,27 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  Send, 
-  X, 
-  CheckCircle2, 
-  AlertCircle, 
-  Search, 
-  ArrowRight, 
-  ShieldCheck, 
-  User as UserIcon, 
-  Building2, 
-  Copy, 
-  Check 
-} from 'lucide-react';
-import { User } from '../types';
-import { 
-  getUserLilasBalance, 
-  formatLilas, 
-  lookupDucmaRecipient, 
-  transferLilasByDucmaCode, 
-  DucmaRecipientInfo, 
-  ensureUserDucmaCode 
-} from '../services/lilasService';
-import PortalModal from './PortalModal';
+import React, { useState, useEffect } from "react";
+import {
+  Send,
+  X,
+  CheckCircle2,
+  AlertCircle,
+  Search,
+  ArrowRight,
+  ShieldCheck,
+  User as UserIcon,
+  Building2,
+  Copy,
+  Check,
+} from "lucide-react";
+import { User } from "../types";
+import {
+  getUserLilasBalance,
+  formatLilas,
+  lookupDucmaRecipient,
+  transferLilasByDucmaCode,
+  DucmaRecipientInfo,
+  ensureUserDucmaCode,
+} from "../services/lilasService";
+import PortalModal from "./PortalModal";
 
 interface TransferLilasModalProps {
   user: User;
@@ -34,16 +34,16 @@ export const TransferLilasModal: React.FC<TransferLilasModalProps> = ({
   user,
   isOpen,
   onClose,
-  onSuccess
+  onSuccess,
 }) => {
-  const [ducmaInput, setDucmaInput] = useState('');
+  const [ducmaInput, setDucmaInput] = useState("");
   const [recipient, setRecipient] = useState<DucmaRecipientInfo | null>(null);
   const [searching, setSearching] = useState(false);
-  const [amountInput, setAmountInput] = useState('');
-  const [errorMessage, setErrorMessage] = useState('');
-  const [step, setStep] = useState<'search' | 'confirm' | 'success'>('search');
+  const [amountInput, setAmountInput] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [step, setStep] = useState<"search" | "confirm" | "success">("search");
   const [processing, setProcessing] = useState(false);
-  const [myDucmaCode, setMyDucmaCode] = useState(user.ducmaCode || '');
+  const [myDucmaCode, setMyDucmaCode] = useState(user.ducmaCode || "");
   const [copiedMyCode, setCopiedMyCode] = useState(false);
   const [successDetails, setSuccessDetails] = useState<{
     recipientName: string;
@@ -56,27 +56,27 @@ export const TransferLilasModal: React.FC<TransferLilasModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === "Escape") {
         onClose();
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, onClose]);
 
   useEffect(() => {
     if (isOpen) {
-      setDucmaInput('');
+      setDucmaInput("");
       setRecipient(null);
       setSearching(false);
-      setAmountInput('');
-      setErrorMessage('');
-      setStep('search');
+      setAmountInput("");
+      setErrorMessage("");
+      setStep("search");
       setProcessing(false);
       setSuccessDetails(null);
 
       // Garantir que o utilizador tem o seu próprio código DUCMA
-      ensureUserDucmaCode(user).then(code => setMyDucmaCode(code));
+      ensureUserDucmaCode(user).then((code) => setMyDucmaCode(code));
     }
   }, [isOpen, user]);
 
@@ -92,83 +92,85 @@ export const TransferLilasModal: React.FC<TransferLilasModalProps> = ({
 
   const handleSearchRecipient = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    setErrorMessage('');
+    setErrorMessage("");
     setRecipient(null);
 
     if (!ducmaInput.trim()) {
-      setErrorMessage('Por favor, informe o Código DUCMA do destinatário.');
+      setErrorMessage("Por favor, informe o Código DUCMA do destinatário.");
       return;
     }
 
     setSearching(true);
     try {
       const result = await lookupDucmaRecipient(ducmaInput);
-      
+
       // Impedir pesquisar a si próprio
       const senderUid = user.firebaseUid || String(user.id);
       if (result.firebaseUid === senderUid) {
-        setErrorMessage('Não é possível transferir Lilas para o seu próprio Código DUCMA.');
+        setErrorMessage("Não é possível transferir Lilas para o seu próprio Código DUCMA.");
         setSearching(false);
         return;
       }
 
       setRecipient(result);
     } catch (err: any) {
-      setErrorMessage(err.message || 'Código DUCMA não encontrado.');
+      setErrorMessage(err.message || "Código DUCMA não encontrado.");
     } finally {
       setSearching(false);
     }
   };
 
   const handleProceedToConfirm = () => {
-    setErrorMessage('');
-    const numAmount = parseFloat(amountInput.replace(',', '.'));
+    setErrorMessage("");
+    const numAmount = parseFloat(amountInput.replace(",", "."));
 
     if (isNaN(numAmount) || numAmount <= 0) {
-      setErrorMessage('Informe uma quantidade válida de Lilas maior que zero.');
+      setErrorMessage("Informe uma quantidade válida de Lilas maior que zero.");
       return;
     }
 
     if (numAmount > availableBalance) {
-      setErrorMessage(`Saldo insuficiente. O seu saldo disponível é de ${formatLilas(availableBalance)}.`);
+      setErrorMessage(
+        `Saldo insuficiente. O seu saldo disponível é de ${formatLilas(availableBalance)}.`,
+      );
       return;
     }
 
     if (!recipient) {
-      setErrorMessage('Valide o destinatário antes de continuar.');
+      setErrorMessage("Valide o destinatário antes de continuar.");
       return;
     }
 
-    setStep('confirm');
+    setStep("confirm");
   };
 
   const handleExecuteTransfer = async () => {
     if (!recipient) return;
-    const numAmount = parseFloat(amountInput.replace(',', '.'));
+    const numAmount = parseFloat(amountInput.replace(",", "."));
 
     setProcessing(true);
-    setErrorMessage('');
+    setErrorMessage("");
 
     try {
       const result = await transferLilasByDucmaCode({
         sender: user,
         recipientDucmaCode: recipient.ducmaCode,
-        amount: numAmount
+        amount: numAmount,
       });
 
       setSuccessDetails({
         recipientName: result.recipientName,
         amount: result.amountTransferred,
-        newBalance: result.senderNewBalance
+        newBalance: result.senderNewBalance,
       });
-      setStep('success');
+      setStep("success");
 
       if (onSuccess) {
         onSuccess(result.senderNewBalance);
       }
     } catch (err: any) {
-      setErrorMessage(err.message || 'Erro ao processar a transferência.');
-      setStep('search');
+      setErrorMessage(err.message || "Erro ao processar a transferência.");
+      setStep("search");
     } finally {
       setProcessing(false);
     }
@@ -176,7 +178,7 @@ export const TransferLilasModal: React.FC<TransferLilasModalProps> = ({
 
   return (
     <PortalModal>
-      <div 
+      <div
         className="fixed inset-0 bg-neutral-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-[70] animate-fade-in"
         onClick={(e) => {
           if (e.target === e.currentTarget) {
@@ -185,7 +187,7 @@ export const TransferLilasModal: React.FC<TransferLilasModalProps> = ({
           }
         }}
       >
-        <div 
+        <div
           className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-neutral-100 overflow-hidden flex flex-col max-h-[90vh]"
           onClick={(e) => e.stopPropagation()}
         >
@@ -222,7 +224,7 @@ export const TransferLilasModal: React.FC<TransferLilasModalProps> = ({
                   Meu Código de Transferência
                 </span>
                 <span className="font-mono font-black text-yellow-300 tracking-wider">
-                  {myDucmaCode || 'DUCMA-7K4P9X'}
+                  {myDucmaCode || "DUCMA-7K4P9X"}
                 </span>
               </div>
               <button
@@ -230,8 +232,12 @@ export const TransferLilasModal: React.FC<TransferLilasModalProps> = ({
                 onClick={handleCopyMyCode}
                 className="px-2.5 py-1 bg-white/20 hover:bg-white/30 text-white rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center space-x-1"
               >
-                {copiedMyCode ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copiedMyCode ? 'Copiado!' : 'Copiar'}</span>
+                {copiedMyCode ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-300" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+                <span>{copiedMyCode ? "Copiado!" : "Copiar"}</span>
               </button>
             </div>
           </div>
@@ -246,7 +252,7 @@ export const TransferLilasModal: React.FC<TransferLilasModalProps> = ({
             )}
 
             {/* STEP 1: SEARCH RECIPIENT & ENTER AMOUNT */}
-            {step === 'search' && (
+            {step === "search" && (
               <div className="space-y-4">
                 {/* Available Balance Display */}
                 <div className="p-3.5 bg-purple-50 border border-purple-200/80 rounded-2xl flex items-center justify-between">
@@ -254,7 +260,9 @@ export const TransferLilasModal: React.FC<TransferLilasModalProps> = ({
                     <span className="text-[11px] font-bold text-purple-900 block uppercase tracking-wider">
                       Saldo Disponível de Lilas
                     </span>
-                    <span className="text-[10px] text-purple-700">Pronto para transferência instantânea</span>
+                    <span className="text-[10px] text-purple-700">
+                      Pronto para transferência instantânea
+                    </span>
                   </div>
                   <span className="text-xl font-black text-purple-950 font-mono">
                     {formatLilas(availableBalance)}
@@ -320,7 +328,9 @@ export const TransferLilasModal: React.FC<TransferLilasModalProps> = ({
                       <div className="flex items-center space-x-2">
                         <Building2 className="w-4 h-4 text-emerald-700 shrink-0" />
                         <span className="text-neutral-500">Banca principal:</span>
-                        <strong className="text-neutral-900 font-bold">{recipient.primaryBancaName}</strong>
+                        <strong className="text-neutral-900 font-bold">
+                          {recipient.primaryBancaName}
+                        </strong>
                       </div>
                     </div>
                   </div>
@@ -383,7 +393,7 @@ export const TransferLilasModal: React.FC<TransferLilasModalProps> = ({
             )}
 
             {/* STEP 2: CONFIRMATION */}
-            {step === 'confirm' && recipient && (
+            {step === "confirm" && recipient && (
               <div className="space-y-4">
                 <div className="p-4 bg-purple-50 border border-purple-200 rounded-2xl space-y-3">
                   <h3 className="text-xs font-black text-purple-950 uppercase tracking-wider flex items-center gap-1.5 border-b border-purple-200/80 pb-2">
@@ -399,31 +409,38 @@ export const TransferLilasModal: React.FC<TransferLilasModalProps> = ({
 
                     <div className="flex justify-between items-center py-1 border-b border-neutral-200/50">
                       <span className="text-neutral-500">Banca Principal:</span>
-                      <span className="text-neutral-800 font-semibold">{recipient.primaryBancaName}</span>
+                      <span className="text-neutral-800 font-semibold">
+                        {recipient.primaryBancaName}
+                      </span>
                     </div>
 
                     <div className="flex justify-between items-center py-1 border-b border-neutral-200/50">
                       <span className="text-neutral-500">Código DUCMA:</span>
-                      <span className="font-mono font-bold text-purple-900">{recipient.ducmaCode}</span>
+                      <span className="font-mono font-bold text-purple-900">
+                        {recipient.ducmaCode}
+                      </span>
                     </div>
 
                     <div className="flex justify-between items-center py-1">
                       <span className="text-neutral-500 font-bold">Quantidade a Enviar:</span>
                       <span className="font-mono font-black text-base text-purple-900">
-                        {formatLilas(parseFloat(amountInput.replace(',', '.')))}
+                        {formatLilas(parseFloat(amountInput.replace(",", ".")))}
                       </span>
                     </div>
                   </div>
                 </div>
 
                 <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-900 leading-relaxed">
-                  Confirma a transferência de <strong>{formatLilas(parseFloat(amountInput.replace(',', '.')))}</strong> para <strong>{recipient.name}</strong>? Esta ação é definitiva e sincronizada em tempo real.
+                  Confirma a transferência de{" "}
+                  <strong>{formatLilas(parseFloat(amountInput.replace(",", ".")))}</strong> para{" "}
+                  <strong>{recipient.name}</strong>? Esta ação é definitiva e sincronizada em tempo
+                  real.
                 </div>
 
                 <div className="flex gap-2 pt-2">
                   <button
                     type="button"
-                    onClick={() => setStep('search')}
+                    onClick={() => setStep("search")}
                     disabled={processing}
                     className="flex-1 py-3 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 text-xs font-bold rounded-xl transition-all cursor-pointer"
                   >
@@ -453,16 +470,14 @@ export const TransferLilasModal: React.FC<TransferLilasModalProps> = ({
             )}
 
             {/* STEP 3: SUCCESS */}
-            {step === 'success' && successDetails && (
+            {step === "success" && successDetails && (
               <div className="text-center py-6 space-y-4 animate-fade-in">
                 <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto shadow-sm">
                   <CheckCircle2 className="w-10 h-10" />
                 </div>
 
                 <div>
-                  <h3 className="text-lg font-black text-neutral-900">
-                    Transferência Concluída!
-                  </h3>
+                  <h3 className="text-lg font-black text-neutral-900">Transferência Concluída!</h3>
                   <p className="text-xs text-neutral-500 mt-1">
                     As Lilas foram creditadas instantaneamente na conta do destinatário.
                   </p>
@@ -471,7 +486,9 @@ export const TransferLilasModal: React.FC<TransferLilasModalProps> = ({
                 <div className="p-4 bg-neutral-50 border border-neutral-200 rounded-2xl text-xs space-y-2 max-w-sm mx-auto text-left">
                   <div className="flex justify-between">
                     <span className="text-neutral-500">Destinatário:</span>
-                    <strong className="text-neutral-900 font-bold">{successDetails.recipientName}</strong>
+                    <strong className="text-neutral-900 font-bold">
+                      {successDetails.recipientName}
+                    </strong>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-neutral-500">Valor Enviado:</span>

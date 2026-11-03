@@ -1,5 +1,9 @@
 /** Firebase App-compatible no-op: Lovable Cloud is configured automatically. */
-const app = { name: "[DEFAULT]", options: {} as Record<string, unknown>, automaticDataCollectionEnabled: false };
+const app = {
+  name: "[DEFAULT]",
+  options: {} as Record<string, unknown>,
+  automaticDataCollectionEnabled: false,
+};
 export function initializeApp(options?: Record<string, unknown>, _name?: string) {
   if (options) app.options = options;
   return app;

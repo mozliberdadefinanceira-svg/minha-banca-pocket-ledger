@@ -1,5 +1,5 @@
-import { db } from '../db/db';
-import { roundAmount } from './localeService';
+import { db } from "../db/db";
+import { roundAmount } from "./localeService";
 
 export interface StockChangeResult {
   success: boolean;
@@ -16,17 +16,31 @@ export interface StockChangeResult {
  */
 export async function deductProductStockAtomic(
   productId: number,
-  quantityToDeduct: number
+  quantityToDeduct: number,
 ): Promise<StockChangeResult> {
   const qty = Number(quantityToDeduct);
   if (isNaN(qty) || qty <= 0) {
-    return { success: false, productId, productName: '', previousQty: 0, newQty: 0, error: 'Quantidade inválida' };
+    return {
+      success: false,
+      productId,
+      productName: "",
+      previousQty: 0,
+      newQty: 0,
+      error: "Quantidade inválida",
+    };
   }
 
-  return await db.transaction('rw', db.products, async () => {
+  return await db.transaction("rw", db.products, async () => {
     const product = await db.products.get(productId);
     if (!product) {
-      return { success: false, productId, productName: '', previousQty: 0, newQty: 0, error: 'Produto não encontrado' };
+      return {
+        success: false,
+        productId,
+        productName: "",
+        previousQty: 0,
+        newQty: 0,
+        error: "Produto não encontrado",
+      };
     }
 
     const currentQty = Number(product.quantity) || 0;
@@ -34,7 +48,7 @@ export async function deductProductStockAtomic(
 
     await db.products.update(productId, {
       quantity: newQty,
-      updatedAt: Date.now()
+      updatedAt: Date.now(),
     });
 
     return {
@@ -42,7 +56,7 @@ export async function deductProductStockAtomic(
       productId,
       productName: product.name,
       previousQty: currentQty,
-      newQty
+      newQty,
     };
   });
 }
@@ -52,11 +66,11 @@ export async function deductProductStockAtomic(
  * Evita bloqueios repetitivos de disco ao finalizar vendas com múltiplos itens no carrinho.
  */
 export async function deductProductStockBatch(
-  items: { productId: number; quantity: number }[]
+  items: { productId: number; quantity: number }[],
 ): Promise<StockChangeResult[]> {
   if (!items || items.length === 0) return [];
 
-  return await db.transaction('rw', db.products, async () => {
+  return await db.transaction("rw", db.products, async () => {
     const results: StockChangeResult[] = [];
 
     for (const item of items) {
@@ -65,10 +79,10 @@ export async function deductProductStockBatch(
         results.push({
           success: false,
           productId: item.productId,
-          productName: '',
+          productName: "",
           previousQty: 0,
           newQty: 0,
-          error: 'Quantidade inválida'
+          error: "Quantidade inválida",
         });
         continue;
       }
@@ -78,10 +92,10 @@ export async function deductProductStockBatch(
         results.push({
           success: false,
           productId: item.productId,
-          productName: '',
+          productName: "",
           previousQty: 0,
           newQty: 0,
-          error: 'Produto não encontrado'
+          error: "Produto não encontrado",
         });
         continue;
       }
@@ -91,7 +105,7 @@ export async function deductProductStockBatch(
 
       await db.products.update(item.productId, {
         quantity: newQty,
-        updatedAt: Date.now()
+        updatedAt: Date.now(),
       });
 
       results.push({
@@ -99,7 +113,7 @@ export async function deductProductStockBatch(
         productId: item.productId,
         productName: product.name,
         previousQty: currentQty,
-        newQty
+        newQty,
       });
     }
 
@@ -112,17 +126,31 @@ export async function deductProductStockBatch(
  */
 export async function restoreProductStockAtomic(
   productId: number,
-  quantityToRestore: number
+  quantityToRestore: number,
 ): Promise<StockChangeResult> {
   const qty = Number(quantityToRestore);
   if (isNaN(qty) || qty <= 0) {
-    return { success: false, productId, productName: '', previousQty: 0, newQty: 0, error: 'Quantidade inválida' };
+    return {
+      success: false,
+      productId,
+      productName: "",
+      previousQty: 0,
+      newQty: 0,
+      error: "Quantidade inválida",
+    };
   }
 
-  return await db.transaction('rw', db.products, async () => {
+  return await db.transaction("rw", db.products, async () => {
     const product = await db.products.get(productId);
     if (!product) {
-      return { success: false, productId, productName: '', previousQty: 0, newQty: 0, error: 'Produto não encontrado' };
+      return {
+        success: false,
+        productId,
+        productName: "",
+        previousQty: 0,
+        newQty: 0,
+        error: "Produto não encontrado",
+      };
     }
 
     const currentQty = Number(product.quantity) || 0;
@@ -130,7 +158,7 @@ export async function restoreProductStockAtomic(
 
     await db.products.update(productId, {
       quantity: newQty,
-      updatedAt: Date.now()
+      updatedAt: Date.now(),
     });
 
     return {
@@ -138,7 +166,7 @@ export async function restoreProductStockAtomic(
       productId,
       productName: product.name,
       previousQty: currentQty,
-      newQty
+      newQty,
     };
   });
 }
@@ -149,17 +177,31 @@ export async function restoreProductStockAtomic(
 export async function replenishProductStockAtomic(
   productId: number,
   quantityToAdd: number,
-  options?: { purchasePrice?: number; sellingPrice?: number }
+  options?: { purchasePrice?: number; sellingPrice?: number },
 ): Promise<StockChangeResult> {
   const qty = Number(quantityToAdd);
   if (isNaN(qty) || qty <= 0) {
-    return { success: false, productId, productName: '', previousQty: 0, newQty: 0, error: 'Quantidade inválida' };
+    return {
+      success: false,
+      productId,
+      productName: "",
+      previousQty: 0,
+      newQty: 0,
+      error: "Quantidade inválida",
+    };
   }
 
-  return await db.transaction('rw', db.products, async () => {
+  return await db.transaction("rw", db.products, async () => {
     const product = await db.products.get(productId);
     if (!product) {
-      return { success: false, productId, productName: '', previousQty: 0, newQty: 0, error: 'Produto não encontrado' };
+      return {
+        success: false,
+        productId,
+        productName: "",
+        previousQty: 0,
+        newQty: 0,
+        error: "Produto não encontrado",
+      };
     }
 
     const currentQty = Number(product.quantity) || 0;
@@ -167,7 +209,7 @@ export async function replenishProductStockAtomic(
 
     const updates: any = {
       quantity: newQty,
-      updatedAt: Date.now()
+      updatedAt: Date.now(),
     };
 
     if (options?.purchasePrice !== undefined && options.purchasePrice > 0) {
@@ -184,7 +226,7 @@ export async function replenishProductStockAtomic(
       productId,
       productName: product.name,
       previousQty: currentQty,
-      newQty
+      newQty,
     };
   });
 }

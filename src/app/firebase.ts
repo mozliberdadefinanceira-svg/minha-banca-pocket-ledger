@@ -1,26 +1,29 @@
-import { temporaryAccess } from './lib/manualPayment';
-import { generateShopBasedPartnerCode, getGuaranteedPartnerCode } from './services/partnerService';
-import { normalizeShopNameForCode } from './lib/stringUtils';
-import { initializeApp } from '@/app/shims/app';
-import { 
-  getAuth, 
-  signInWithPhoneNumber, signInWithEmailAndPassword, createUserWithEmailAndPassword, updatePassword,
+import { temporaryAccess } from "./lib/manualPayment";
+import { generateShopBasedPartnerCode, getGuaranteedPartnerCode } from "./services/partnerService";
+import { normalizeShopNameForCode } from "./lib/stringUtils";
+import { initializeApp } from "@/app/shims/app";
+import {
+  getAuth,
+  signInWithPhoneNumber,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  updatePassword,
   signInAnonymously,
-  RecaptchaVerifier, 
+  RecaptchaVerifier,
   signOut,
-  type ConfirmationResult 
-} from '@/app/shims/auth';
-import { 
-  getFirestore, 
-  doc, 
-  getDoc, 
+  type ConfirmationResult,
+} from "@/app/shims/auth";
+import {
+  getFirestore,
+  doc,
+  getDoc,
   getDocFromCache,
-  setDoc as firebaseSetDoc, 
+  setDoc as firebaseSetDoc,
   deleteDoc as firebaseDeleteDoc,
   updateDoc as firebaseUpdateDoc,
   addDoc as firebaseAddDoc,
-  collection, 
-  getDocs, 
+  collection,
+  getDocs,
   getDocsFromCache,
   writeBatch as firebaseWriteBatch,
   getDocFromServer,
@@ -29,92 +32,117 @@ import {
   where,
   limit,
   enableNetwork,
-  setLogLevel
-} from '@/app/shims/firestore';
-import { getStorage } from '@/app/shims/storage';
-import { firebaseConfig } from './config/firebase';
-import { db as dexieDb, setLiveSyncingFromCloud, clearAllData, getPendingDeletions, clearPendingDeletion, recalculateFinancialMetrics, invalidateLiveQueryCache } from './db/db';
-import { mergePaymentHistories } from './services/paymentMerge';
-import { roundAmount } from './services/localeService';
-import { triggerProcessing } from './lib/processing';
-import { safeLocalStorage } from './lib/safeStorage';
-import { detectDeviceOrigin } from './lib/deviceUtils';
-import { sanitizePin, comparePins, logPinEvent, getPhoneVariations, canonicalizePhone } from './lib/pinUtils';
-import { calculatePlanExpiryDate } from './services/subscriptionService';
-import { getAppVersionInfo } from './config/version';
-import { logFirestoreSnapshot, logFirestoreResponse, logCloudPull } from './services/syncLogService';
-import { logSyncInstrumentation, updateSyncState, recordListenerUpdate } from './services/syncState';
+  setLogLevel,
+} from "@/app/shims/firestore";
+import { getStorage } from "@/app/shims/storage";
+import { firebaseConfig } from "./config/firebase";
+import {
+  db as dexieDb,
+  setLiveSyncingFromCloud,
+  clearAllData,
+  getPendingDeletions,
+  clearPendingDeletion,
+  recalculateFinancialMetrics,
+  invalidateLiveQueryCache,
+} from "./db/db";
+import { mergePaymentHistories } from "./services/paymentMerge";
+import { roundAmount } from "./services/localeService";
+import { triggerProcessing } from "./lib/processing";
+import { safeLocalStorage } from "./lib/safeStorage";
+import { detectDeviceOrigin } from "./lib/deviceUtils";
+import {
+  sanitizePin,
+  comparePins,
+  logPinEvent,
+  getPhoneVariations,
+  canonicalizePhone,
+} from "./lib/pinUtils";
+import { calculatePlanExpiryDate } from "./services/subscriptionService";
+import { getAppVersionInfo } from "./config/version";
+import {
+  logFirestoreSnapshot,
+  logFirestoreResponse,
+  logCloudPull,
+} from "./services/syncLogService";
+import {
+  logSyncInstrumentation,
+  updateSyncState,
+  recordListenerUpdate,
+} from "./services/syncState";
 
 export let isCloudWriteSuspended = false;
 let isCloudQuotaExceeded = false;
 
 export function isOfflineError(error: unknown): boolean {
   if (!error) return false;
-  if (typeof navigator !== 'undefined' && !navigator.onLine) return true;
+  if (typeof navigator !== "undefined" && !navigator.onLine) return true;
   const errMsg = error instanceof Error ? error.message : String(error);
-  const errCode = (error && typeof error === 'object' && ('code' in error)) ? String((error as any).code) : '';
+  const errCode =
+    error && typeof error === "object" && "code" in error ? String((error as any).code) : "";
   const lowerMsg = errMsg.toLowerCase();
   const lowerCode = errCode.toLowerCase();
-  
+
   return (
-    lowerCode === 'unavailable' ||
-    lowerCode.includes('unavailable') ||
-    lowerCode === 'failed-precondition' ||
-    lowerMsg.includes('offline') ||
-    lowerMsg.includes('unavailable') ||
-    lowerMsg.includes('network') ||
-    lowerMsg.includes('client is offline') ||
-    lowerMsg.includes('failed to get document because the client is offline') ||
-    lowerMsg.includes('the client is offline') ||
-    lowerMsg.includes('transport errored') ||
-    lowerMsg.includes('could not reach cloud firestore')
+    lowerCode === "unavailable" ||
+    lowerCode.includes("unavailable") ||
+    lowerCode === "failed-precondition" ||
+    lowerMsg.includes("offline") ||
+    lowerMsg.includes("unavailable") ||
+    lowerMsg.includes("network") ||
+    lowerMsg.includes("client is offline") ||
+    lowerMsg.includes("failed to get document because the client is offline") ||
+    lowerMsg.includes("the client is offline") ||
+    lowerMsg.includes("transport errored") ||
+    lowerMsg.includes("could not reach cloud firestore")
   );
 }
 
 export function isQuotaError(error: unknown): boolean {
   if (!error) return false;
   const errMsg = error instanceof Error ? error.message : String(error);
-  const errCode = (error && typeof error === 'object' && ('code' in error)) ? String((error as any).code) : '';
+  const errCode =
+    error && typeof error === "object" && "code" in error ? String((error as any).code) : "";
   const lowerMsg = errMsg.toLowerCase();
   const lowerCode = errCode.toLowerCase();
-  
+
   // NEVER treat Firebase Auth errors as Firestore database quota errors!
-  if (lowerCode.startsWith('auth/') || lowerMsg.includes('auth/')) {
+  if (lowerCode.startsWith("auth/") || lowerMsg.includes("auth/")) {
     return false;
   }
-  
+
   return (
-    lowerCode === 'resource-exhausted' ||
-    lowerCode.includes('resource-exhausted') ||
-    lowerMsg.includes('resource-exhausted') ||
-    lowerMsg.includes('resource has been exhausted')
+    lowerCode === "resource-exhausted" ||
+    lowerCode.includes("resource-exhausted") ||
+    lowerMsg.includes("resource-exhausted") ||
+    lowerMsg.includes("resource has been exhausted")
   );
 }
 
 // Silence Firestore internal verbose logging
 try {
-  setLogLevel('silent');
+  setLogLevel("silent");
 } catch (e) {}
 
 // Global interceptor for console error to log offline/quota messages safely without breaking Firestore writes
-if (typeof window !== 'undefined') {
+if (typeof window !== "undefined") {
   const originalConsoleError = console.error;
   console.error = function (...args: any[]) {
-    const fullMsg = args.map(arg => (arg instanceof Error ? arg.message : String(arg))).join(' ');
+    const fullMsg = args.map((arg) => (arg instanceof Error ? arg.message : String(arg))).join(" ");
     // Only mark Firestore DB quota if message explicitly specifies Firestore database engine quota
     if (
-      (fullMsg.includes('firestore.googleapis.com') || fullMsg.includes('FirebaseError: [firestore')) &&
-      (fullMsg.includes('code=resource-exhausted') || fullMsg.includes('Quota limit exceeded'))
+      (fullMsg.includes("firestore.googleapis.com") ||
+        fullMsg.includes("FirebaseError: [firestore")) &&
+      (fullMsg.includes("code=resource-exhausted") || fullMsg.includes("Quota limit exceeded"))
     ) {
       markCloudQuotaExceeded();
       return;
     }
     if (
-      fullMsg.includes('Failed to get document because the client is offline') ||
-      fullMsg.includes('client is offline') ||
-      (fullMsg.includes('IncrementalPull') && fullMsg.includes('offline'))
+      fullMsg.includes("Failed to get document because the client is offline") ||
+      fullMsg.includes("client is offline") ||
+      (fullMsg.includes("IncrementalPull") && fullMsg.includes("offline"))
     ) {
-      console.info('[Offline Mode] Network request deferred or offline:', fullMsg);
+      console.info("[Offline Mode] Network request deferred or offline:", fullMsg);
       return;
     }
     originalConsoleError.apply(console, args);
@@ -123,10 +151,10 @@ if (typeof window !== 'undefined') {
 
 // Reset any stale quota suppression state from previous sessions
 try {
-  if (typeof window !== 'undefined' && window.sessionStorage) {
-    window.sessionStorage.removeItem('minha_banca_cloud_quota_exceeded');
-    window.sessionStorage.removeItem('minha_banca_cloud_quota_ts');
-    window.sessionStorage.removeItem('minha_banca_cloud_write_suspended');
+  if (typeof window !== "undefined" && window.sessionStorage) {
+    window.sessionStorage.removeItem("minha_banca_cloud_quota_exceeded");
+    window.sessionStorage.removeItem("minha_banca_cloud_quota_ts");
+    window.sessionStorage.removeItem("minha_banca_cloud_write_suspended");
   }
 } catch (e) {}
 
@@ -136,7 +164,7 @@ export function resetQuotaSuppression() {
   isCloudQuotaExceeded = false;
   isCloudWriteSuspended = false;
   quotaExceededAt = 0;
-  console.log('[Firebase] Reset cloud write suspension state. Firestore writes active.');
+  console.log("[Firebase] Reset cloud write suspension state. Firestore writes active.");
 }
 
 export function markCloudQuotaExceeded() {
@@ -144,7 +172,7 @@ export function markCloudQuotaExceeded() {
   isCloudQuotaExceeded = true;
   isCloudWriteSuspended = true;
   quotaExceededAt = Date.now();
-  console.warn('[Firebase] Firestore database resource quota reached. Writes queuing in outbox.');
+  console.warn("[Firebase] Firestore database resource quota reached. Writes queuing in outbox.");
 }
 
 export function isCloudQuotaCurrentlyExceeded(): boolean {
@@ -164,7 +192,7 @@ export function suspendCloudWrites() {
 }
 
 export function cleanUndefined(obj: any): any {
-  if (!obj || typeof obj !== 'object') return obj;
+  if (!obj || typeof obj !== "object") return obj;
   if (obj instanceof Date) {
     return isNaN(obj.getTime()) ? null : obj.toISOString();
   }
@@ -181,14 +209,14 @@ export function cleanUndefined(obj: any): any {
 }
 
 export function parseRecordId(idVal: any, isStringId: boolean = false): number | string {
-  if (isStringId) return String(idVal || '');
+  if (isStringId) return String(idVal || "");
   const num = Number(idVal);
   if (!isNaN(num) && num > 0) return num;
-  const str = String(idVal || '');
+  const str = String(idVal || "");
   if (!str) return Date.now();
   let hash = 0;
   for (let i = 0; i < str.length; i++) {
-    hash = ((hash << 5) - hash) + str.charCodeAt(i);
+    hash = (hash << 5) - hash + str.charCodeAt(i);
     hash |= 0;
   }
   return Math.abs(hash) || Date.now();
@@ -197,14 +225,14 @@ export function parseRecordId(idVal: any, isStringId: boolean = false): number |
 // Wrapper for setDoc
 export async function setDoc(reference: any, data: any, options?: any) {
   if (isCloudWriteSuspended) {
-    console.log('[SafeFirestore] setDoc write bypassed (Cloud Write Suspended Mode active)');
-    throw new Error('CloudWriteSuspended');
+    console.log("[SafeFirestore] setDoc write bypassed (Cloud Write Suspended Mode active)");
+    throw new Error("CloudWriteSuspended");
   }
   if (!auth.currentUser) {
     try {
       await ensureFirebaseAuth();
     } catch (e) {
-      console.warn('[SafeFirestore] Pre-write ensureFirebaseAuth non-fatal:', e);
+      console.warn("[SafeFirestore] Pre-write ensureFirebaseAuth non-fatal:", e);
     }
   }
   try {
@@ -216,7 +244,10 @@ export async function setDoc(reference: any, data: any, options?: any) {
     }
   } catch (error) {
     const errMsg = error instanceof Error ? error.message : String(error);
-    if (errMsg.toLowerCase().includes('permissions') || errMsg.toLowerCase().includes('permission-denied')) {
+    if (
+      errMsg.toLowerCase().includes("permissions") ||
+      errMsg.toLowerCase().includes("permission-denied")
+    ) {
       try {
         const reauthed = await ensureFirebaseAuth();
         if (reauthed) {
@@ -239,14 +270,14 @@ export async function setDoc(reference: any, data: any, options?: any) {
 // Wrapper for updateDoc
 export async function updateDoc(reference: any, data: any) {
   if (isCloudWriteSuspended) {
-    console.log('[SafeFirestore] updateDoc write bypassed (Cloud Write Suspended Mode active)');
-    throw new Error('CloudWriteSuspended');
+    console.log("[SafeFirestore] updateDoc write bypassed (Cloud Write Suspended Mode active)");
+    throw new Error("CloudWriteSuspended");
   }
   if (!auth.currentUser) {
     try {
       await ensureFirebaseAuth();
     } catch (e) {
-      console.warn('[SafeFirestore] Pre-write ensureFirebaseAuth non-fatal:', e);
+      console.warn("[SafeFirestore] Pre-write ensureFirebaseAuth non-fatal:", e);
     }
   }
   try {
@@ -254,7 +285,10 @@ export async function updateDoc(reference: any, data: any) {
     return await firebaseUpdateDoc(reference, cleanedData);
   } catch (error) {
     const errMsg = error instanceof Error ? error.message : String(error);
-    if (errMsg.toLowerCase().includes('permissions') || errMsg.toLowerCase().includes('permission-denied')) {
+    if (
+      errMsg.toLowerCase().includes("permissions") ||
+      errMsg.toLowerCase().includes("permission-denied")
+    ) {
       try {
         const reauthed = await ensureFirebaseAuth();
         if (reauthed) {
@@ -273,14 +307,14 @@ export async function updateDoc(reference: any, data: any) {
 // Wrapper for addDoc
 export async function addDoc(reference: any, data: any) {
   if (isCloudWriteSuspended) {
-    console.log('[SafeFirestore] addDoc write bypassed (Cloud Write Suspended Mode active)');
-    throw new Error('CloudWriteSuspended');
+    console.log("[SafeFirestore] addDoc write bypassed (Cloud Write Suspended Mode active)");
+    throw new Error("CloudWriteSuspended");
   }
   if (!auth.currentUser) {
     try {
       await ensureFirebaseAuth();
     } catch (e) {
-      console.warn('[SafeFirestore] Pre-write ensureFirebaseAuth non-fatal:', e);
+      console.warn("[SafeFirestore] Pre-write ensureFirebaseAuth non-fatal:", e);
     }
   }
   try {
@@ -288,7 +322,10 @@ export async function addDoc(reference: any, data: any) {
     return await firebaseAddDoc(reference, cleanedData);
   } catch (error) {
     const errMsg = error instanceof Error ? error.message : String(error);
-    if (errMsg.toLowerCase().includes('permissions') || errMsg.toLowerCase().includes('permission-denied')) {
+    if (
+      errMsg.toLowerCase().includes("permissions") ||
+      errMsg.toLowerCase().includes("permission-denied")
+    ) {
       try {
         const reauthed = await ensureFirebaseAuth();
         if (reauthed) {
@@ -307,21 +344,24 @@ export async function addDoc(reference: any, data: any) {
 // Wrapper for deleteDoc
 export async function deleteDoc(reference: any) {
   if (isCloudWriteSuspended) {
-    console.log('[SafeFirestore] deleteDoc write bypassed (Cloud Write Suspended Mode active)');
-    throw new Error('CloudWriteSuspended');
+    console.log("[SafeFirestore] deleteDoc write bypassed (Cloud Write Suspended Mode active)");
+    throw new Error("CloudWriteSuspended");
   }
   if (!auth.currentUser) {
     try {
       await ensureFirebaseAuth();
     } catch (e) {
-      console.warn('[SafeFirestore] Pre-write ensureFirebaseAuth non-fatal:', e);
+      console.warn("[SafeFirestore] Pre-write ensureFirebaseAuth non-fatal:", e);
     }
   }
   try {
     return await firebaseDeleteDoc(reference);
   } catch (error) {
     const errMsg = error instanceof Error ? error.message : String(error);
-    if (errMsg.toLowerCase().includes('permissions') || errMsg.toLowerCase().includes('permission-denied')) {
+    if (
+      errMsg.toLowerCase().includes("permissions") ||
+      errMsg.toLowerCase().includes("permission-denied")
+    ) {
       try {
         const reauthed = await ensureFirebaseAuth();
         if (reauthed) {
@@ -359,48 +399,58 @@ export function writeBatch(firestore?: any) {
     },
     commit: async () => {
       if (isCloudWriteSuspended) {
-        console.log('[SafeFirestore] writeBatch.commit write bypassed (Cloud Write Suspended Mode active)');
-        throw new Error('CloudWriteSuspended');
+        console.log(
+          "[SafeFirestore] writeBatch.commit write bypassed (Cloud Write Suspended Mode active)",
+        );
+        throw new Error("CloudWriteSuspended");
       }
       try {
         return await originalBatch.commit();
       } catch (error) {
-        handleFirestoreError(error, OperationType.WRITE, 'batch_commit');
+        handleFirestoreError(error, OperationType.WRITE, "batch_commit");
         throw error;
       }
-    }
+    },
   };
 }
 
 // Initialize Firebase App
-const ADMIN_UIDS = ['AeFhlkWG5MgTinLV9MsDNyVjqER2'];
-const ADMIN_EMAILS = ['mtchiwass@gmail.com', 'oliviaarlindo105@gmail.com'];
-const ADMIN_PHONES = ['+258840000000', '+5511999999999', '+258840773823'];
+const ADMIN_UIDS = ["AeFhlkWG5MgTinLV9MsDNyVjqER2"];
+const ADMIN_EMAILS = ["mtchiwass@gmail.com", "oliviaarlindo105@gmail.com"];
+const ADMIN_PHONES = ["+258840000000", "+5511999999999", "+258840773823"];
 
 export const isAdmin = (phoneOrUser: any) => {
   if (!phoneOrUser) return false;
-  if (typeof phoneOrUser === 'string') {
+  if (typeof phoneOrUser === "string") {
     const val = phoneOrUser.trim();
     if (ADMIN_UIDS.includes(val)) return true;
     if (ADMIN_EMAILS.includes(val.toLowerCase())) return true;
     const canonical = canonicalizePhone(val);
-    const rawClean = val.replace(/\D/g, '');
-    return ADMIN_PHONES.includes(canonical) || ADMIN_PHONES.includes(val) || ADMIN_PHONES.some(p => p.replace(/\D/g, '') === rawClean);
+    const rawClean = val.replace(/\D/g, "");
+    return (
+      ADMIN_PHONES.includes(canonical) ||
+      ADMIN_PHONES.includes(val) ||
+      ADMIN_PHONES.some((p) => p.replace(/\D/g, "") === rawClean)
+    );
   }
-  if (typeof phoneOrUser === 'object') {
+  if (typeof phoneOrUser === "object") {
     const user = phoneOrUser;
-    const uid = user.firebaseUid || user.uid || user.id || '';
+    const uid = user.firebaseUid || user.uid || user.id || "";
     if (ADMIN_UIDS.includes(String(uid))) return true;
 
-    const email = (user.email || user.profile?.email || '').toLowerCase();
+    const email = (user.email || user.profile?.email || "").toLowerCase();
     if (ADMIN_EMAILS.includes(email)) return true;
-    if (user.isAdmin === true || user.role === 'admin' || user.isSuperAdmin === true) return true;
+    if (user.isAdmin === true || user.role === "admin" || user.isSuperAdmin === true) return true;
 
-    const phone = user.phone || user.phoneNumber || user.profile?.phone || '';
-    if (!phone || typeof phone !== 'string') return false;
+    const phone = user.phone || user.phoneNumber || user.profile?.phone || "";
+    if (!phone || typeof phone !== "string") return false;
     const canonical = canonicalizePhone(phone);
-    const rawClean = phone.replace(/\D/g, '');
-    return ADMIN_PHONES.includes(canonical) || ADMIN_PHONES.includes(phone) || ADMIN_PHONES.some(p => p.replace(/\D/g, '') === rawClean);
+    const rawClean = phone.replace(/\D/g, "");
+    return (
+      ADMIN_PHONES.includes(canonical) ||
+      ADMIN_PHONES.includes(phone) ||
+      ADMIN_PHONES.some((p) => p.replace(/\D/g, "") === rawClean)
+    );
   }
   return false;
 };
@@ -412,7 +462,7 @@ export const db = (() => {
   try {
     return getFirestore(app, firebaseConfig.firestoreDatabaseId);
   } catch (e) {
-    console.warn('Named Firestore database ID failed, falling back to default database:', e);
+    console.warn("Named Firestore database ID failed, falling back to default database:", e);
     return getFirestore(app);
   }
 })(); /* CRITICAL: The app will break without this line */
@@ -429,7 +479,7 @@ export function parseExpiresAtToDate(rawExpiry: any): Date | null {
     if (rawExpiry instanceof Date) {
       return rawExpiry;
     }
-    if (typeof rawExpiry.toDate === 'function') {
+    if (typeof rawExpiry.toDate === "function") {
       return rawExpiry.toDate();
     }
     if (rawExpiry.seconds !== undefined) {
@@ -440,57 +490,59 @@ export function parseExpiresAtToDate(rawExpiry: any): Date | null {
       return parsed;
     }
   } catch (e) {
-    console.warn('parseExpiresAtToDate failed:', e);
+    console.warn("parseExpiresAtToDate failed:", e);
   }
   return null;
-
 }
-export function resolveStrongerSubscription(
-  userA: any, userB: any
-) {
+export function resolveStrongerSubscription(userA: any, userB: any) {
   // RULE: Admin accounts are IMMUTABLY ACTIVE and can NEVER be resolved as cancelled
   if (isAdmin(userA) || isAdmin(userB)) {
     return {
-      plan: 'bianual',
-      status: 'active',
-      expiresAt: new Date(Date.now() + (365 * 24 * 60 * 60 * 1000)).toISOString()
+      plan: "bianual",
+      status: "active",
+      expiresAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
     };
   }
 
   const planA = userA?.subscriptionPlan || "none";
-  const statusA = String(userA?.subscriptionStatus || "expired").trim().toLowerCase();
+  const statusA = String(userA?.subscriptionStatus || "expired")
+    .trim()
+    .toLowerCase();
   const expiresAtA = userA?.subscriptionExpiresAt || "";
-  
+
   const planB = userB?.subscriptionPlan || "none";
-  const statusB = String(userB?.subscriptionStatus || "expired").trim().toLowerCase();
+  const statusB = String(userB?.subscriptionStatus || "expired")
+    .trim()
+    .toLowerCase();
   const expiresAtB = userB?.subscriptionExpiresAt || "";
 
   // Check if either customer is explicitly cancelled or rejected by admin
-  const isCancelledA = 
-    statusA === 'cancelled' || 
-    statusA === 'canceled' || 
-    statusA === 'rejected' || 
-    statusA === 'rejeitado' || 
+  const isCancelledA =
+    statusA === "cancelled" ||
+    statusA === "canceled" ||
+    statusA === "rejected" ||
+    statusA === "rejeitado" ||
     Boolean(userA?.isCancelled) === true ||
-    (statusA === 'cancelled' && Boolean(userA?.lastCancellationReason));
+    (statusA === "cancelled" && Boolean(userA?.lastCancellationReason));
 
-  const isCancelledB = 
-    statusB === 'cancelled' || 
-    statusB === 'canceled' || 
-    statusB === 'rejected' || 
-    statusB === 'rejeitado' || 
+  const isCancelledB =
+    statusB === "cancelled" ||
+    statusB === "canceled" ||
+    statusB === "rejected" ||
+    statusB === "rejeitado" ||
     Boolean(userB?.isCancelled) === true ||
-    (statusB === 'cancelled' && Boolean(userB?.lastCancellationReason));
+    (statusB === "cancelled" && Boolean(userB?.lastCancellationReason));
 
   if (isCancelledA || isCancelledB) {
     const cancelledUser = isCancelledB ? userB : userA;
     return {
-      plan: 'none',
-      status: 'cancelled',
+      plan: "none",
+      status: "cancelled",
       expiresAt: new Date(Date.now() - 1000).toISOString(),
-      lastCancellationReason: cancelledUser.lastCancellationReason || 'Cancelamento administrativo da assinatura.',
+      lastCancellationReason:
+        cancelledUser.lastCancellationReason || "Cancelamento administrativo da assinatura.",
       lastCancelledAt: cancelledUser.lastCancelledAt || new Date().toISOString(),
-      lastCancelledByAdmin: cancelledUser.lastCancelledByAdmin || 'Administrador'
+      lastCancelledByAdmin: cancelledUser.lastCancelledByAdmin || "Administrador",
     };
   }
 
@@ -507,7 +559,11 @@ export function resolveStrongerSubscription(
   if (userB && userB.subscriptionStatus && !isActiveB && isActiveA) {
     const bUpdated = Number(userB.updatedAt) || 0;
     const aUpdated = Number(userA?.updatedAt) || 0;
-    if (bUpdated >= aUpdated || userB.subscriptionStatus === 'expired' || userB.subscriptionStatus === 'unsubscribed') {
+    if (
+      bUpdated >= aUpdated ||
+      userB.subscriptionStatus === "expired" ||
+      userB.subscriptionStatus === "unsubscribed"
+    ) {
       return { plan: planB, status: statusB, expiresAt: expiresAtB };
     }
   }
@@ -522,38 +578,46 @@ export function resolveStrongerSubscription(
 
   // 2. If neither is active, return expired/inactive state
   return {
-    plan: planB && planB !== 'none' ? planB : (planA && planA !== 'none' ? planA : 'none'),
-    status: 'expired',
-    expiresAt: expiresAtB || expiresAtA || ''
+    plan: planB && planB !== "none" ? planB : planA && planA !== "none" ? planA : "none",
+    status: "expired",
+    expiresAt: expiresAtB || expiresAtA || "",
   };
 }
 
 export function isUserSubscriptionActive(user: any): boolean {
   if (!user) return false;
   if (temporaryAccess(user)) return true;
-  
+
   // 1. Admin check: Admins are always active
   if (isAdmin(user)) {
     return true;
   }
 
   // RULE 0: If status is explicitly cancelled or revoked/rejected, the plan is NOT active regardless of date
-  const status = String(user.subscriptionStatus || '').trim().toLowerCase();
-  const planStr = String(user.subscriptionPlan || '').trim().toLowerCase();
+  const status = String(user.subscriptionStatus || "")
+    .trim()
+    .toLowerCase();
+  const planStr = String(user.subscriptionPlan || "")
+    .trim()
+    .toLowerCase();
   if (
-    status === 'cancelled' || 
-    status === 'canceled' || 
-    status === 'rejected' || 
-    status === 'rejeitado' || 
+    status === "cancelled" ||
+    status === "canceled" ||
+    status === "rejected" ||
+    status === "rejeitado" ||
     Boolean(user.isCancelled) === true ||
-    planStr === 'none'
+    planStr === "none"
   ) {
     return false;
   }
 
   // 1. Admin check: Admins always active
-  const ADMIN_PHONES = ['+258840000000', '+5511999999999', '+258840773823'];
-  if ((user.phone && ADMIN_PHONES.includes(user.phone)) || user.role === 'admin' || user.isAdmin === true) {
+  const ADMIN_PHONES = ["+258840000000", "+5511999999999", "+258840773823"];
+  if (
+    (user.phone && ADMIN_PHONES.includes(user.phone)) ||
+    user.role === "admin" ||
+    user.isAdmin === true
+  ) {
     return true;
   }
 
@@ -566,12 +630,15 @@ export function isUserSubscriptionActive(user: any): boolean {
   }
 
   // 3. Fallback: If no direct expiration date, but explicitly active status with startedAt
-  const isStatusActive = ['active', 'trial', 'approved', 'paid'].includes(status);
-  
+  const isStatusActive = ["active", "trial", "approved", "paid"].includes(status);
+
   if (isStatusActive && user.subscriptionStartedAt) {
     const started = parseExpiresAtToDate(user.subscriptionStartedAt);
     if (started && !isNaN(started.getTime())) {
-      const calculatedExpiry = calculatePlanExpiryDate(user.subscriptionPlan || 'trimestral', started);
+      const calculatedExpiry = calculatePlanExpiryDate(
+        user.subscriptionPlan || "trimestral",
+        started,
+      );
       return calculatedExpiry.getTime() > nowTime;
     }
   }
@@ -586,8 +653,8 @@ async function testConnection() {
     // Perform a non-blocking check. Since Minha Banca is 100% offline-first,
     // a delayed or missing connection on boot is an expected natural state.
     const testTimer = new Promise<void>((resolve) => setTimeout(resolve, 3000));
-    await Promise.race([getDocFromServer(doc(db, 'test', 'connection')), testTimer]);
-    console.log('Firebase connection test completed.');
+    await Promise.race([getDocFromServer(doc(db, "test", "connection")), testTimer]);
+    console.log("Firebase connection test completed.");
   } catch (error) {
     if (isQuotaError(error)) {
       markCloudQuotaExceeded();
@@ -595,19 +662,19 @@ async function testConnection() {
     // Gracefully handle connection timeouts or offline status.
     // We log this as an information/warning log rather than a fatal console.error
     // to preserve a clean error console for our robust offline-first architecture.
-    console.info('Firebase connection status: Operating in offline-first mode.');
+    console.info("Firebase connection status: Operating in offline-first mode.");
   }
 }
 testConnection();
 
 // Mandatory Firestore JSON error handling
 export enum OperationType {
-  CREATE = 'create',
-  UPDATE = 'update',
-  DELETE = 'delete',
-  LIST = 'list',
-  GET = 'get',
-  WRITE = 'write',
+  CREATE = "create",
+  UPDATE = "update",
+  DELETE = "delete",
+  LIST = "list",
+  GET = "get",
+  WRITE = "write",
 }
 
 export interface FirestoreErrorInfo {
@@ -629,15 +696,20 @@ export interface FirestoreErrorInfo {
 
 let lastQuotaAlertTime = 0;
 
-export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null,
+) {
   const errMsg = error instanceof Error ? error.message : String(error);
-  const isOffline = errMsg.toLowerCase().includes('offline') || 
-                    errMsg.toLowerCase().includes('unavailable') ||
-                    errMsg.toLowerCase().includes('network') ||
-                    errMsg.toLowerCase().includes('failed to get document because the client is offline');
+  const isOffline =
+    errMsg.toLowerCase().includes("offline") ||
+    errMsg.toLowerCase().includes("unavailable") ||
+    errMsg.toLowerCase().includes("network") ||
+    errMsg.toLowerCase().includes("failed to get document because the client is offline");
 
   if (isOffline) {
-    console.info('[Offline Mode] Firestore operation skipped due to offline status:', path);
+    console.info("[Offline Mode] Firestore operation skipped due to offline status:", path);
     return;
   }
 
@@ -649,12 +721,14 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
     if (now - lastQuotaAlertTime > 60000) {
       lastQuotaAlertTime = now;
       triggerProcessing(
-        'Aviso: Limite de sincronização do servidor atingido. O app continuará a funcionar offline em segurança com dados locais!', 
-        8000, 
-        'warning'
+        "Aviso: Limite de sincronização do servidor atingido. O app continuará a funcionar offline em segurança com dados locais!",
+        8000,
+        "warning",
       );
     }
-    console.warn('[Quota Exceeded] Firestore operation rate-limited or quota exceeded. Safe offline mode active.');
+    console.warn(
+      "[Quota Exceeded] Firestore operation rate-limited or quota exceeded. Safe offline mode active.",
+    );
     return;
   }
 
@@ -666,15 +740,16 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
       emailVerified: auth.currentUser?.emailVerified,
       isAnonymous: auth.currentUser?.isAnonymous,
       tenantId: auth.currentUser?.tenantId,
-      providerInfo: auth.currentUser?.providerData?.map(provider => ({
-        providerId: provider.providerId,
-        email: provider.email,
-      })) || []
+      providerInfo:
+        auth.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
     },
     operationType,
-    path
+    path,
   };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  console.error("Firestore Error: ", JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
 }
 
@@ -716,8 +791,8 @@ export async function ensureFirebaseAuth(): Promise<string | null> {
   if (auth.currentUser) {
     return auth.currentUser.uid;
   }
-  
-  const isForceLoggedOut = safeLocalStorage.getItem('force_logged_out') === 'true';
+
+  const isForceLoggedOut = safeLocalStorage.getItem("force_logged_out") === "true";
 
   if (!isForceLoggedOut) {
     try {
@@ -732,15 +807,15 @@ export async function ensureFirebaseAuth(): Promise<string | null> {
             const cred = await signInWithEmailAndPassword(auth, email, password);
             return cred.user.uid;
           } catch (e) {
-            console.warn('Silent re-auth with primary email failed:', e);
+            console.warn("Silent re-auth with primary email failed:", e);
           }
         }
       }
-    } catch(e) {
-      console.warn('Could not read Dexie during auth check:', e);
+    } catch (e) {
+      console.warn("Could not read Dexie during auth check:", e);
     }
 
-    const savedUserStr = safeLocalStorage.getItem('minha_banca_user');
+    const savedUserStr = safeLocalStorage.getItem("minha_banca_user");
     if (savedUserStr) {
       try {
         const parsed = JSON.parse(savedUserStr);
@@ -752,7 +827,7 @@ export async function ensureFirebaseAuth(): Promise<string | null> {
             const cred = await signInWithEmailAndPassword(auth, email, password);
             return cred.user.uid;
           } catch (e) {
-            console.warn('Silent re-auth with saved localStorage user failed:', e);
+            console.warn("Silent re-auth with saved localStorage user failed:", e);
           }
         }
       } catch (e) {}
@@ -766,7 +841,7 @@ export async function ensureFirebaseAuth(): Promise<string | null> {
     const anonCred = await signInAnonymously(auth);
     return anonCred.user.uid;
   } catch (anonErr) {
-    console.warn('Anonymous auth fallback error:', anonErr);
+    console.warn("Anonymous auth fallback error:", anonErr);
     return null;
   }
 }
@@ -781,18 +856,18 @@ export function setupRecaptcha(containerId: string): RecaptchaVerifier {
     try {
       recaptchaVerifierInstance.clear();
     } catch (e) {
-      console.warn('Error clearing previous recaptcha verifier:', e);
+      console.warn("Error clearing previous recaptcha verifier:", e);
     }
   }
 
   recaptchaVerifierInstance = new RecaptchaVerifier(auth, containerId, {
-    size: 'invisible',
+    size: "invisible",
     callback: () => {
-      console.log('reCAPTCHA solved.');
+      console.log("reCAPTCHA solved.");
     },
-    'expired-callback': () => {
-      console.warn('reCAPTCHA expired.');
-    }
+    "expired-callback": () => {
+      console.warn("reCAPTCHA expired.");
+    },
   });
 
   return recaptchaVerifierInstance;
@@ -801,13 +876,16 @@ export function setupRecaptcha(containerId: string): RecaptchaVerifier {
 /**
  * Sends a real SMS verification code using Firebase Phone Auth.
  */
-export async function sendSMSVerification(phone: string, containerId: string): Promise<ConfirmationResult> {
+export async function sendSMSVerification(
+  phone: string,
+  containerId: string,
+): Promise<ConfirmationResult> {
   const verifier = setupRecaptcha(containerId);
   try {
     const confirmationResult = await signInWithPhoneNumber(auth, phone, verifier);
     return confirmationResult;
   } catch (error) {
-    console.error('Error in sendSMSVerification:', error);
+    console.error("Error in sendSMSVerification:", error);
     throw error;
   }
 }
@@ -847,7 +925,12 @@ export async function getDocWithTimeout(docRef: any, timeoutMs = 5000): Promise<
  * If the server ACK takes longer than timeoutMs, local persistence holds the mutation queue,
  * and the promise resolves so the UI is never blocked.
  */
-export async function setDocWithTimeout(docRef: any, data: any, options?: any, timeoutMs = 12000): Promise<void> {
+export async function setDocWithTimeout(
+  docRef: any,
+  data: any,
+  options?: any,
+  timeoutMs = 12000,
+): Promise<void> {
   let timer: any = null;
   const timeoutPromise = new Promise<boolean>((resolve) => {
     timer = setTimeout(() => resolve(true), timeoutMs);
@@ -855,13 +938,12 @@ export async function setDocWithTimeout(docRef: any, data: any, options?: any, t
 
   try {
     const setPromise = options ? setDoc(docRef, data, options) : setDoc(docRef, data);
-    const timedOut = await Promise.race([
-      setPromise.then(() => false),
-      timeoutPromise
-    ]);
+    const timedOut = await Promise.race([setPromise.then(() => false), timeoutPromise]);
     if (timer) clearTimeout(timer);
     if (timedOut) {
-      console.warn(`[FIRESTORE_WRITE_TIMEOUT] setDoc took >${timeoutMs}ms for path: ${docRef.path}. Continuing via local cache mutation queue.`);
+      console.warn(
+        `[FIRESTORE_WRITE_TIMEOUT] setDoc took >${timeoutMs}ms for path: ${docRef.path}. Continuing via local cache mutation queue.`,
+      );
     }
   } catch (err) {
     if (timer) clearTimeout(timer);
@@ -902,7 +984,9 @@ export async function getDocsWithTimeout(q: any, timeoutMs = 5000): Promise<any>
  * Verifies if an account exists locally in Dexie or in remote Firestore.
  * Now uses phone_mappings to ensure absolute phone number uniqueness.
  */
-export async function checkAccountExists(phone: string): Promise<{ exists: boolean; local: boolean; firestore: boolean }> {
+export async function checkAccountExists(
+  phone: string,
+): Promise<{ exists: boolean; local: boolean; firestore: boolean }> {
   if (!phone) {
     return { exists: false, local: false, firestore: false };
   }
@@ -912,16 +996,16 @@ export async function checkAccountExists(phone: string): Promise<{ exists: boole
     // 1. Check local Dexie first (checking all phone variations)
     let localUser = null;
     for (const pVar of phoneVars) {
-      localUser = await dexieDb.users.where('phone').equals(pVar).first();
+      localUser = await dexieDb.users.where("phone").equals(pVar).first();
       if (localUser) break;
     }
-    
+
     const canonicalPhone = canonicalizePhone(phone);
     if (isAdmin(canonicalPhone)) {
       return {
         exists: true,
         local: !!localUser,
-        firestore: true
+        firestore: true,
       };
     }
 
@@ -930,23 +1014,23 @@ export async function checkAccountExists(phone: string): Promise<{ exists: boole
       try {
         await ensureFirebaseAuth();
       } catch (authErr) {
-        console.warn('Silent auth failed during account check:', authErr);
+        console.warn("Silent auth failed during account check:", authErr);
       }
     }
 
     let firestoreUserExists = false;
-    
+
     try {
       // Check phone_mappings for all phone variations concurrently with timeout
       const mappingSnaps = await Promise.all(
         phoneVars.map(async (pVar) => {
           try {
-            const phoneMappingRef = doc(db, 'phone_mappings', pVar);
+            const phoneMappingRef = doc(db, "phone_mappings", pVar);
             const mappingSnap = await getDocWithTimeout(phoneMappingRef, 15000);
             if (mappingSnap && mappingSnap.exists()) return { pVar, snap: mappingSnap };
           } catch {}
           return null;
-        })
+        }),
       );
       const matchedMappingVar = mappingSnaps.find(Boolean);
 
@@ -955,11 +1039,14 @@ export async function checkAccountExists(phone: string): Promise<{ exists: boole
         const linkedUid = matchedMappingVar.snap.data()?.uid;
         if (linkedUid) {
           try {
-            const userDocRef = doc(db, 'users', linkedUid);
+            const userDocRef = doc(db, "users", linkedUid);
             const userSnap = await getDocWithTimeout(userDocRef, 4000);
             if (userSnap && userSnap.exists()) {
               firestoreUserExists = true;
-              logPinEvent('checkAccountExists found account in phone_mappings with valid profile', { searchedPhone: phone, matchedPhoneVar: matchedMappingVar.pVar });
+              logPinEvent("checkAccountExists found account in phone_mappings with valid profile", {
+                searchedPhone: phone,
+                matchedPhoneVar: matchedMappingVar.pVar,
+              });
             } else {
               // Even if user doc doesn't exist, mapping exists and is valid
               firestoreUserExists = true;
@@ -968,48 +1055,54 @@ export async function checkAccountExists(phone: string): Promise<{ exists: boole
             // Reading /users/{linkedUid} when unauthenticated throws PERMISSION_DENIED.
             // Since phone_mappings/{pVar} exists and has a linkedUid, the account DOES exist in Firestore!
             firestoreUserExists = true;
-            logPinEvent('checkAccountExists mapping exists (unauthenticated profile check bypassed)', { searchedPhone: phone, linkedUid });
+            logPinEvent(
+              "checkAccountExists mapping exists (unauthenticated profile check bypassed)",
+              { searchedPhone: phone, linkedUid },
+            );
           }
         } else {
-           firestoreUserExists = true; // Fallback if no uid in mapping
+          firestoreUserExists = true; // Fallback if no uid in mapping
         }
-      } 
-      
+      }
+
       if (!firestoreUserExists) {
         // If not found in mappings, also check legacy users/ collection for all phone variations concurrently
         const legacySnaps = await Promise.all(
           phoneVars.map(async (pVar) => {
             try {
               // Check if doc ID is the phone number
-              const userDocRef = doc(db, 'users', pVar);
+              const userDocRef = doc(db, "users", pVar);
               const userSnap = await getDocWithTimeout(userDocRef, 15000);
               if (userSnap && userSnap.exists()) return pVar;
-  
+
               // Also query by phone field
-              const q = query(collection(db, 'users'), where('phone', '==', pVar), limit(1));
+              const q = query(collection(db, "users"), where("phone", "==", pVar), limit(1));
               const qSnap = await getDocsWithTimeout(q, 15000);
               if (qSnap && !qSnap.empty) return pVar;
             } catch {}
             return null;
-          })
+          }),
         );
         const matchedLegacyVar = legacySnaps.find(Boolean);
         if (matchedLegacyVar) {
           firestoreUserExists = true;
-          logPinEvent('checkAccountExists found account in legacy users collection', { searchedPhone: phone, matchedPhoneVar: matchedLegacyVar });
+          logPinEvent("checkAccountExists found account in legacy users collection", {
+            searchedPhone: phone,
+            matchedPhoneVar: matchedLegacyVar,
+          });
         }
       }
     } catch (err) {
-      console.warn('Firestore discovery failed (likely permission or network):', err);
+      console.warn("Firestore discovery failed (likely permission or network):", err);
     }
-    
+
     return {
       exists: !!localUser || firestoreUserExists,
       local: !!localUser,
-      firestore: firestoreUserExists
+      firestore: firestoreUserExists,
     };
   } catch (err) {
-    console.error('Critical error in checkAccountExists:', err);
+    console.error("Critical error in checkAccountExists:", err);
     return { exists: false, local: false, firestore: false };
   }
 }
@@ -1018,9 +1111,15 @@ export async function checkAccountExists(phone: string): Promise<{ exists: boole
  * Automatically migrates, links, and synchronizes accounts verified via phone authentication.
  * Uses UID-based paths for absolute data isolation as requested.
  */
-export async function completePhoneAuthLoginOrMigration(phone: string, firebaseUid: string, _allowRestoration: boolean = false, pin?: string, preferredUid?: string): Promise<{ success: boolean; user: any, error?: string }> {
+export async function completePhoneAuthLoginOrMigration(
+  phone: string,
+  firebaseUid: string,
+  _allowRestoration: boolean = false,
+  pin?: string,
+  preferredUid?: string,
+): Promise<{ success: boolean; user: any; error?: string }> {
   try {
-    triggerProcessing('Sincronizando conta e dados...', 2500);
+    triggerProcessing("Sincronizando conta e dados...", 2500);
 
     // Wait for auth state to update if not already matching
     if (!auth.currentUser || auth.currentUser.uid !== firebaseUid) {
@@ -1040,10 +1139,10 @@ export async function completePhoneAuthLoginOrMigration(phone: string, firebaseU
     let serverAuthoritativeUser: any = null;
     let serverResolvedUid = preferredUid || firebaseUid;
     try {
-      const sRes = await fetch('/api/get-user-profile', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone, uid: firebaseUid, pin })
+      const sRes = await fetch("/api/get-user-profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone, uid: firebaseUid, pin }),
       });
       if (sRes.ok) {
         const sData: any = await sRes.json();
@@ -1055,7 +1154,7 @@ export async function completePhoneAuthLoginOrMigration(phone: string, firebaseU
         }
       }
     } catch (srvCheckErr) {
-      console.warn('Initial server authoritative profile check non-fatal:', srvCheckErr);
+      console.warn("Initial server authoritative profile check non-fatal:", srvCheckErr);
     }
 
     const phonesMatch = (p1?: string, p2?: string): boolean => {
@@ -1068,15 +1167,23 @@ export async function completePhoneAuthLoginOrMigration(phone: string, firebaseU
       return d1.endsWith(d2) || d2.endsWith(d1);
     };
 
-    if (serverAuthoritativeUser && (serverAuthoritativeUser.phone || serverAuthoritativeUser.fullName)) {
+    if (
+      serverAuthoritativeUser &&
+      (serverAuthoritativeUser.phone || serverAuthoritativeUser.fullName)
+    ) {
       if (!serverAuthoritativeUser.phone || phonesMatch(phone, serverAuthoritativeUser.phone)) {
         const targetUid = serverResolvedUid || serverAuthoritativeUser.firebaseUid || firebaseUid;
-        const resolvedProfile = { ...serverAuthoritativeUser, phone: canonicalizePhone(phone), firebaseUid: targetUid, isNew: false };
+        const resolvedProfile = {
+          ...serverAuthoritativeUser,
+          phone: canonicalizePhone(phone),
+          firebaseUid: targetUid,
+          isNew: false,
+        };
         invalidateCanonicalUidCache();
 
         // Ensure local Dexie has this user
         try {
-          const existingLocal = await dexieDb.users.where('firebaseUid').equals(targetUid).first();
+          const existingLocal = await dexieDb.users.where("firebaseUid").equals(targetUid).first();
           if (!existingLocal) {
             await dexieDb.users.add(resolvedProfile);
           } else {
@@ -1084,14 +1191,16 @@ export async function completePhoneAuthLoginOrMigration(phone: string, firebaseU
           }
         } catch (e) {}
 
-        safeLocalStorage.setItem('minha_banca_user', JSON.stringify(resolvedProfile));
-        
+        safeLocalStorage.setItem("minha_banca_user", JSON.stringify(resolvedProfile));
+
         // Pull data from cloud if needed
         pullDataFromCloud(targetUid).catch(() => {});
 
         return { success: true, user: resolvedProfile };
       } else {
-        console.warn(`[LoginMigration] Discarding foreign server profile for phone ${serverAuthoritativeUser.phone} (requested: ${phone})`);
+        console.warn(
+          `[LoginMigration] Discarding foreign server profile for phone ${serverAuthoritativeUser.phone} (requested: ${phone})`,
+        );
         serverAuthoritativeUser = null;
       }
     }
@@ -1099,7 +1208,7 @@ export async function completePhoneAuthLoginOrMigration(phone: string, firebaseU
     // 1. Link Phone to UID or fetch existing link
     const canonicalPhone = canonicalizePhone(phone);
     const phoneVars = getPhoneVariations(canonicalPhone);
-    const mappingRef = doc(db, 'phone_mappings', canonicalPhone);
+    const mappingRef = doc(db, "phone_mappings", canonicalPhone);
     let mappingSnap: any = null;
     let matchedPhoneVar = canonicalPhone;
 
@@ -1107,21 +1216,21 @@ export async function completePhoneAuthLoginOrMigration(phone: string, firebaseU
     const mappingResults = await Promise.all(
       phoneVars.map(async (pVar) => {
         try {
-          const mRef = doc(db, 'phone_mappings', pVar);
+          const mRef = doc(db, "phone_mappings", pVar);
           const snap = await getDocWithTimeout(mRef, 15000);
           if (snap && snap.exists()) return { pVar, snap };
         } catch (err) {
-          console.warn('Failed to read phone mapping for variation:', pVar, err);
+          console.warn("Failed to read phone mapping for variation:", pVar, err);
         }
         return null;
-      })
+      }),
     );
     const foundMapping = mappingResults.find(Boolean);
     if (foundMapping) {
       mappingSnap = foundMapping.snap;
       matchedPhoneVar = foundMapping.pVar;
     }
-    
+
     let targetUid = preferredUid || firebaseUid;
     let isMigrationNeeded = false;
 
@@ -1129,10 +1238,17 @@ export async function completePhoneAuthLoginOrMigration(phone: string, firebaseU
       const mapData = mappingSnap.data();
       const linkedUid = mapData.uid;
       const mapPhone = mapData.phone;
-      if (linkedUid && !linkedUid.startsWith('+') && isNaN(Number(linkedUid)) && !linkedUid.startsWith('demo-uid-')) {
+      if (
+        linkedUid &&
+        !linkedUid.startsWith("+") &&
+        isNaN(Number(linkedUid)) &&
+        !linkedUid.startsWith("demo-uid-")
+      ) {
         if (!mapPhone || phonesMatch(phone, mapPhone)) {
           targetUid = linkedUid;
-          console.log(`[Identity] Phone ${canonicalPhone} has immutable canonical UID: ${targetUid}`);
+          console.log(
+            `[Identity] Phone ${canonicalPhone} has immutable canonical UID: ${targetUid}`,
+          );
         }
       }
     }
@@ -1140,28 +1256,41 @@ export async function completePhoneAuthLoginOrMigration(phone: string, firebaseU
     // IMMUTABILITY & CONVERGENCE RULE:
     // Ensure all variations point to targetUid (the canonical UID for this account)
     Promise.all(
-      phoneVars.map(pVar =>
-        setDoc(doc(db, 'phone_mappings', pVar), {
-          uid: targetUid,
-          phone: canonicalPhone,
-          pin: pin || '',
-          canonical: true,
-          updatedAt: Date.now()
-        }, { merge: true }).catch(e =>
-          console.warn('Could not set phone mapping for variation:', pVar, e)
-        )
-      )
+      phoneVars.map((pVar) =>
+        setDoc(
+          doc(db, "phone_mappings", pVar),
+          {
+            uid: targetUid,
+            phone: canonicalPhone,
+            pin: pin || "",
+            canonical: true,
+            updatedAt: Date.now(),
+          },
+          { merge: true },
+        ).catch((e) => console.warn("Could not set phone mapping for variation:", pVar, e)),
+      ),
     ).catch(() => {});
 
     // 2. Check UID-based profile in Firestore across candidate UIDs strictly matching this user
     let userDocSnap: any = null;
-    const curEmail = auth.currentUser?.email || '';
-    const curPhone = auth.currentUser?.phoneNumber || (curEmail.includes('@minhabanca.app') ? curEmail.split('@')[0] : '');
+    const curEmail = auth.currentUser?.email || "";
+    const curPhone =
+      auth.currentUser?.phoneNumber ||
+      (curEmail.includes("@minhabanca.app") ? curEmail.split("@")[0] : "");
     const isCurAuthMatching = !curPhone || phonesMatch(phone, curPhone);
-    const candidateUids = Array.from(new Set([preferredUid, targetUid, firebaseUid, isCurAuthMatching ? auth.currentUser?.uid : null].filter(Boolean)));
+    const candidateUids = Array.from(
+      new Set(
+        [
+          preferredUid,
+          targetUid,
+          firebaseUid,
+          isCurAuthMatching ? auth.currentUser?.uid : null,
+        ].filter(Boolean),
+      ),
+    );
     for (const cUid of candidateUids) {
       try {
-        const userDocRef = doc(db, 'users', cUid as string);
+        const userDocRef = doc(db, "users", cUid as string);
         const snap = await getDocWithTimeout(userDocRef, 15000);
         if (snap && snap.exists()) {
           const sData = snap.data();
@@ -1171,7 +1300,9 @@ export async function completePhoneAuthLoginOrMigration(phone: string, firebaseU
             targetUid = cUid as string;
             break;
           } else {
-            console.warn(`[LoginMigration] Discarding foreign doc at UID ${cUid} with phone ${sPhone} for login phone ${phone}`);
+            console.warn(
+              `[LoginMigration] Discarding foreign doc at UID ${cUid} with phone ${sPhone} for login phone ${phone}`,
+            );
           }
         }
       } catch (err) {
@@ -1182,18 +1313,33 @@ export async function completePhoneAuthLoginOrMigration(phone: string, firebaseU
     let userData: any = null;
 
     // Use findAndMergeAuthoritativeUserProfile to assemble candidate user data across cloud and local storage
-    const { findAndMergeAuthoritativeUserProfile } = await import('./services/profileService');
+    const { findAndMergeAuthoritativeUserProfile } = await import("./services/profileService");
     const authoritativeProfile = await findAndMergeAuthoritativeUserProfile(targetUid, phone, pin);
 
     if (authoritativeProfile && (authoritativeProfile.phone || authoritativeProfile.fullName)) {
       if (authoritativeProfile.phone && !phonesMatch(phone, authoritativeProfile.phone)) {
-        console.error(`[LoginMigration] Authoritative profile phone mismatch: ${authoritativeProfile.phone} vs login ${phone}`);
-        return { success: false, user: null, error: 'Inconsistência de dados: a conta não corresponde ao número de telefone autenticado.' };
+        console.error(
+          `[LoginMigration] Authoritative profile phone mismatch: ${authoritativeProfile.phone} vs login ${phone}`,
+        );
+        return {
+          success: false,
+          user: null,
+          error:
+            "Inconsistência de dados: a conta não corresponde ao número de telefone autenticado.",
+        };
       }
-      if (authoritativeProfile.firebaseUid && !authoritativeProfile.firebaseUid.startsWith('+') && !authoritativeProfile.firebaseUid.startsWith('demo-uid-')) {
+      if (
+        authoritativeProfile.firebaseUid &&
+        !authoritativeProfile.firebaseUid.startsWith("+") &&
+        !authoritativeProfile.firebaseUid.startsWith("demo-uid-")
+      ) {
         targetUid = authoritativeProfile.firebaseUid;
       }
-      const resolvedProfile = { ...authoritativeProfile, phone: canonicalPhone, firebaseUid: targetUid };
+      const resolvedProfile = {
+        ...authoritativeProfile,
+        phone: canonicalPhone,
+        firebaseUid: targetUid,
+      };
       invalidateCanonicalUidCache();
 
       // On new devices where local database is empty, await cloud pull so the dashboard immediately contains products & sales
@@ -1202,14 +1348,14 @@ export async function completePhoneAuthLoginOrMigration(phone: string, firebaseU
         try {
           await Promise.race([
             pullDataFromCloud(targetUid, true),
-            new Promise(res => setTimeout(res, 8000))
+            new Promise((res) => setTimeout(res, 8000)),
           ]);
         } catch (pullErr) {
-          console.warn('Initial cloud pull during login had non-fatal error:', pullErr);
+          console.warn("Initial cloud pull during login had non-fatal error:", pullErr);
         }
       } else {
-        pullDataFromCloud(targetUid).catch(err => {
-          console.warn('Background pull from cloud during login encountered non-fatal issue:', err);
+        pullDataFromCloud(targetUid).catch((err) => {
+          console.warn("Background pull from cloud during login encountered non-fatal issue:", err);
         });
       }
 
@@ -1223,19 +1369,19 @@ export async function completePhoneAuthLoginOrMigration(phone: string, firebaseU
       const legacyResults = await Promise.all(
         phoneVars.map(async (pVar) => {
           try {
-            const legacyDocRef = doc(db, 'users', pVar);
+            const legacyDocRef = doc(db, "users", pVar);
             const snap = await getDocWithTimeout(legacyDocRef, 15000);
             if (snap && snap.exists()) return { pVar, snap };
           } catch (err) {
-            console.warn('Failed to check legacy profile variation:', pVar, err);
+            console.warn("Failed to check legacy profile variation:", pVar, err);
           }
           return null;
-        })
+        }),
       );
       const foundLegacy = legacyResults.find(Boolean);
-      
+
       if (foundLegacy) {
-        console.log('Legacy phone-based profile found. Preparing for migration...');
+        console.log("Legacy phone-based profile found. Preparing for migration...");
         const legacyData = foundLegacy.snap.data();
         matchedPhoneVar = foundLegacy.pVar;
         userData = { ...legacyData, firebaseUid: firebaseUid };
@@ -1246,24 +1392,24 @@ export async function completePhoneAuthLoginOrMigration(phone: string, firebaseU
         const queryResults = await Promise.all(
           phoneVars.map(async (pVar) => {
             try {
-              const q = query(collection(db, 'users'), where('phone', '==', pVar), limit(1));
+              const q = query(collection(db, "users"), where("phone", "==", pVar), limit(1));
               const qSnap = await getDocsWithTimeout(q, 15000);
               if (qSnap && !qSnap.empty) return qSnap;
             } catch (err) {
-              console.warn('Fallback query failed for variation:', pVar, err);
+              console.warn("Fallback query failed for variation:", pVar, err);
             }
             return null;
-          })
+          }),
         );
         const foundQSnap = queryResults.find(Boolean);
         if (foundQSnap) {
-          console.log('Unmapped UID-based profile found via query. Fixing mapping...');
+          console.log("Unmapped UID-based profile found via query. Fixing mapping...");
           userData = foundQSnap.docs[0].data();
           targetUid = foundQSnap.docs[0].id;
           isMigrationNeeded = targetUid !== firebaseUid;
-          
-          setDoc(mappingRef, { uid: targetUid }).catch(e =>
-            console.warn('Could not fix mapping during recovery:', e)
+
+          setDoc(mappingRef, { uid: targetUid }).catch((e) =>
+            console.warn("Could not fix mapping during recovery:", e),
           );
         }
       }
@@ -1272,10 +1418,10 @@ export async function completePhoneAuthLoginOrMigration(phone: string, firebaseU
     // Server-side Admin DB authoritative fallback if client queries missed
     if (!userData) {
       try {
-        const profileRes = await fetch('/api/get-user-profile', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ phone, uid: targetUid || firebaseUid, pin })
+        const profileRes = await fetch("/api/get-user-profile", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ phone, uid: targetUid || firebaseUid, pin }),
         });
         if (profileRes.ok) {
           const profileData: any = await profileRes.json();
@@ -1284,40 +1430,43 @@ export async function completePhoneAuthLoginOrMigration(phone: string, firebaseU
             if (profileData.uid) {
               targetUid = profileData.uid;
             }
-            console.log('[completePhoneAuthLoginOrMigration] Profile resolved via server Admin DB fallback:', targetUid);
+            console.log(
+              "[completePhoneAuthLoginOrMigration] Profile resolved via server Admin DB fallback:",
+              targetUid,
+            );
           }
         }
       } catch (srvErr) {
-        console.warn('Backend get-user-profile fallback error:', srvErr);
+        console.warn("Backend get-user-profile fallback error:", srvErr);
       }
     }
 
     // 3. Check local Dexie user (across all phone variations and UIDs)
     let localUser: any = null;
     for (const pVar of phoneVars) {
-      localUser = await dexieDb.users.where('phone').equals(pVar).first();
+      localUser = await dexieDb.users.where("phone").equals(pVar).first();
       if (localUser) break;
     }
     if (!localUser && targetUid) {
-      localUser = await dexieDb.users.where('firebaseUid').equals(targetUid).first();
+      localUser = await dexieDb.users.where("firebaseUid").equals(targetUid).first();
     }
 
     if (userData) {
       if (pin) {
-        const pinCheck = comparePins(pin, userData.pin, 'Complete Phone Auth Migration');
-        if (!pinCheck.match && pinCheck.cleanStored !== '') {
-          logPinEvent('Updating Outdated Firestore PIN during Auth Sync', {
+        const pinCheck = comparePins(pin, userData.pin, "Complete Phone Auth Migration");
+        if (!pinCheck.match && pinCheck.cleanStored !== "") {
+          logPinEvent("Updating Outdated Firestore PIN during Auth Sync", {
             phone,
             targetUid,
             cleanInput: pinCheck.cleanInput,
-            cleanStored: pinCheck.cleanStored
+            cleanStored: pinCheck.cleanStored,
           });
           try {
-            const userDocRef = doc(db, 'users', targetUid);
+            const userDocRef = doc(db, "users", targetUid);
             await setDoc(userDocRef, { pin: pinCheck.cleanInput }, { merge: true });
             userData.pin = pinCheck.cleanInput;
           } catch (pinSyncErr) {
-            console.warn('Could not update Firestore PIN during migration:', pinSyncErr);
+            console.warn("Could not update Firestore PIN during migration:", pinSyncErr);
           }
         }
       }
@@ -1334,80 +1483,110 @@ export async function completePhoneAuthLoginOrMigration(phone: string, firebaseU
         lastCancellationReason: userData.lastCancellationReason,
         lastCancelledAt: userData.lastCancelledAt,
         isCancelled: userData.isCancelled,
-        fullName: userData.fullName || localUser?.fullName || '',
-        shopName: userData.shopName || localUser?.shopName || '',
+        fullName: userData.fullName || localUser?.fullName || "",
+        shopName: userData.shopName || localUser?.shopName || "",
         phone: userData.phone || phone,
-        pin: userData.pin || pin || localUser?.pin || '',
-        country: (userData.phone || phone)?.startsWith('+55') ? 'BR' : (userData.country || localUser?.country || 'MZ'),
+        pin: userData.pin || pin || localUser?.pin || "",
+        country: (userData.phone || phone)?.startsWith("+55")
+          ? "BR"
+          : userData.country || localUser?.country || "MZ",
         firebaseUid: targetUid,
         avatarId: Number(userData.avatarId) || Number(localUser?.avatarId) || 1,
-        avatarPhoto: userData.avatarPhoto || localUser?.avatarPhoto || '',
+        avatarPhoto: userData.avatarPhoto || localUser?.avatarPhoto || "",
         onboardingAnswers: userData.onboardingAnswers || localUser?.onboardingAnswers || {},
-        createdAt: userData.createdAt ? parseDateSafe(userData.createdAt) : (localUser?.createdAt || new Date()),
+        createdAt: userData.createdAt
+          ? parseDateSafe(userData.createdAt)
+          : localUser?.createdAt || new Date(),
         blocked: userData.blocked || localUser?.blocked || false,
-        blockedReason: userData.blockedReason || localUser?.blockedReason || '',
-        blockedAt: userData.blockedAt || localUser?.blockedAt || '',
+        blockedReason: userData.blockedReason || localUser?.blockedReason || "",
+        blockedAt: userData.blockedAt || localUser?.blockedAt || "",
         subscriptionPlan: userData.subscriptionPlan || localUser?.subscriptionPlan || null,
         subscriptionStatus: userData.subscriptionStatus || localUser?.subscriptionStatus || null,
-        subscriptionExpiresAt: userData.subscriptionExpiresAt || localUser?.subscriptionExpiresAt || null,
-        usedTestCode: userData.usedTestCode !== undefined ? userData.usedTestCode : (localUser?.usedTestCode || false),
-        ownerName: userData.ownerName || localUser?.ownerName || '',
-        bancaPhone: userData.bancaPhone || localUser?.bancaPhone || '',
-        bancaAddress: userData.bancaAddress || localUser?.bancaAddress || '',
-        bancaTaxId: userData.bancaTaxId || localUser?.bancaTaxId || '',
-        receiptMessage: userData.receiptMessage || localUser?.receiptMessage || '',
-        partnerCode: userData.partnerCode || localUser?.partnerCode || '',
+        subscriptionExpiresAt:
+          userData.subscriptionExpiresAt || localUser?.subscriptionExpiresAt || null,
+        usedTestCode:
+          userData.usedTestCode !== undefined
+            ? userData.usedTestCode
+            : localUser?.usedTestCode || false,
+        ownerName: userData.ownerName || localUser?.ownerName || "",
+        bancaPhone: userData.bancaPhone || localUser?.bancaPhone || "",
+        bancaAddress: userData.bancaAddress || localUser?.bancaAddress || "",
+        bancaTaxId: userData.bancaTaxId || localUser?.bancaTaxId || "",
+        receiptMessage: userData.receiptMessage || localUser?.receiptMessage || "",
+        partnerCode: userData.partnerCode || localUser?.partnerCode || "",
         partnerCodeAliases: userData.partnerCodeAliases || localUser?.partnerCodeAliases || [],
-        primaryColor: userData.primaryColor || localUser?.primaryColor || 'cinza',
-        theme: userData.theme || localUser?.theme || 'light',
-        preferencesUpdatedAt: Number(userData.preferencesUpdatedAt) || Number(localUser?.preferencesUpdatedAt) || 0,
-        lilasBalance: Number(userData.lilasBalance !== undefined ? userData.lilasBalance : (localUser?.lilasBalance || 0)),
-        lilasTotalEarned: Number(userData.lilasTotalEarned !== undefined ? userData.lilasTotalEarned : (localUser?.lilasTotalEarned || 0)),
-        lilasTotalSpent: Number(userData.lilasTotalSpent !== undefined ? userData.lilasTotalSpent : (localUser?.lilasTotalSpent || 0)),
-        lilasCountry: userData.lilasCountry || localUser?.lilasCountry || ((userData.phone || phone)?.startsWith('+55') ? 'BR' : 'MZ'),
+        primaryColor: userData.primaryColor || localUser?.primaryColor || "cinza",
+        theme: userData.theme || localUser?.theme || "light",
+        preferencesUpdatedAt:
+          Number(userData.preferencesUpdatedAt) || Number(localUser?.preferencesUpdatedAt) || 0,
+        lilasBalance: Number(
+          userData.lilasBalance !== undefined
+            ? userData.lilasBalance
+            : localUser?.lilasBalance || 0,
+        ),
+        lilasTotalEarned: Number(
+          userData.lilasTotalEarned !== undefined
+            ? userData.lilasTotalEarned
+            : localUser?.lilasTotalEarned || 0,
+        ),
+        lilasTotalSpent: Number(
+          userData.lilasTotalSpent !== undefined
+            ? userData.lilasTotalSpent
+            : localUser?.lilasTotalSpent || 0,
+        ),
+        lilasCountry:
+          userData.lilasCountry ||
+          localUser?.lilasCountry ||
+          ((userData.phone || phone)?.startsWith("+55") ? "BR" : "MZ"),
         lilasUpdatedAt: Number(userData.lilasUpdatedAt) || Number(localUser?.lilasUpdatedAt) || 0,
-        updatedAt: Number(userData.updatedAt) || Number(localUser?.updatedAt) || Date.now()
+        updatedAt: Number(userData.updatedAt) || Number(localUser?.updatedAt) || Date.now(),
       };
 
       // Guarantee every user account has a permanent valid partner code, regardless of subscription plan
-      if (!userProfile.partnerCode || !userProfile.partnerCode.startsWith('MB-')) {
+      if (!userProfile.partnerCode || !userProfile.partnerCode.startsWith("MB-")) {
         const guaranteed = getGuaranteedPartnerCode({
           phone: userProfile.phone || phone,
           shopName: userProfile.shopName,
           fullName: userProfile.fullName,
-          partnerCode: userProfile.partnerCode
+          partnerCode: userProfile.partnerCode,
         });
         userProfile.partnerCode = guaranteed;
 
         // Persist partnerCode to Firestore user document asynchronously
-        setDoc(doc(db, 'users', targetUid), { partnerCode: guaranteed }, { merge: true }).catch(() => {});
-        setDoc(doc(db, 'partner_codes', guaranteed), {
-          uid: targetUid,
-          partnerCode: guaranteed,
-          phone: userProfile.phone || phone,
-          fullName: userProfile.fullName || '',
-          shopName: userProfile.shopName || '',
-          createdAt: new Date().toISOString()
-        }, { merge: true }).catch(() => {});
+        setDoc(doc(db, "users", targetUid), { partnerCode: guaranteed }, { merge: true }).catch(
+          () => {},
+        );
+        setDoc(
+          doc(db, "partner_codes", guaranteed),
+          {
+            uid: targetUid,
+            partnerCode: guaranteed,
+            phone: userProfile.phone || phone,
+            fullName: userProfile.fullName || "",
+            shopName: userProfile.shopName || "",
+            createdAt: new Date().toISOString(),
+          },
+          { merge: true },
+        ).catch(() => {});
 
         // Register in server registry
         try {
-          fetch('/api/register-partner-code', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+          fetch("/api/register-partner-code", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               partnerCode: guaranteed,
               uid: targetUid,
               phone: userProfile.phone || phone,
-              fullName: userProfile.fullName || '',
-              shopName: userProfile.shopName || ''
-            })
+              fullName: userProfile.fullName || "",
+              shopName: userProfile.shopName || "",
+            }),
           }).catch(() => {});
         } catch (_) {}
       }
 
       // Save user profile immediately to Dexie & safeLocalStorage for instant login completion
-      const existingLocal = await dexieDb.users.where('phone').equals(phone).first();
+      const existingLocal = await dexieDb.users.where("phone").equals(phone).first();
       if (existingLocal) {
         await dexieDb.users.update(existingLocal.id!, userProfile);
         userProfile.id = existingLocal.id;
@@ -1416,7 +1595,7 @@ export async function completePhoneAuthLoginOrMigration(phone: string, firebaseU
         userProfile.id = newId;
       }
 
-      safeLocalStorage.setItem('minha_banca_user', JSON.stringify(userProfile));
+      safeLocalStorage.setItem("minha_banca_user", JSON.stringify(userProfile));
       invalidateCanonicalUidCache();
 
       // On new devices where local database is empty, await cloud pull so the dashboard immediately contains products & sales
@@ -1425,29 +1604,32 @@ export async function completePhoneAuthLoginOrMigration(phone: string, firebaseU
         try {
           await Promise.race([
             pullDataFromCloud(targetUid, true),
-            new Promise(res => setTimeout(res, 8000))
+            new Promise((res) => setTimeout(res, 8000)),
           ]);
         } catch (pullErr) {
-          console.warn('Initial cloud pull during login had non-fatal error:', pullErr);
+          console.warn("Initial cloud pull during login had non-fatal error:", pullErr);
         }
       } else {
-        pullDataFromCloud(targetUid).catch(err => {
-          console.warn('Background pull from cloud during login encountered non-fatal issue:', err);
+        pullDataFromCloud(targetUid).catch((err) => {
+          console.warn("Background pull from cloud during login encountered non-fatal issue:", err);
         });
       }
 
       // If legacy migration was needed (from old unmapped/phone-doc format)
       if (isMigrationNeeded && targetUid !== firebaseUid) {
-        console.log('Migrating legacy data to canonical UID...', targetUid);
+        console.log("Migrating legacy data to canonical UID...", targetUid);
         try {
-          await setDoc(mappingRef, { uid: targetUid, phone, pin: pin || userProfile.pin }, { merge: true });
+          await setDoc(
+            mappingRef,
+            { uid: targetUid, phone, pin: pin || userProfile.pin },
+            { merge: true },
+          );
         } catch (e) {
-          console.warn('Could not update phone mapping:', e);
+          console.warn("Could not update phone mapping:", e);
         }
       }
 
       return { success: true, user: userProfile };
-
     } else if (localUser) {
       // Exist only locally - Create Firestore profile document at UID-path
       userData = {
@@ -1455,16 +1637,19 @@ export async function completePhoneAuthLoginOrMigration(phone: string, firebaseU
         shopName: localUser.shopName,
         phone: localUser.phone,
         pin: localUser.pin,
-        country: localUser.phone?.startsWith('+55') ? 'BR' : (localUser.country || 'MZ'),
+        country: localUser.phone?.startsWith("+55") ? "BR" : localUser.country || "MZ",
         avatarId: localUser.avatarId || 1,
-        avatarPhoto: localUser.avatarPhoto || '',
+        avatarPhoto: localUser.avatarPhoto || "",
         onboardingAnswers: localUser.onboardingAnswers || {},
-        createdAt: localUser.createdAt ? localUser.createdAt.toISOString() : new Date().toISOString(),
-        firebaseUid
+        createdAt: localUser.createdAt
+          ? localUser.createdAt.toISOString()
+          : new Date().toISOString(),
+        firebaseUid,
       };
 
       try {
-        const userDocRefForWrite = doc(db, "users", firebaseUid); await setDoc(userDocRefForWrite, userData);
+        const userDocRefForWrite = doc(db, "users", firebaseUid);
+        await setDoc(userDocRefForWrite, userData);
       } catch (err) {
         handleFirestoreError(err, OperationType.WRITE, `users/${firebaseUid}`);
       }
@@ -1474,31 +1659,33 @@ export async function completePhoneAuthLoginOrMigration(phone: string, firebaseU
     } else {
       const canonicalPhone = canonicalizePhone(phone);
       if (isAdmin(canonicalPhone)) {
-        console.log('[completePhoneAuthLoginOrMigration] Master admin account recognized, establishing admin session...');
+        console.log(
+          "[completePhoneAuthLoginOrMigration] Master admin account recognized, establishing admin session...",
+        );
         const adminProfile: any = {
-          fullName: 'Administrador Minha Banca',
-          shopName: 'Minha Banca',
+          fullName: "Administrador Minha Banca",
+          shopName: "Minha Banca",
           phone: canonicalPhone,
-          pin: pin || '0000',
-          country: canonicalPhone.startsWith('+55') ? 'BR' : 'MZ',
+          pin: pin || "0000",
+          country: canonicalPhone.startsWith("+55") ? "BR" : "MZ",
           firebaseUid: targetUid || firebaseUid,
           avatarId: 1,
-          avatarPhoto: '',
+          avatarPhoto: "",
           onboardingAnswers: {},
           createdAt: new Date(),
           blocked: false,
-          role: 'admin',
+          role: "admin",
           isAdmin: true,
-          subscriptionPlan: 'pro',
-          subscriptionStatus: 'active',
+          subscriptionPlan: "pro",
+          subscriptionStatus: "active",
           subscriptionExpiresAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
           usedTestCode: false,
-          ownerName: 'Administrador',
-          updatedAt: Date.now()
+          ownerName: "Administrador",
+          updatedAt: Date.now(),
         };
         const newId = await dexieDb.users.add(adminProfile);
         adminProfile.id = newId;
-        safeLocalStorage.setItem('minha_banca_user', JSON.stringify(adminProfile));
+        safeLocalStorage.setItem("minha_banca_user", JSON.stringify(adminProfile));
         invalidateCanonicalUidCache();
         return { success: true, user: adminProfile };
       }
@@ -1507,25 +1694,29 @@ export async function completePhoneAuthLoginOrMigration(phone: string, firebaseU
         return {
           success: false,
           user: null,
-          error: 'Limite temporário de operações no servidor (cota diária do Firebase atingida). Os dados existentes continuam seguros. Por favor, tente novamente mais tarde.'
+          error:
+            "Limite temporário de operações no servidor (cota diária do Firebase atingida). Os dados existentes continuam seguros. Por favor, tente novamente mais tarde.",
         };
       }
 
       // Completely new user - initialize basic profile
       // CRITICAL: Clear all residual data from previous users on this device for absolute isolation
-      console.log('Clearing residual local data for brand new user...');
+      console.log("Clearing residual local data for brand new user...");
       await clearAllData();
-      
+
       return { success: true, user: { phone, firebaseUid, isNew: true } };
     }
 
     // Get final user from Dexie
-    const finalLocalUser = await dexieDb.users.where('phone').equals(phone).first();
+    const finalLocalUser = await dexieDb.users.where("phone").equals(phone).first();
     return { success: true, user: finalLocalUser };
-
   } catch (error) {
-    console.error('Error in completePhoneAuthLoginOrMigration:', error);
-    return { success: false, user: null, error: error instanceof Error ? error.message : String(error) };
+    console.error("Error in completePhoneAuthLoginOrMigration:", error);
+    return {
+      success: false,
+      user: null,
+      error: error instanceof Error ? error.message : String(error),
+    };
   }
 }
 
@@ -1543,77 +1734,88 @@ export async function registerAccountInCloud(
   avatarPhoto?: string,
   referredByPartnerCode?: string,
   referredByPartnerUid?: string,
-  primaryColor: 'cinza' | 'roxo' | 'rosa' = 'cinza',
-  theme: 'light' | 'dark' | 'system' = 'light'
+  primaryColor: "cinza" | "roxo" | "rosa" = "cinza",
+  theme: "light" | "dark" | "system" = "light",
 ): Promise<{ success: boolean; user: any; error?: string }> {
   console.log(`[CREATE_ACCOUNT] START: phone=${phone}, shopName=${shopName}, fullName=${fullName}`);
   try {
-    triggerProcessing('Criando conta na nuvem...', 4000);
+    triggerProcessing("Criando conta na nuvem...", 4000);
 
     // 1. Clear local data to ensure a completely clean slate
-    console.log('[CREATE_ACCOUNT] 1. Clearing local Dexie data...');
+    console.log("[CREATE_ACCOUNT] 1. Clearing local Dexie data...");
     await clearAllData();
-    console.log('[CREATE_ACCOUNT] 1. Local data cleared.');
+    console.log("[CREATE_ACCOUNT] 1. Local data cleared.");
 
     // 2. Auth creation / sign in with 8s timeout protection
-    console.log('[CREATE_ACCOUNT] 2. AUTH_START for email:', `${phone}@minhabanca.app`);
-    let firebaseUid: string = '';
+    console.log("[CREATE_ACCOUNT] 2. AUTH_START for email:", `${phone}@minhabanca.app`);
+    let firebaseUid: string = "";
     const email = `${phone}@minhabanca.app`;
     const password = `${pin}mbmb`;
 
     try {
       const authTimeout = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('Auth network timeout')), 8000)
+        setTimeout(() => reject(new Error("Auth network timeout")), 8000),
       );
       const cred = await Promise.race([
         createUserWithEmailAndPassword(auth, email, password),
-        authTimeout
+        authTimeout,
       ]);
       firebaseUid = cred.user.uid;
-      safeLocalStorage.removeItem('force_logged_out');
+      safeLocalStorage.removeItem("force_logged_out");
       console.log(`[CREATE_ACCOUNT] 2. AUTH_SUCCESS: created new account with UID=${firebaseUid}`);
     } catch (e: any) {
-      if (e.code === 'auth/email-already-in-use') {
-        console.log('[CREATE_ACCOUNT] 2. Email already in use. Attempting sign in...');
+      if (e.code === "auth/email-already-in-use") {
+        console.log("[CREATE_ACCOUNT] 2. Email already in use. Attempting sign in...");
         try {
           const authTimeout = new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error('Auth signin network timeout')), 8000)
+            setTimeout(() => reject(new Error("Auth signin network timeout")), 8000),
           );
           const cred = await Promise.race([
             signInWithEmailAndPassword(auth, email, password),
-            authTimeout
+            authTimeout,
           ]);
           firebaseUid = cred.user.uid;
-          safeLocalStorage.removeItem('force_logged_out');
-          console.log(`[CREATE_ACCOUNT] 2. AUTH_SUCCESS: logged in existing Auth account with UID=${firebaseUid}`);
+          safeLocalStorage.removeItem("force_logged_out");
+          console.log(
+            `[CREATE_ACCOUNT] 2. AUTH_SUCCESS: logged in existing Auth account with UID=${firebaseUid}`,
+          );
         } catch (signInErr: any) {
-          console.error('[CREATE_ACCOUNT] 2. Sign in failed for existing account:', signInErr);
+          console.error("[CREATE_ACCOUNT] 2. Sign in failed for existing account:", signInErr);
           const check = await checkAccountExists(phone);
           if (check.firestore) {
             return {
               success: false,
               user: null,
-              error: 'Este número de telefone já possui uma conta registada no sistema. Se for a sua conta, utilize a aba "Entrar" ou recupere o seu PIN.'
+              error:
+                'Este número de telefone já possui uma conta registada no sistema. Se for a sua conta, utilize a aba "Entrar" ou recupere o seu PIN.',
             };
           }
-          console.warn('[CREATE_ACCOUNT] Orphaned Auth credential detected without Firestore profile. Proceeding with active session.');
-          firebaseUid = auth.currentUser?.uid || `user-${phone.replace(/\+/g, '')}`;
+          console.warn(
+            "[CREATE_ACCOUNT] Orphaned Auth credential detected without Firestore profile. Proceeding with active session.",
+          );
+          firebaseUid = auth.currentUser?.uid || `user-${phone.replace(/\+/g, "")}`;
         }
       } else if (auth.currentUser) {
         firebaseUid = auth.currentUser.uid;
-        console.log(`[CREATE_ACCOUNT] 2. AUTH_FALLBACK: using current active user UID=${firebaseUid}`);
+        console.log(
+          `[CREATE_ACCOUNT] 2. AUTH_FALLBACK: using current active user UID=${firebaseUid}`,
+        );
       } else {
-        console.error('[CREATE_ACCOUNT] 2. AUTH_ERROR:', e);
+        console.error("[CREATE_ACCOUNT] 2. AUTH_ERROR:", e);
         // Fallback UID based on phone so account creation can complete cleanly
-        firebaseUid = `user-${phone.replace(/\+/g, '')}`;
-        console.log(`[CREATE_ACCOUNT] 2. AUTH_OFFLINE_FALLBACK: using generated UID=${firebaseUid}`);
+        firebaseUid = `user-${phone.replace(/\+/g, "")}`;
+        console.log(
+          `[CREATE_ACCOUNT] 2. AUTH_OFFLINE_FALLBACK: using generated UID=${firebaseUid}`,
+        );
       }
     }
 
-    console.log(`[CREATE_ACCOUNT] 3. UID_RECEIVED: ${firebaseUid}. Checking phone mapping uniqueness...`);
+    console.log(
+      `[CREATE_ACCOUNT] 3. UID_RECEIVED: ${firebaseUid}. Checking phone mapping uniqueness...`,
+    );
 
     // 3. Double check availability of the phone mapping (must be unique)
-    const mappingRef = doc(db, 'phone_mappings', phone);
+    const mappingRef = doc(db, "phone_mappings", phone);
     let mappingSnap;
     try {
       mappingSnap = await getDocWithTimeout(mappingRef, 15000);
@@ -1621,107 +1823,119 @@ export async function registerAccountInCloud(
       return {
         success: false,
         user: null,
-        error: 'Conexão lenta. Não foi possível verificar a disponibilidade do número. Tente novamente.'
+        error:
+          "Conexão lenta. Não foi possível verificar a disponibilidade do número. Tente novamente.",
       };
     }
-    
+
     if (mappingSnap && mappingSnap.exists()) {
       const existingData = mappingSnap.data();
       if (existingData && existingData.uid && existingData.uid !== firebaseUid) {
-        console.warn(`[CREATE_ACCOUNT] 3. MAPPING_EXISTS: phone ${phone} already mapped to UID ${existingData.uid}`);
+        console.warn(
+          `[CREATE_ACCOUNT] 3. MAPPING_EXISTS: phone ${phone} already mapped to UID ${existingData.uid}`,
+        );
         // Verify if it's a ghost mapping (user profile is missing)
         let isGhost = false;
         try {
-           const uSnap = await getDocWithTimeout(doc(db, 'users', existingData.uid), 15000);
-           if (!uSnap || !uSnap.exists()) {
-             isGhost = true;
-             console.log(`[CREATE_ACCOUNT] 3. GHOST MAPPING DETECTED for ${phone}. Overwriting it.`);
-           }
+          const uSnap = await getDocWithTimeout(doc(db, "users", existingData.uid), 15000);
+          if (!uSnap || !uSnap.exists()) {
+            isGhost = true;
+            console.log(`[CREATE_ACCOUNT] 3. GHOST MAPPING DETECTED for ${phone}. Overwriting it.`);
+          }
         } catch (e) {
-
-            return { success: false, user: null, error: "Conexão instável. Não foi possível validar o estado da conta. Tente novamente." };
-
+          return {
+            success: false,
+            user: null,
+            error: "Conexão instável. Não foi possível validar o estado da conta. Tente novamente.",
+          };
         }
 
         if (!isGhost) {
           return {
             success: false,
             user: null,
-            error: 'Este número de telefone já possui uma conta registada no sistema.'
+            error: "Este número de telefone já possui uma conta registada no sistema.",
           };
         }
       }
     }
-    console.log('[CREATE_ACCOUNT] 3. Phone mapping check passed.');
+    console.log("[CREATE_ACCOUNT] 3. Phone mapping check passed.");
 
     // Check pre-activations
-    let subscriptionPlan = 'none';
-    let subscriptionStatus = 'unsubscribed';
-    let subscriptionExpiresAt = '';
-    let subscriptionStartedAt = '';
+    let subscriptionPlan = "none";
+    let subscriptionStatus = "unsubscribed";
+    let subscriptionExpiresAt = "";
+    let subscriptionStartedAt = "";
 
     try {
-      console.log('[CREATE_ACCOUNT] 4. Checking pre-activations...');
-      const preActivationRef = doc(db, 'pre_activations', phone);
+      console.log("[CREATE_ACCOUNT] 4. Checking pre-activations...");
+      const preActivationRef = doc(db, "pre_activations", phone);
       const preActivationSnap = await getDocWithTimeout(preActivationRef, 15000);
       if (preActivationSnap && preActivationSnap.exists()) {
         const preData = preActivationSnap.data();
         if (preData && !preData.activated) {
-          const planId = preData.planId || 'trimestral';
-          const cleanPlanId = planId.toLowerCase().replace('plano_', '');
-          
+          const planId = preData.planId || "trimestral";
+          const cleanPlanId = planId.toLowerCase().replace("plano_", "");
+
           const now = new Date();
           const expiryDate = calculatePlanExpiryDate(cleanPlanId, now);
           const expiresAt = expiryDate.toISOString();
 
           subscriptionPlan = planId;
-          subscriptionStatus = cleanPlanId === 'teste' ? 'trial' : 'active';
+          subscriptionStatus = cleanPlanId === "teste" ? "trial" : "active";
           subscriptionExpiresAt = expiresAt;
           subscriptionStartedAt = now.toISOString();
 
-          await setDocWithTimeout(preActivationRef, {
-            ...preData,
-            activated: true,
-            activatedAt: now.toISOString(),
-            activatedUid: firebaseUid
-          }, undefined, 3000);
-          console.log('[CREATE_ACCOUNT] 4. Pre-activation applied successfully.');
+          await setDocWithTimeout(
+            preActivationRef,
+            {
+              ...preData,
+              activated: true,
+              activatedAt: now.toISOString(),
+              activatedUid: firebaseUid,
+            },
+            undefined,
+            3000,
+          );
+          console.log("[CREATE_ACCOUNT] 4. Pre-activation applied successfully.");
         }
       }
     } catch (preErr) {
-      console.error('[CREATE_ACCOUNT] 4. Error checking pre-activation:', preErr);
+      console.error("[CREATE_ACCOUNT] 4. Error checking pre-activation:", preErr);
     }
 
     // 4. Generate permanent partnerCode for this user account based on shopName
-    console.log('[CREATE_ACCOUNT] 5. Generating partner code...');
-    let partnerCode = '';
+    console.log("[CREATE_ACCOUNT] 5. Generating partner code...");
+    let partnerCode = "";
     try {
-      partnerCode = await generateShopBasedPartnerCode(shopName || fullName || 'BANCA', firebaseUid);
+      partnerCode = await generateShopBasedPartnerCode(
+        shopName || fullName || "BANCA",
+        firebaseUid,
+      );
       console.log(`[CREATE_ACCOUNT] 5. Partner code generated: ${partnerCode}`);
     } catch (e) {
-
-      console.error('[CREATE_ACCOUNT] 5. Failed to generate shop-based code:', e);
-      const shopClean = normalizeShopNameForCode(shopName || fullName || 'BANCA');
-      partnerCode = `MB-${shopClean || 'BANCA'}`;
+      console.error("[CREATE_ACCOUNT] 5. Failed to generate shop-based code:", e);
+      const shopClean = normalizeShopNameForCode(shopName || fullName || "BANCA");
+      partnerCode = `MB-${shopClean || "BANCA"}`;
     }
 
     // Ensure profile photo string isn't corrupting document size
-    let safeAvatarPhoto = avatarPhoto || '';
+    let safeAvatarPhoto = avatarPhoto || "";
     if (safeAvatarPhoto.length > 500000) {
-      console.warn('[CREATE_ACCOUNT] Avatar photo is very large (>500KB), truncating for safety.');
-      safeAvatarPhoto = '';
+      console.warn("[CREATE_ACCOUNT] Avatar photo is very large (>500KB), truncating for safety.");
+      safeAvatarPhoto = "";
     }
 
     const cleanPin = sanitizePin(pin);
-    logPinEvent('Registering Cloud Account with sanitized credential metadata', { phone });
-    
+    logPinEvent("Registering Cloud Account with sanitized credential metadata", { phone });
+
     const userData: any = {
       fullName,
       shopName,
       phone,
       pin: cleanPin,
       onboardingAnswers: onboardingAnswers || {},
-      country: country || 'MZ',
+      country: country || "MZ",
       createdAt: new Date().toISOString(),
       avatarId: 1,
       avatarPhoto: safeAvatarPhoto,
@@ -1732,113 +1946,141 @@ export async function registerAccountInCloud(
       subscriptionStartedAt,
       usedTestCode: false,
       partnerCode,
-      partnerCodeAliases: Array.from(new Set([
-        partnerCode,
-        partnerCode.replace(/^MB-/, ''),
-        (phone || '').replace(/[^0-9]/g, '').slice(-6) ? `MB-${(phone || '').replace(/[^0-9]/g, '').slice(-6)}` : '',
-        (phone || '').replace(/[^0-9]/g, '').slice(-9) ? `MB-${(phone || '').replace(/[^0-9]/g, '').slice(-9)}` : '',
-        (phone || '').replace(/[^0-9]/g, '').slice(-9) || ''
-      ])).filter(Boolean),
-      referredByPartnerCode: referredByPartnerCode || '',
-      referredByPartnerUid: referredByPartnerUid || '',
-      primaryColor: primaryColor || 'cinza',
-      theme: theme || 'light',
+      partnerCodeAliases: Array.from(
+        new Set([
+          partnerCode,
+          partnerCode.replace(/^MB-/, ""),
+          (phone || "").replace(/[^0-9]/g, "").slice(-6)
+            ? `MB-${(phone || "").replace(/[^0-9]/g, "").slice(-6)}`
+            : "",
+          (phone || "").replace(/[^0-9]/g, "").slice(-9)
+            ? `MB-${(phone || "").replace(/[^0-9]/g, "").slice(-9)}`
+            : "",
+          (phone || "").replace(/[^0-9]/g, "").slice(-9) || "",
+        ]),
+      ).filter(Boolean),
+      referredByPartnerCode: referredByPartnerCode || "",
+      referredByPartnerUid: referredByPartnerUid || "",
+      primaryColor: primaryColor || "cinza",
+      theme: theme || "light",
       preferencesUpdatedAt: Date.now(),
       lilasBalance: 0,
       lilasTotalEarned: 0,
       lilasTotalSpent: 0,
-      lilasCountry: country || 'MZ',
+      lilasCountry: country || "MZ",
       lilasUpdatedAt: Date.now(),
-      updatedAt: Date.now()
+      updatedAt: Date.now(),
     };
 
     // Write user profile first with setDocWithTimeout
-    console.log('[CREATE_ACCOUNT] 6. PROFILE_START: Writing users/' + firebaseUid);
+    console.log("[CREATE_ACCOUNT] 6. PROFILE_START: Writing users/" + firebaseUid);
     const userDocRefForWrite = doc(db, "users", firebaseUid);
     await setDocWithTimeout(userDocRefForWrite, userData, undefined, 4000);
-    console.log('[CREATE_ACCOUNT] 6. PROFILE_SUCCESS');
+    console.log("[CREATE_ACCOUNT] 6. PROFILE_SUCCESS");
 
     // Save partner code mapping in partner_codes collection for primary code and all aliases
-    console.log('[CREATE_ACCOUNT] 7. Writing partner_codes/' + partnerCode);
+    console.log("[CREATE_ACCOUNT] 7. Writing partner_codes/" + partnerCode);
     const partnerPayload = {
       uid: firebaseUid,
       partnerCode,
       phone,
       fullName,
       shopName,
-      createdAt: new Date().toISOString()
+      createdAt: new Date().toISOString(),
     };
-    await setDocWithTimeout(doc(db, 'partner_codes', partnerCode), partnerPayload, { merge: true }, 3000);
+    await setDocWithTimeout(
+      doc(db, "partner_codes", partnerCode),
+      partnerPayload,
+      { merge: true },
+      3000,
+    );
 
     // Concurrently write alias mappings in partner_codes so friends can use aliases or digits
-    const aliasesToWrite = (userData.partnerCodeAliases || []).filter((a: string) => a !== partnerCode);
-    Promise.all(aliasesToWrite.map((alias: string) => 
-      setDocWithTimeout(doc(db, 'partner_codes', alias), partnerPayload, { merge: true }, 3000).catch(() => {})
-    )).catch(() => {});
+    const aliasesToWrite = (userData.partnerCodeAliases || []).filter(
+      (a: string) => a !== partnerCode,
+    );
+    Promise.all(
+      aliasesToWrite.map((alias: string) =>
+        setDocWithTimeout(
+          doc(db, "partner_codes", alias),
+          partnerPayload,
+          { merge: true },
+          3000,
+        ).catch(() => {}),
+      ),
+    ).catch(() => {});
 
     // Also register partner code with backend server registry for instant cross-device access
     try {
-      fetch('/api/register-partner-code', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      fetch("/api/register-partner-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           partnerCode,
           uid: firebaseUid,
           phone,
           fullName,
           shopName,
-          aliases: userData.partnerCodeAliases
-        })
+          aliases: userData.partnerCodeAliases,
+        }),
       }).catch(() => {});
     } catch (_) {}
 
     // Create referral document if referred by a partner
     if (referredByPartnerCode) {
-      let partnerUidToUse = referredByPartnerUid || '';
-      console.log('[CREATE_ACCOUNT] 8. Writing referrals/' + firebaseUid);
-      
-      const userCountry: 'MZ' | 'BR' = (phone?.startsWith('+55') || country === 'BR') ? 'BR' : 'MZ';
-      let partnerCountry: 'MZ' | 'BR' = 'MZ';
+      let partnerUidToUse = referredByPartnerUid || "";
+      console.log("[CREATE_ACCOUNT] 8. Writing referrals/" + firebaseUid);
+
+      const userCountry: "MZ" | "BR" = phone?.startsWith("+55") || country === "BR" ? "BR" : "MZ";
+      let partnerCountry: "MZ" | "BR" = "MZ";
       try {
-        const pSnap = await getDocWithTimeout(doc(db, 'partner_codes', referredByPartnerCode), 1500);
+        const pSnap = await getDocWithTimeout(
+          doc(db, "partner_codes", referredByPartnerCode),
+          1500,
+        );
         if (pSnap && pSnap.exists()) {
           const pData = pSnap.data();
           if (!partnerUidToUse && pData.uid) {
             partnerUidToUse = pData.uid;
           }
-          partnerCountry = (pData.phone?.startsWith('+55') || pData.country === 'BR') ? 'BR' : 'MZ';
+          partnerCountry = pData.phone?.startsWith("+55") || pData.country === "BR" ? "BR" : "MZ";
         }
       } catch (_) {}
 
-      const isCrossBorder = (partnerCountry !== userCountry);
+      const isCrossBorder = partnerCountry !== userCountry;
       try {
-        await setDocWithTimeout(doc(db, 'referrals', firebaseUid), {
-          id: firebaseUid,
-          referredUid: firebaseUid,
-          referredPhone: phone,
-          referredName: fullName,
-          referredShopName: shopName,
-          referredCountry: userCountry,
-          partnerUid: partnerUidToUse,
-          partnerCode: referredByPartnerCode,
-          partnerCountry,
-          isCrossBorder,
-          commissionEligible: true,
-          status: 'conta_criada',
-          createdAt: new Date().toISOString(),
-          firstSubscriptionPaid: false,
-          totalRenewalsCount: 0,
-          totalRewardsAmount: 0
-        }, undefined, 3000);
+        await setDocWithTimeout(
+          doc(db, "referrals", firebaseUid),
+          {
+            id: firebaseUid,
+            referredUid: firebaseUid,
+            referredPhone: phone,
+            referredName: fullName,
+            referredShopName: shopName,
+            referredCountry: userCountry,
+            partnerUid: partnerUidToUse,
+            partnerCode: referredByPartnerCode,
+            partnerCountry,
+            isCrossBorder,
+            commissionEligible: true,
+            status: "conta_criada",
+            createdAt: new Date().toISOString(),
+            firstSubscriptionPaid: false,
+            totalRenewalsCount: 0,
+            totalRewardsAmount: 0,
+          },
+          undefined,
+          3000,
+        );
       } catch (refErr) {
-        console.warn('Could not write referral to firestore:', refErr);
+        console.warn("Could not write referral to firestore:", refErr);
       }
 
       // Also register referral in backend server registry for instant cross-device tracking
       try {
-        fetch('/api/register-referral', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+        fetch("/api/register-referral", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             partnerCode: referredByPartnerCode,
             partnerUid: partnerUidToUse,
@@ -1849,48 +2091,53 @@ export async function registerAccountInCloud(
             referredCountry: userCountry,
             partnerCountry,
             isCrossBorder,
-            commissionEligible: true
-          })
+            commissionEligible: true,
+          }),
         }).catch(() => {});
       } catch (_) {}
     }
 
     // Write phone mapping for all phone variations concurrently with timeout
-    console.log('[CREATE_ACCOUNT] 9. Writing phone_mappings for all phone variations...');
+    console.log("[CREATE_ACCOUNT] 9. Writing phone_mappings for all phone variations...");
     await Promise.all(
-      getPhoneVariations(phone).map(pVar =>
-        setDocWithTimeout(doc(db, 'phone_mappings', pVar), { uid: firebaseUid, pin: cleanPin, phone }, { merge: true }, 3000)
-      )
+      getPhoneVariations(phone).map((pVar) =>
+        setDocWithTimeout(
+          doc(db, "phone_mappings", pVar),
+          { uid: firebaseUid, pin: cleanPin, phone },
+          { merge: true },
+          3000,
+        ),
+      ),
     );
-    console.log('[CREATE_ACCOUNT] 9. Phone mappings write completed.');
+    console.log("[CREATE_ACCOUNT] 9. Phone mappings write completed.");
 
     // Create primary banca record
-    console.log('[CREATE_ACCOUNT] 10. BANK_START: Writing bancas/banca-' + firebaseUid);
+    console.log("[CREATE_ACCOUNT] 10. BANK_START: Writing bancas/banca-" + firebaseUid);
     const bancaId = `banca-${firebaseUid}`;
     const bancaData = {
       id: bancaId,
-      name: shopName || 'Minha Banca',
+      name: shopName || "Minha Banca",
       ownerUid: firebaseUid,
       createdAt: new Date().toISOString(),
-      country: country || 'MZ'
+      country: country || "MZ",
     };
-    await setDocWithTimeout(doc(db, 'bancas', bancaId), bancaData, { merge: true }, 3000);
+    await setDocWithTimeout(doc(db, "bancas", bancaId), bancaData, { merge: true }, 3000);
     try {
       await dexieDb.bancas.put(bancaData as any);
     } catch (bErr) {
-      console.warn('Could not write primary banca locally:', bErr);
+      console.warn("Could not write primary banca locally:", bErr);
     }
-    console.log('[CREATE_ACCOUNT] 10. BANK_SUCCESS');
+    console.log("[CREATE_ACCOUNT] 10. BANK_SUCCESS");
 
     // 5. Save the profile locally in Dexie now that creation steps are complete
-    console.log('[CREATE_ACCOUNT] 11. Saving local Dexie user record...');
+    console.log("[CREATE_ACCOUNT] 11. Saving local Dexie user record...");
     const newUserLocal: any = {
       fullName,
       shopName,
       phone,
       pin: cleanPin,
       onboardingAnswers: onboardingAnswers || {},
-      country: (phone?.startsWith('+55') ? 'BR' : (country || 'MZ')) as 'MZ' | 'BR',
+      country: (phone?.startsWith("+55") ? "BR" : country || "MZ") as "MZ" | "BR",
       createdAt: new Date(),
       avatarId: 1,
       avatarPhoto: safeAvatarPhoto,
@@ -1901,27 +2148,30 @@ export async function registerAccountInCloud(
       subscriptionStartedAt,
       usedTestCode: false,
       partnerCode,
-      referredByPartnerCode: referredByPartnerCode || '',
-      referredByPartnerUid: referredByPartnerUid || '',
-      primaryColor: primaryColor || 'cinza',
-      theme: theme || 'light',
+      referredByPartnerCode: referredByPartnerCode || "",
+      referredByPartnerUid: referredByPartnerUid || "",
+      primaryColor: primaryColor || "cinza",
+      theme: theme || "light",
       preferencesUpdatedAt: Date.now(),
-      updatedAt: Date.now()
+      updatedAt: Date.now(),
     };
-    
+
     const localId = await dexieDb.users.add(newUserLocal);
     const finalLocalUser = { ...newUserLocal, id: localId };
 
-    console.log(`[CREATE_ACCOUNT] 12. COMPLETE: Cloud account created & confirmed for ${phone} -> UID ${firebaseUid}`);
+    console.log(
+      `[CREATE_ACCOUNT] 12. COMPLETE: Cloud account created & confirmed for ${phone} -> UID ${firebaseUid}`,
+    );
 
     return { success: true, user: finalLocalUser };
-
   } catch (err: any) {
-    console.error('[CREATE_ACCOUNT] ERROR in registerAccountInCloud:', err);
-    return { 
-      success: false, 
-      user: null, 
-      error: err?.message || 'Erro de rede ou falha ao salvar dados na nuvem. Verifique a sua conexão com a internet.' 
+    console.error("[CREATE_ACCOUNT] ERROR in registerAccountInCloud:", err);
+    return {
+      success: false,
+      user: null,
+      error:
+        err?.message ||
+        "Erro de rede ou falha ao salvar dados na nuvem. Verifique a sua conexão com a internet.",
     };
   }
 }
@@ -1935,49 +2185,54 @@ export async function updateUserPin(phone: string, newPin: string): Promise<bool
     const cleanPin = sanitizePin(newPin);
     if (!cleanPin) return false;
 
-    logPinEvent('Update User PIN Request', { phone, cleanPin, rawNewPin: newPin });
+    logPinEvent("Update User PIN Request", { phone, cleanPin, rawNewPin: newPin });
 
     const currentUid = auth.currentUser?.uid;
-    
+
     // Resolve canonical UID for PIN updates to make sure we update the correct document
     let targetUid = currentUid || phone;
     try {
-      const mappingRef = doc(db, 'phone_mappings', phone);
+      const mappingRef = doc(db, "phone_mappings", phone);
       const mappingSnap = await getDocWithTimeout(mappingRef, 15000);
       if (mappingSnap && mappingSnap.exists()) {
         targetUid = mappingSnap.data().uid;
       }
     } catch (e) {
-
-      console.warn('Could not resolve canonical UID for PIN update, using fallback:', e);
+      console.warn("Could not resolve canonical UID for PIN update, using fallback:", e);
     }
 
-    logPinEvent('Resolved Target UID for PIN Update', { phone, targetUid, currentUid });
+    logPinEvent("Resolved Target UID for PIN Update", { phone, targetUid, currentUid });
 
     // 1. Update Firestore at targetUid path
     try {
-      const userDocRef = doc(db, 'users', targetUid);
+      const userDocRef = doc(db, "users", targetUid);
       await setDoc(userDocRef, { pin: cleanPin }, { merge: true });
-      logPinEvent('Firestore PIN Updated at targetUid', { targetUid, cleanPin });
+      logPinEvent("Firestore PIN Updated at targetUid", { targetUid, cleanPin });
     } catch (fsErr) {
-      console.warn('Could not update PIN in Firestore (targetUid):', fsErr);
+      console.warn("Could not update PIN in Firestore (targetUid):", fsErr);
     }
 
     // Also update phone_mappings for all phone variations concurrently
     await Promise.all(
-      getPhoneVariations(phone).map(pVar =>
-        setDoc(doc(db, 'phone_mappings', pVar), { uid: targetUid, pin: cleanPin, phone }, { merge: true }).then(() => {
-          logPinEvent('Firestore Phone Mapping PIN Updated', { phoneVar: pVar, cleanPin });
-        }).catch(() => {})
-      )
+      getPhoneVariations(phone).map((pVar) =>
+        setDoc(
+          doc(db, "phone_mappings", pVar),
+          { uid: targetUid, pin: cleanPin, phone },
+          { merge: true },
+        )
+          .then(() => {
+            logPinEvent("Firestore Phone Mapping PIN Updated", { phoneVar: pVar, cleanPin });
+          })
+          .catch(() => {}),
+      ),
     );
 
     // Also update legacy phone path if different
     if (phone && phone !== targetUid) {
       try {
-        const legacyDocRef = doc(db, 'users', phone);
+        const legacyDocRef = doc(db, "users", phone);
         await setDoc(legacyDocRef, { pin: cleanPin }, { merge: true });
-        logPinEvent('Firestore PIN Updated at legacy phone path', { phone, cleanPin });
+        logPinEvent("Firestore PIN Updated at legacy phone path", { phone, cleanPin });
       } catch (legacyErr) {
         // Silently catch
       }
@@ -1986,9 +2241,9 @@ export async function updateUserPin(phone: string, newPin: string): Promise<bool
     // Also update currentUid if different from targetUid
     if (currentUid && currentUid !== targetUid) {
       try {
-        const currentDocRef = doc(db, 'users', currentUid);
+        const currentDocRef = doc(db, "users", currentUid);
         await setDoc(currentDocRef, { pin: cleanPin }, { merge: true });
-        logPinEvent('Firestore PIN Updated at currentUid', { currentUid, cleanPin });
+        logPinEvent("Firestore PIN Updated at currentUid", { currentUid, cleanPin });
       } catch (currErr) {
         // Silently catch
       }
@@ -1998,32 +2253,32 @@ export async function updateUserPin(phone: string, newPin: string): Promise<bool
     if (auth.currentUser && auth.currentUser.email) {
       try {
         await updatePassword(auth.currentUser, `${cleanPin}mbmb`);
-        logPinEvent('Firebase Auth Password Updated', { email: auth.currentUser.email });
+        logPinEvent("Firebase Auth Password Updated", { email: auth.currentUser.email });
       } catch (authPwErr) {
-        console.warn('Could not update Auth password:', authPwErr);
+        console.warn("Could not update Auth password:", authPwErr);
       }
     }
 
     // 2. Update local Dexie
-    const localUser = await dexieDb.users.where('phone').equals(phone).first();
+    const localUser = await dexieDb.users.where("phone").equals(phone).first();
     if (localUser) {
       await dexieDb.users.update(localUser.id!, { pin: cleanPin });
-      logPinEvent('Local Dexie User PIN Updated', { userId: localUser.id, phone, cleanPin });
+      logPinEvent("Local Dexie User PIN Updated", { userId: localUser.id, phone, cleanPin });
     }
 
     // 3. Trigger push notification
-    fetch('/api/notify-event', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+    fetch("/api/notify-event", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        eventName: 'PIN_UPDATED',
-        uid: targetUid
-      })
-    }).catch(e => console.warn('Push notification for PIN update failed:', e));
-    
+        eventName: "PIN_UPDATED",
+        uid: targetUid,
+      }),
+    }).catch((e) => console.warn("Push notification for PIN update failed:", e));
+
     return true;
   } catch (err) {
-    console.error('Error updating user PIN:', err);
+    console.error("Error updating user PIN:", err);
     return false;
   }
 }
@@ -2034,8 +2289,8 @@ export function parseDateSafe(val: any): Date {
   if (val instanceof Date) {
     return isNaN(val.getTime()) ? new Date() : val;
   }
-  if (typeof val === 'object') {
-    if (typeof val.toDate === 'function') {
+  if (typeof val === "object") {
+    if (typeof val.toDate === "function") {
       return val.toDate();
     }
     if (val.seconds !== undefined) {
@@ -2051,8 +2306,8 @@ export function parseDueDateSafe(val: any): Date | undefined {
   if (val instanceof Date) {
     return isNaN(val.getTime()) ? undefined : val;
   }
-  if (typeof val === 'object') {
-    if (typeof val.toDate === 'function') {
+  if (typeof val === "object") {
+    if (typeof val.toDate === "function") {
       return val.toDate();
     }
     if (val.seconds !== undefined) {
@@ -2065,15 +2320,15 @@ export function parseDueDateSafe(val: any): Date | undefined {
 
 export function parseUpdatedAtSafe(val: any): number {
   if (!val) return 0;
-  if (typeof val === 'number') return isNaN(val) ? 0 : val;
-  if (typeof val === 'object') {
-    if (typeof val.toMillis === 'function') return val.toMillis();
-    if (typeof val.toDate === 'function') return val.toDate().getTime();
-    if (typeof val.seconds === 'number') return val.seconds * 1000;
+  if (typeof val === "number") return isNaN(val) ? 0 : val;
+  if (typeof val === "object") {
+    if (typeof val.toMillis === "function") return val.toMillis();
+    if (typeof val.toDate === "function") return val.toDate().getTime();
+    if (typeof val.seconds === "number") return val.seconds * 1000;
   }
-  if (typeof val === 'string') {
+  if (typeof val === "string") {
     const t = new Date(val).getTime();
-    return isNaN(t) ? (Number(val) || 0) : t;
+    return isNaN(t) ? Number(val) || 0 : t;
   }
   return Number(val) || 0;
 }
@@ -2083,8 +2338,8 @@ function formatDateToISO(val: any): string {
   if (val instanceof Date) {
     return isNaN(val.getTime()) ? new Date().toISOString() : val.toISOString();
   }
-  if (typeof val === 'object') {
-    if (typeof val.toDate === 'function') {
+  if (typeof val === "object") {
+    if (typeof val.toDate === "function") {
       return val.toDate().toISOString();
     }
     if (val.seconds !== undefined) {
@@ -2104,13 +2359,12 @@ function formatDateToISO(val: any): string {
  */
 function updateLastSyncTime(ts: number) {
   try {
-    const current = Number(safeLocalStorage.getItem('minha_banca_last_sync_time') || '0');
+    const current = Number(safeLocalStorage.getItem("minha_banca_last_sync_time") || "0");
     if (ts > current) {
-      safeLocalStorage.setItem('minha_banca_last_sync_time', String(ts));
+      safeLocalStorage.setItem("minha_banca_last_sync_time", String(ts));
     }
   } catch (e) {
-
-    console.error('Failed to update lastSyncTime:', e);
+    console.error("Failed to update lastSyncTime:", e);
   }
 }
 
@@ -2122,11 +2376,11 @@ let isSyncingToCloud = false;
  */
 export async function syncDataToCloud(uid: string, isSilent = false): Promise<boolean> {
   if (isCloudWriteSuspended || isCloudQuotaCurrentlyExceeded()) {
-    console.log('[Sync] Cloud sync bypassed: Cloud operations suspended due to quota limit.');
+    console.log("[Sync] Cloud sync bypassed: Cloud operations suspended due to quota limit.");
     return false;
   }
   if (isSyncingToCloud) {
-    console.log('Sync deferred: Already syncing to cloud.');
+    console.log("Sync deferred: Already syncing to cloud.");
     // Re-trigger sync in 2 seconds to capture any modifications during this sync
     setTimeout(() => {
       triggerCloudSync();
@@ -2137,46 +2391,52 @@ export async function syncDataToCloud(uid: string, isSilent = false): Promise<bo
   isSyncingToCloud = true;
   try {
     if (!isSilent) {
-      triggerProcessing('A guardar dados...', 4000, 'info');
+      triggerProcessing("A guardar dados...", 4000, "info");
     }
     if (!auth.currentUser) {
       await ensureFirebaseAuth();
     }
     const currentAuthUid = auth.currentUser?.uid;
-    
+
     if (!currentAuthUid) {
-      console.warn('Skipping sync: No active authenticated Firebase user session.');
+      console.warn("Skipping sync: No active authenticated Firebase user session.");
       isSyncingToCloud = false;
       return false;
     }
 
     // 1. Fetch local user profile strictly for the current session or auth UID
     let localUser: any = null;
-    const savedUserStr = safeLocalStorage.getItem('minha_banca_user');
+    const savedUserStr = safeLocalStorage.getItem("minha_banca_user");
     if (savedUserStr) {
       try {
         const parsed = JSON.parse(savedUserStr);
-        if (parsed?.firebaseUid && (parsed.firebaseUid === currentAuthUid || parsed.firebaseUid === uid)) {
+        if (
+          parsed?.firebaseUid &&
+          (parsed.firebaseUid === currentAuthUid || parsed.firebaseUid === uid)
+        ) {
           localUser = parsed;
         } else if (parsed?.phone) {
-          localUser = await dexieDb.users.where('phone').equals(parsed.phone).first();
+          localUser = await dexieDb.users.where("phone").equals(parsed.phone).first();
         }
       } catch (e) {}
     }
     if (!localUser && currentAuthUid) {
-      localUser = await dexieDb.users.where('firebaseUid').equals(currentAuthUid).first();
+      localUser = await dexieDb.users.where("firebaseUid").equals(currentAuthUid).first();
     }
     if (!localUser && uid) {
-      localUser = await dexieDb.users.where('firebaseUid').equals(uid).first();
+      localUser = await dexieDb.users.where("firebaseUid").equals(uid).first();
     }
-    
+
     if (!localUser) {
-      console.warn('Sync aborted: No matching authenticated local user profile found to sync.');
+      console.warn("Sync aborted: No matching authenticated local user profile found to sync.");
       isSyncingToCloud = false;
       return false;
     }
 
-    const canonicalUid = await getCanonicalUid(uid || localUser.firebaseUid || currentAuthUid || localUser.phone, localUser.phone);
+    const canonicalUid = await getCanonicalUid(
+      uid || localUser.firebaseUid || currentAuthUid || localUser.phone,
+      localUser.phone,
+    );
     const targetSyncUid = canonicalUid || currentAuthUid;
 
     // MANDATORY: Keep local user firebaseUid in sync with canonical UID
@@ -2186,48 +2446,61 @@ export async function syncDataToCloud(uid: string, isSilent = false): Promise<bo
         localUser.firebaseUid = targetSyncUid;
         console.log(`Linked local user with canonical UID: ${targetSyncUid}`);
       } catch (e) {
-        console.warn('Failed to update local user firebaseUid in Dexie during sync:', e);
+        console.warn("Failed to update local user firebaseUid in Dexie during sync:", e);
       }
     }
 
     // MANDATORY: Ensure phone-to-UID mapping exists for discovery on other devices
-    if (localUser.phone && targetSyncUid && !targetSyncUid.startsWith('+') && !targetSyncUid.startsWith('demo-uid-')) {
+    if (
+      localUser.phone &&
+      targetSyncUid &&
+      !targetSyncUid.startsWith("+") &&
+      !targetSyncUid.startsWith("demo-uid-")
+    ) {
       try {
         const phoneVars = getPhoneVariations(localUser.phone);
         await Promise.all(
           phoneVars.map(async (pVar) => {
             try {
-              const existingSnap = await getDocWithTimeout(doc(db, 'phone_mappings', pVar), 15000);
+              const existingSnap = await getDocWithTimeout(doc(db, "phone_mappings", pVar), 15000);
               const existingLinked = existingSnap?.data()?.uid;
-              const uidToWrite = (existingLinked && !existingLinked.startsWith('+') && isNaN(Number(existingLinked))) 
-                ? existingLinked 
-                : targetSyncUid;
-              await setDoc(doc(db, 'phone_mappings', pVar), { uid: uidToWrite, phone: localUser.phone, pin: localUser.pin }, { merge: true });
-            } catch (e) {
-            }
-          })
+              const uidToWrite =
+                existingLinked && !existingLinked.startsWith("+") && isNaN(Number(existingLinked))
+                  ? existingLinked
+                  : targetSyncUid;
+              await setDoc(
+                doc(db, "phone_mappings", pVar),
+                { uid: uidToWrite, phone: localUser.phone, pin: localUser.pin },
+                { merge: true },
+              );
+            } catch (e) {}
+          }),
         );
       } catch (err) {
-        console.warn('Failed to update phone mapping (discovery index):', err);
+        console.warn("Failed to update phone mapping (discovery index):", err);
       }
-      
+
       // Workaround for Firestore rules requiring the phone in the current anonymous UID for admins
       if (auth.currentUser && auth.currentUser.uid !== targetSyncUid && isAdmin(localUser.phone)) {
         try {
-          await setDoc(doc(db, 'users', auth.currentUser.uid), { phone: localUser.phone }, { merge: true });
+          await setDoc(
+            doc(db, "users", auth.currentUser.uid),
+            { phone: localUser.phone },
+            { merge: true },
+          );
         } catch (err) {
-          console.warn('Failed to sync anonymous uid for admin access:', err);
+          console.warn("Failed to sync anonymous uid for admin access:", err);
         }
       }
     }
-    
+
     // Pre-calculate dirty/pending counts and total user stats to sync to Firestore for real-time admin indicators
     let dirtyProductsCount = 0;
     let dirtySalesCount = 0;
     let dirtyDebtsCount = 0;
     let dirtyHistoryCount = 0;
     let dirtyDocsCount = 0;
-    
+
     let totalProductsCount = 0;
     let totalStockUnits = 0;
     let totalSalesCount = 0;
@@ -2253,27 +2526,29 @@ export async function syncDataToCloud(uid: string, isSilent = false): Promise<bo
       const thirtyDaysAgo = nowMs - 30 * 24 * 60 * 1000;
 
       const localProductsPre = await dexieDb.products.toArray();
-      const activeProdsPre = localProductsPre.filter(p => !p.deleted);
+      const activeProdsPre = localProductsPre.filter((p) => !p.deleted);
       totalProductsCount = activeProdsPre.length;
       totalStockUnits = activeProdsPre.reduce((acc, p) => acc + (Number(p.quantity) || 0), 0);
-      dirtyProductsCount = localProductsPre.filter(p => (p as any).syncStatus === 'pending').length;
-      
+      dirtyProductsCount = localProductsPre.filter(
+        (p) => (p as any).syncStatus === "pending",
+      ).length;
+
       const localSalesPre = await dexieDb.sales.toArray();
       totalSalesCount = localSalesPre.length;
-      dirtySalesCount = localSalesPre.filter(s => (s as any).syncStatus === 'pending').length;
-      
+      dirtySalesCount = localSalesPre.filter((s) => (s as any).syncStatus === "pending").length;
+
       const localDebtsPre = await dexieDb.debts.toArray();
       totalDebtsCount = localDebtsPre.length;
-      dirtyDebtsCount = localDebtsPre.filter(d => (d as any).syncStatus === 'pending').length;
-      
+      dirtyDebtsCount = localDebtsPre.filter((d) => (d as any).syncStatus === "pending").length;
+
       const localHistoryPre = await dexieDb.history.toArray();
-      dirtyHistoryCount = localHistoryPre.filter(h => (h as any).syncStatus === 'pending').length;
-      
+      dirtyHistoryCount = localHistoryPre.filter((h) => (h as any).syncStatus === "pending").length;
+
       const localDocsPre = await dexieDb.documents.toArray();
-      dirtyDocsCount = localDocsPre.filter(d => (d as any).syncStatus === 'pending').length;
+      dirtyDocsCount = localDocsPre.filter((d) => (d as any).syncStatus === "pending").length;
 
       // Calculate real total sales value, profit and last active dates
-      localSalesPre.forEach(sale => {
+      localSalesPre.forEach((sale) => {
         totalSoldValue += sale.totalValue || 0;
         totalAccumulatedProfit += sale.profitAllocated || 0;
         if (sale.timestamp) {
@@ -2291,14 +2566,14 @@ export async function syncDataToCloud(uid: string, isSilent = false): Promise<bo
             }
             if (!lastRealActivityAtNum || sMs > lastRealActivityAtNum) {
               lastRealActivityAtNum = sMs;
-              lastRealActivityTypeStr = 'sale_completed';
+              lastRealActivityTypeStr = "sale_completed";
               lastRealActivityDescStr = `Venda concluída de ${sale.totalValue || 0} MT`;
             }
           }
         }
       });
-      
-      localProductsPre.forEach(p => {
+
+      localProductsPre.forEach((p) => {
         if (p.updatedAt) {
           const pMs = Number(p.updatedAt) || new Date(p.updatedAt).getTime();
           if (!isNaN(pMs)) {
@@ -2311,8 +2586,8 @@ export async function syncDataToCloud(uid: string, isSilent = false): Promise<bo
             }
             if (!lastRealActivityAtNum || pMs > lastRealActivityAtNum) {
               lastRealActivityAtNum = pMs;
-              lastRealActivityTypeStr = p.deleted ? 'product_deleted' : 'product_updated';
-              lastRealActivityDescStr = `Produto: ${p.name || 'Artigo'}`;
+              lastRealActivityTypeStr = p.deleted ? "product_deleted" : "product_updated";
+              lastRealActivityDescStr = `Produto: ${p.name || "Artigo"}`;
             }
             if (pMs >= thirtyDaysAgo) {
               activeDaysSet30d.add(pIso.slice(0, 10));
@@ -2321,9 +2596,9 @@ export async function syncDataToCloud(uid: string, isSilent = false): Promise<bo
         }
       });
 
-      localDebtsPre.forEach(d => {
+      localDebtsPre.forEach((d) => {
         if (d.paymentHistory && d.paymentHistory.length > 0) {
-          d.paymentHistory.forEach(ph => {
+          d.paymentHistory.forEach((ph) => {
             const phMs = new Date(ph.timestamp).getTime();
             if (!isNaN(phMs)) {
               if (!lastDebtPaymentAtNum || phMs > lastDebtPaymentAtNum) {
@@ -2331,7 +2606,7 @@ export async function syncDataToCloud(uid: string, isSilent = false): Promise<bo
               }
               if (!lastRealActivityAtNum || phMs > lastRealActivityAtNum) {
                 lastRealActivityAtNum = phMs;
-                lastRealActivityTypeStr = 'debt_paid';
+                lastRealActivityTypeStr = "debt_paid";
                 lastRealActivityDescStr = `Pagamento de dívida de ${(ph as any).amountPaid || (ph as any).amount || 0} MT`;
               }
               if (phMs >= thirtyDaysAgo) {
@@ -2344,20 +2619,20 @@ export async function syncDataToCloud(uid: string, isSilent = false): Promise<bo
           const dMs = new Date(d.timestamp).getTime();
           if (!isNaN(dMs) && (!lastRealActivityAtNum || dMs > lastRealActivityAtNum)) {
             lastRealActivityAtNum = dMs;
-            lastRealActivityTypeStr = 'debt_created';
-            lastRealActivityDescStr = `Dívida de ${d.customerName || 'Cliente'}`;
+            lastRealActivityTypeStr = "debt_created";
+            lastRealActivityDescStr = `Dívida de ${d.customerName || "Cliente"}`;
           }
         }
       });
 
-      localHistoryPre.forEach(h => {
+      localHistoryPre.forEach((h) => {
         if (h.timestamp) {
           const hMs = new Date(h.timestamp).getTime();
           if (!isNaN(hMs)) {
             if (!lastRealActivityAtNum || hMs > lastRealActivityAtNum) {
               lastRealActivityAtNum = hMs;
-              lastRealActivityTypeStr = h.type || 'financial_movement';
-              lastRealActivityDescStr = h.title || h.description || 'Movimento financeiro';
+              lastRealActivityTypeStr = h.type || "financial_movement";
+              lastRealActivityDescStr = h.title || h.description || "Movimento financeiro";
             }
             if (hMs >= thirtyDaysAgo) {
               activeDaysSet30d.add(new Date(hMs).toISOString().slice(0, 10));
@@ -2366,19 +2641,18 @@ export async function syncDataToCloud(uid: string, isSilent = false): Promise<bo
         }
       });
     } catch (e) {
-
-      console.warn('Failed to calculate stats for sync payload:', e);
+      console.warn("Failed to calculate stats for sync payload:", e);
     }
-    
+
     // Write profile to users/{uid} collection
-    const userDocRef = doc(db, 'users', targetSyncUid);
-    
+    const userDocRef = doc(db, "users", targetSyncUid);
+
     // Read the current cloud document to check if there is an active subscription on the cloud
-    let cloudSubscriptionPlan = 'none';
-    let cloudSubscriptionStatus = 'expired';
-    let cloudSubscriptionExpiresAt = '';
+    let cloudSubscriptionPlan = "none";
+    let cloudSubscriptionStatus = "expired";
+    let cloudSubscriptionExpiresAt = "";
     let cloudUsedTestCode = false;
-    let cloudAvatarPhoto = '';
+    let cloudAvatarPhoto = "";
     let cloudUpdatedAt = 0;
     let cloudDevicesList: any[] = [];
 
@@ -2389,23 +2663,29 @@ export async function syncDataToCloud(uid: string, isSilent = false): Promise<bo
       if (userDocSnap && userDocSnap.exists()) {
         const cloudData = userDocSnap.data();
         cloudUserObj = cloudData;
-        cloudSubscriptionPlan = cloudData.subscriptionPlan || 'none';
-        cloudSubscriptionStatus = cloudData.subscriptionStatus || 'expired';
-        cloudSubscriptionExpiresAt = cloudData.subscriptionExpiresAt || '';
+        cloudSubscriptionPlan = cloudData.subscriptionPlan || "none";
+        cloudSubscriptionStatus = cloudData.subscriptionStatus || "expired";
+        cloudSubscriptionExpiresAt = cloudData.subscriptionExpiresAt || "";
         cloudUsedTestCode = cloudData.usedTestCode || false;
-        cloudAvatarPhoto = cloudData.avatarPhoto || '';
+        cloudAvatarPhoto = cloudData.avatarPhoto || "";
         cloudUpdatedAt = Number(cloudData.updatedAt) || 0;
         cloudDevicesList = cloudData.devicesList || [];
       }
     } catch (e) {
-
-      console.warn('Could not read existing user doc during sync:', e);
+      console.warn("Could not read existing user doc during sync:", e);
     }
 
     // Safeguard: NEVER overwrite real cloud data with 0s if local database is empty and cloud has data
     if (totalProductsCount === 0 && totalSalesCount === 0 && totalDebtsCount === 0) {
-      if (cloudUserObj && ((Number(cloudUserObj.productsCount) || 0) > 0 || (Number(cloudUserObj.salesCount) || 0) > 0 || (Number(cloudUserObj.totalSold) || 0) > 0)) {
-        console.warn('[Sync Safeguard] Aborted sync: Local database is empty, but Cloud user has recorded items. Pulling from Cloud instead to protect data integrity.');
+      if (
+        cloudUserObj &&
+        ((Number(cloudUserObj.productsCount) || 0) > 0 ||
+          (Number(cloudUserObj.salesCount) || 0) > 0 ||
+          (Number(cloudUserObj.totalSold) || 0) > 0)
+      ) {
+        console.warn(
+          "[Sync Safeguard] Aborted sync: Local database is empty, but Cloud user has recorded items. Pulling from Cloud instead to protect data integrity.",
+        );
         isSyncingToCloud = false;
         await pullDataFromCloud(targetSyncUid);
         return false;
@@ -2413,9 +2693,9 @@ export async function syncDataToCloud(uid: string, isSilent = false): Promise<bo
     }
 
     // RESOLVE SUBSCRIPTION: A valid subscription MUST remain active. We take the most authoritative/active state.
-    let resolvedPlan = localUser.subscriptionPlan || 'none';
-    let resolvedStatus = localUser.subscriptionStatus || 'expired';
-    let resolvedExpiresAt = localUser.subscriptionExpiresAt || '';
+    let resolvedPlan = localUser.subscriptionPlan || "none";
+    let resolvedStatus = localUser.subscriptionStatus || "expired";
+    let resolvedExpiresAt = localUser.subscriptionExpiresAt || "";
 
     // ALWAYS resolve the stronger subscription state so that expiration date is NEVER decreased
     const resolved = resolveStrongerSubscription(
@@ -2423,54 +2703,63 @@ export async function syncDataToCloud(uid: string, isSilent = false): Promise<bo
       cloudUserObj || {
         subscriptionPlan: cloudSubscriptionPlan,
         subscriptionStatus: cloudSubscriptionStatus,
-        subscriptionExpiresAt: cloudSubscriptionExpiresAt
-      }
+        subscriptionExpiresAt: cloudSubscriptionExpiresAt,
+      },
     );
     resolvedPlan = resolved.plan;
     resolvedStatus = resolved.status;
     resolvedExpiresAt = resolved.expiresAt;
 
     // If the resolved subscription state is different from local state, update local database immediately!
-    if (resolvedPlan !== localUser.subscriptionPlan || 
-        resolvedStatus !== localUser.subscriptionStatus || 
-        resolvedExpiresAt !== localUser.subscriptionExpiresAt) {
-      console.log('[Correção Assinatura] ATUALIZANDO DADOS! O estado final resolvido é diferente do local:', {
-        antigo_plan: localUser.subscriptionPlan,
-        novo_plan: resolvedPlan,
-        antigo_status: localUser.subscriptionStatus,
-        novo_status: resolvedStatus,
-        antigo_expires: localUser.subscriptionExpiresAt,
-        novo_expires: resolvedExpiresAt
-      });
+    if (
+      resolvedPlan !== localUser.subscriptionPlan ||
+      resolvedStatus !== localUser.subscriptionStatus ||
+      resolvedExpiresAt !== localUser.subscriptionExpiresAt
+    ) {
+      console.log(
+        "[Correção Assinatura] ATUALIZANDO DADOS! O estado final resolvido é diferente do local:",
+        {
+          antigo_plan: localUser.subscriptionPlan,
+          novo_plan: resolvedPlan,
+          antigo_status: localUser.subscriptionStatus,
+          novo_status: resolvedStatus,
+          antigo_expires: localUser.subscriptionExpiresAt,
+          novo_expires: resolvedExpiresAt,
+        },
+      );
       localUser.subscriptionPlan = resolvedPlan;
       localUser.subscriptionStatus = resolvedStatus;
       localUser.subscriptionExpiresAt = resolvedExpiresAt;
-      
+
       // Update locally in Dexie database
       try {
         await dexieDb.users.update(localUser.id!, {
           subscriptionPlan: resolvedPlan,
           subscriptionStatus: resolvedStatus,
-          subscriptionExpiresAt: resolvedExpiresAt
+          subscriptionExpiresAt: resolvedExpiresAt,
         });
-        
+
         // Also update safeLocalStorage so state is immediately reflected in UI
-        const savedUserStr = safeLocalStorage.getItem('minha_banca_user');
+        const savedUserStr = safeLocalStorage.getItem("minha_banca_user");
         if (savedUserStr) {
           const parsed = JSON.parse(savedUserStr);
           parsed.subscriptionPlan = resolvedPlan;
           parsed.subscriptionStatus = resolvedStatus;
           parsed.subscriptionExpiresAt = resolvedExpiresAt;
-          safeLocalStorage.setItem('minha_banca_user', JSON.stringify(parsed));
+          safeLocalStorage.setItem("minha_banca_user", JSON.stringify(parsed));
         }
       } catch (e) {
-
-        console.warn('Failed to update corrected local user:', e);
+        console.warn("Failed to update corrected local user:", e);
       }
     }
 
     const localUserUpdatedAt = Number((localUser as any).updatedAt) || Date.now();
-    const hasDirtyCollections = dirtyProductsCount > 0 || dirtySalesCount > 0 || dirtyDebtsCount > 0 || dirtyHistoryCount > 0 || dirtyDocsCount > 0;
+    const hasDirtyCollections =
+      dirtyProductsCount > 0 ||
+      dirtySalesCount > 0 ||
+      dirtyDebtsCount > 0 ||
+      dirtyHistoryCount > 0 ||
+      dirtyDocsCount > 0;
     const shouldWriteUserDoc = localUserUpdatedAt > cloudUpdatedAt || hasDirtyCollections;
 
     if (shouldWriteUserDoc) {
@@ -2481,32 +2770,43 @@ export async function syncDataToCloud(uid: string, isSilent = false): Promise<bo
       const isInitialSyncPending = !hasLocalData && (cloudProdsCount > 0 || cloudSalesCount > 0);
 
       const userPayload = {
-        availableBalance: localMetrics ? localMetrics.availableBalance : (isInitialSyncPending ? Number(cloudUserObj?.availableBalance || 0) : 0),
+        availableBalance: localMetrics
+          ? localMetrics.availableBalance
+          : isInitialSyncPending
+            ? Number(cloudUserObj?.availableBalance || 0)
+            : 0,
         fullName: localUser.fullName,
         shopName: localUser.shopName,
         phone: localUser.phone,
         pin: localUser.pin,
-        country: localUser.phone?.startsWith('+55') ? 'BR' : (localUser.country || 'MZ'),
+        country: localUser.phone?.startsWith("+55") ? "BR" : localUser.country || "MZ",
         avatarId: localUser.avatarId || 1,
-        avatarPhoto: localUser.avatarPhoto || cloudAvatarPhoto || '',
+        avatarPhoto: localUser.avatarPhoto || cloudAvatarPhoto || "",
         onboardingAnswers: localUser.onboardingAnswers || {},
         createdAt: formatDateToISO(localUser.createdAt),
         firebaseUid: targetSyncUid,
         blocked: localUser.blocked || false,
-        blockedReason: localUser.blockedReason || '',
+        blockedReason: localUser.blockedReason || "",
         subscriptionPlan: cloudUserObj?.subscriptionPlan || resolvedPlan,
         subscriptionStatus: cloudUserObj?.subscriptionStatus || resolvedStatus,
         subscriptionExpiresAt: cloudUserObj?.subscriptionExpiresAt || resolvedExpiresAt,
-        isCancelled: cloudUserObj?.isCancelled !== undefined ? cloudUserObj.isCancelled : (localUser.isCancelled || false),
+        isCancelled:
+          cloudUserObj?.isCancelled !== undefined
+            ? cloudUserObj.isCancelled
+            : localUser.isCancelled || false,
         usedTestCode: localUser.usedTestCode || cloudUsedTestCode || false,
-        ownerName: (localUser as any).ownerName || '',
-        bancaPhone: (localUser as any).bancaPhone || '',
-        bancaAddress: (localUser as any).bancaAddress || '',
-        bancaTaxId: (localUser as any).bancaTaxId || '',
-        receiptMessage: (localUser as any).receiptMessage || '',
-        primaryColor: (localUser as any).primaryColor || (cloudUserObj as any)?.primaryColor || 'cinza',
-        theme: (localUser as any).theme || (cloudUserObj as any)?.theme || 'light',
-        preferencesUpdatedAt: Number((localUser as any).preferencesUpdatedAt) || Number((cloudUserObj as any)?.preferencesUpdatedAt) || localUserUpdatedAt,
+        ownerName: (localUser as any).ownerName || "",
+        bancaPhone: (localUser as any).bancaPhone || "",
+        bancaAddress: (localUser as any).bancaAddress || "",
+        bancaTaxId: (localUser as any).bancaTaxId || "",
+        receiptMessage: (localUser as any).receiptMessage || "",
+        primaryColor:
+          (localUser as any).primaryColor || (cloudUserObj as any)?.primaryColor || "cinza",
+        theme: (localUser as any).theme || (cloudUserObj as any)?.theme || "light",
+        preferencesUpdatedAt:
+          Number((localUser as any).preferencesUpdatedAt) ||
+          Number((cloudUserObj as any)?.preferencesUpdatedAt) ||
+          localUserUpdatedAt,
         updatedAt: localUserUpdatedAt,
         pendingProductsCount: dirtyProductsCount,
         pendingSalesCount: dirtySalesCount,
@@ -2514,18 +2814,22 @@ export async function syncDataToCloud(uid: string, isSilent = false): Promise<bo
         pendingHistoryCount: dirtyHistoryCount,
         pendingDocumentsCount: dirtyDocsCount,
         productsCount: isInitialSyncPending ? cloudProdsCount : totalProductsCount,
-        totalStockUnits: isInitialSyncPending ? (Number(cloudUserObj?.totalStockUnits) || 0) : totalStockUnits,
+        totalStockUnits: isInitialSyncPending
+          ? Number(cloudUserObj?.totalStockUnits) || 0
+          : totalStockUnits,
         salesCount: isInitialSyncPending ? cloudSalesCount : totalSalesCount,
-        debtsCount: isInitialSyncPending ? (Number(cloudUserObj?.debtsCount) || 0) : totalDebtsCount,
-        totalSold: isInitialSyncPending ? (Number(cloudUserObj?.totalSold) || 0) : totalSoldValue,
-        accumulatedProfit: isInitialSyncPending ? (Number(cloudUserObj?.accumulatedProfit) || 0) : totalAccumulatedProfit,
-        lastSaleDate: lastSaleDateStr || (cloudUserObj?.lastSaleDate || ''),
-        lastProductDate: lastProductDateStr || (cloudUserObj?.lastProductDate || ''),
-        lastStockChangeAt: lastStockChangeAtNum || (cloudUserObj?.lastStockChangeAt || ''),
-        lastDebtPaymentAt: lastDebtPaymentAtNum || (cloudUserObj?.lastDebtPaymentAt || ''),
-        lastRealActivityAt: lastRealActivityAtNum || (cloudUserObj?.lastRealActivityAt || ''),
-        lastRealActivityType: lastRealActivityTypeStr || (cloudUserObj?.lastRealActivityType || ''),
-        lastRealActivityDesc: lastRealActivityDescStr || (cloudUserObj?.lastRealActivityDesc || ''),
+        debtsCount: isInitialSyncPending ? Number(cloudUserObj?.debtsCount) || 0 : totalDebtsCount,
+        totalSold: isInitialSyncPending ? Number(cloudUserObj?.totalSold) || 0 : totalSoldValue,
+        accumulatedProfit: isInitialSyncPending
+          ? Number(cloudUserObj?.accumulatedProfit) || 0
+          : totalAccumulatedProfit,
+        lastSaleDate: lastSaleDateStr || cloudUserObj?.lastSaleDate || "",
+        lastProductDate: lastProductDateStr || cloudUserObj?.lastProductDate || "",
+        lastStockChangeAt: lastStockChangeAtNum || cloudUserObj?.lastStockChangeAt || "",
+        lastDebtPaymentAt: lastDebtPaymentAtNum || cloudUserObj?.lastDebtPaymentAt || "",
+        lastRealActivityAt: lastRealActivityAtNum || cloudUserObj?.lastRealActivityAt || "",
+        lastRealActivityType: lastRealActivityTypeStr || cloudUserObj?.lastRealActivityType || "",
+        lastRealActivityDesc: lastRealActivityDescStr || cloudUserObj?.lastRealActivityDesc || "",
         salesCount24h: salesCount24hVal,
         salesCount7d: salesCount7dVal,
         salesCount30d: salesCount30dVal,
@@ -2536,14 +2840,16 @@ export async function syncDataToCloud(uid: string, isSilent = false): Promise<bo
         appBuild: getAppVersionInfo().buildId,
         environment: getAppVersionInfo().environment,
         lastAppUpdateAt: getAppVersionInfo().lastUpdateFormatted,
-        lastAppUpdateTimestamp: getAppVersionInfo().lastUpdateTimestamp
+        lastAppUpdateTimestamp: getAppVersionInfo().lastUpdateTimestamp,
       };
 
       // Manage connected devices (keep last 5 devices to avoid huge docs)
       const currentDeviceOrigin = detectDeviceOrigin();
       const currentAppVersion = getAppVersionInfo().version;
-      const currentDeviceIdx = cloudDevicesList.findIndex((d: any) => d.device === currentDeviceOrigin);
-      
+      const currentDeviceIdx = cloudDevicesList.findIndex(
+        (d: any) => d.device === currentDeviceOrigin,
+      );
+
       if (currentDeviceIdx >= 0) {
         cloudDevicesList[currentDeviceIdx].lastSync = Date.now();
         cloudDevicesList[currentDeviceIdx].appVersion = currentAppVersion;
@@ -2555,14 +2861,14 @@ export async function syncDataToCloud(uid: string, isSilent = false): Promise<bo
           lastSync: Date.now(),
           appVersion: currentAppVersion,
           appBuild: getAppVersionInfo().buildId,
-          environment: getAppVersionInfo().environment
+          environment: getAppVersionInfo().environment,
         });
       }
-      
+
       // Sort by most recently synced and take max 5
       cloudDevicesList.sort((a, b) => (b.lastSync || 0) - (a.lastSync || 0));
       cloudDevicesList = cloudDevicesList.slice(0, 5);
-      
+
       (userPayload as any).devicesList = cloudDevicesList;
 
       try {
@@ -2571,47 +2877,58 @@ export async function syncDataToCloud(uid: string, isSilent = false): Promise<bo
         handleFirestoreError(err, OperationType.WRITE, `users/${targetSyncUid}`);
       }
     } else {
-      console.log('[Sync] Skipped writing unchanged user profile to Cloud.');
+      console.log("[Sync] Skipped writing unchanged user profile to Cloud.");
     }
 
     // 2. Sync subcollections at UID-path
-    
+
     // 2.0 First, process explicit pending deletions from the local queue to prevent any data loss
     const pendingDeletions = getPendingDeletions();
     if (pendingDeletions.length > 0) {
-      console.log(`[Sync] Found ${pendingDeletions.length} pending local deletions to push to Cloud...`);
+      console.log(
+        `[Sync] Found ${pendingDeletions.length} pending local deletions to push to Cloud...`,
+      );
       for (const del of pendingDeletions) {
         try {
-          const docRef = doc(db, 'users', targetSyncUid, del.collection, del.id);
+          const docRef = doc(db, "users", targetSyncUid, del.collection, del.id);
           await deleteDoc(docRef);
           clearPendingDeletion(del.collection, del.id);
-          console.log(`[Sync] Successfully pushed deletion of ${del.collection}/${del.id} to Cloud.`);
+          console.log(
+            `[Sync] Successfully pushed deletion of ${del.collection}/${del.id} to Cloud.`,
+          );
         } catch (err) {
-          console.warn(`[Sync] Failed to push deletion of ${del.collection}/${del.id} to Cloud (offline fallback):`, err);
+          console.warn(
+            `[Sync] Failed to push deletion of ${del.collection}/${del.id} to Cloud (offline fallback):`,
+            err,
+          );
         }
       }
     }
 
-    const lastSyncTime = Number(safeLocalStorage.getItem('minha_banca_last_sync_time') || '0');
-    console.log(`[Sync] Initiating incremental sync for modifications after local checkpoint: ${lastSyncTime}`);
+    const lastSyncTime = Number(safeLocalStorage.getItem("minha_banca_last_sync_time") || "0");
+    console.log(
+      `[Sync] Initiating incremental sync for modifications after local checkpoint: ${lastSyncTime}`,
+    );
 
     // Delegate the rest (collections and outbox) to the unified Sync Engine
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('trigger-cloud-sync-immediate'));
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("trigger-cloud-sync-immediate"));
     }
 
     return true;
   } catch (error) {
     if (isOfflineError(error)) {
-      console.info('[Sync] Offline: sync to cloud deferred until online. Local data is protected in Dexie.');
+      console.info(
+        "[Sync] Offline: sync to cloud deferred until online. Local data is protected in Dexie.",
+      );
       return false;
     }
     if (isQuotaError(error)) {
       markCloudQuotaExceeded();
-      console.warn('[Sync] Cloud quota reached during syncDataToCloud. Data is protected locally.');
+      console.warn("[Sync] Cloud quota reached during syncDataToCloud. Data is protected locally.");
       return false;
     }
-    console.error('Error in syncDataToCloud:', error);
+    console.error("Error in syncDataToCloud:", error);
     return false;
   } finally {
     isSyncingToCloud = false;
@@ -2619,14 +2936,14 @@ export async function syncDataToCloud(uid: string, isSilent = false): Promise<bo
 }
 
 export async function triggerCloudSync() {
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('trigger-cloud-push-only'));
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("trigger-cloud-push-only"));
   }
 }
 
 export async function triggerCloudSyncImmediate(): Promise<boolean> {
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('trigger-cloud-push-only'));
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("trigger-cloud-push-only"));
   }
   return true;
 }
@@ -2635,35 +2952,35 @@ export async function pullDataFromCloud(_uid?: string, forceFull = true): Promis
   const pullStart = performance.now();
   const targetUid = _uid || auth.currentUser?.uid;
   try {
-    if (targetUid && !targetUid.startsWith('demo-uid-')) {
-      const { findAndMergeAuthoritativeUserProfile } = await import('./services/profileService');
-      await findAndMergeAuthoritativeUserProfile(targetUid).catch(e => {
-        console.warn('[pullDataFromCloud] Profile restoration non-fatal:', e);
+    if (targetUid && !targetUid.startsWith("demo-uid-")) {
+      const { findAndMergeAuthoritativeUserProfile } = await import("./services/profileService");
+      await findAndMergeAuthoritativeUserProfile(targetUid).catch((e) => {
+        console.warn("[pullDataFromCloud] Profile restoration non-fatal:", e);
       });
     }
-    const { executeSyncCycle } = await import('./services/syncEngine');
+    const { executeSyncCycle } = await import("./services/syncEngine");
     const res = await executeSyncCycle(forceFull);
     const duration = Math.round(performance.now() - pullStart);
     logCloudPull({
-      status: res.success ? 'success' : 'error',
+      status: res.success ? "success" : "error",
       durationMs: duration,
       itemCount: res.pulledCount,
       targetUid,
-      details: `Ciclo de sincronização (${duration}ms): Enviados ${res.pushedCount || 0}, Recebidos ${res.pulledCount || 0}`
+      details: `Ciclo de sincronização (${duration}ms): Enviados ${res.pushedCount || 0}, Recebidos ${res.pulledCount || 0}`,
     }).catch(() => {});
     return res.success;
   } catch (err: any) {
     const duration = Math.round(performance.now() - pullStart);
     logCloudPull({
-      status: 'error',
+      status: "error",
       durationMs: duration,
       error: err?.message || String(err),
       targetUid,
-      details: `Falha no ciclo de sincronização: ${err?.message || ''}`
+      details: `Falha no ciclo de sincronização: ${err?.message || ""}`,
     }).catch(() => {});
-    console.warn('[pullDataFromCloud] Execution error:', err);
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('trigger-cloud-sync'));
+    console.warn("[pullDataFromCloud] Execution error:", err);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("trigger-cloud-sync"));
     }
     return false;
   }
@@ -2673,7 +2990,7 @@ export async function pullDataFromCloudIncrementally(_uid?: string): Promise<boo
   return pullDataFromCloud(_uid, true);
 }
 
-// In App.tsx or syncEngine, we will add an event listener for these custom events 
+// In App.tsx or syncEngine, we will add an event listener for these custom events
 // to actually call executeSyncCycle().
 // But wait, what about pushing the User profile?
 // We can push the user profile right here!
@@ -2697,7 +3014,9 @@ export function stopLiveSync(expectedSessionId?: number, force = false) {
 
   if (!force && activeLiveSyncSession.refCount > 1) {
     activeLiveSyncSession.refCount--;
-    console.log(`[LiveSync] Decremented refCount for session #${activeLiveSyncSession.sessionId} to ${activeLiveSyncSession.refCount}.`);
+    console.log(
+      `[LiveSync] Decremented refCount for session #${activeLiveSyncSession.sessionId} to ${activeLiveSyncSession.refCount}.`,
+    );
     return;
   }
 
@@ -2706,19 +3025,26 @@ export function stopLiveSync(expectedSessionId?: number, force = false) {
   activeLiveSyncSession.refCount = 0;
   const toClean = activeLiveSyncSession.unsubs;
   activeLiveSyncSession.unsubs = [];
-  toClean.forEach(unsub => {
-    try { unsub(); } catch (e) {}
+  toClean.forEach((unsub) => {
+    try {
+      unsub();
+    } catch (e) {}
   });
   activeLiveSyncSession = null;
 }
 
 export function isLiveSyncActiveForUid(uid: string): boolean {
-  return !!activeLiveSyncSession && activeLiveSyncSession.isActive && activeLiveSyncSession.targetUid === uid && activeLiveSyncSession.unsubs.length > 0;
+  return (
+    !!activeLiveSyncSession &&
+    activeLiveSyncSession.isActive &&
+    activeLiveSyncSession.targetUid === uid &&
+    activeLiveSyncSession.unsubs.length > 0
+  );
 }
 
 async function getSearchUidsFirebase(defaultUid: string): Promise<string[]> {
   try {
-    const { getSearchUids } = await import('./services/syncEngine');
+    const { getSearchUids } = await import("./services/syncEngine");
     return await getSearchUids(defaultUid);
   } catch (e) {
     const memberships = await dexieDb.memberships.toArray();
@@ -2726,26 +3052,30 @@ async function getSearchUidsFirebase(defaultUid: string): Promise<string[]> {
     const uids = new Set<string>();
     uids.add(defaultUid);
     if (auth.currentUser?.uid) uids.add(auth.currentUser.uid);
-    memberships.forEach(m => { if (m.addedByUid) uids.add(m.addedByUid); });
-    bancas.forEach(b => { if (b.ownerUid) uids.add(b.ownerUid); });
+    memberships.forEach((m) => {
+      if (m.addedByUid) uids.add(m.addedByUid);
+    });
+    bancas.forEach((b) => {
+      if (b.ownerUid) uids.add(b.ownerUid);
+    });
     return Array.from(uids).filter(Boolean);
   }
 }
 
 export async function startLiveSync(
-  uid?: string, 
+  uid?: string,
   onUserUpdate?: (user: any) => void,
   onPermissionError?: (err: any) => void,
-  forceReconnect = false
+  forceReconnect = false,
 ): Promise<(() => void) | void> {
   const thisSessionId = ++currentLiveSyncSessionId;
 
   // 1. Resolve raw UID and phoneHint
-  let rawUid = uid || auth.currentUser?.uid || '';
+  let rawUid = uid || auth.currentUser?.uid || "";
   let phoneHint: string | undefined = undefined;
 
   try {
-    const saved = safeLocalStorage.getItem('minha_banca_user');
+    const saved = safeLocalStorage.getItem("minha_banca_user");
     if (saved) {
       const u = JSON.parse(saved);
       if (!rawUid && u.firebaseUid) rawUid = u.firebaseUid;
@@ -2754,13 +3084,13 @@ export async function startLiveSync(
   } catch (e) {}
 
   if (!rawUid && !phoneHint) {
-    console.warn('[LiveSync] Cannot start live sync: no UID provided.');
+    console.warn("[LiveSync] Cannot start live sync: no UID provided.");
     return;
   }
 
   // 2. Resolve canonical UID
   const targetUid = await getCanonicalUid(rawUid, phoneHint);
-  
+
   // Guard against race condition: if another startLiveSync was invoked while awaiting canonicalUid, abort
   if (thisSessionId !== currentLiveSyncSessionId) {
     console.log(`[LiveSync] Session #${thisSessionId} superseded before canonical resolution.`);
@@ -2768,20 +3098,36 @@ export async function startLiveSync(
   }
 
   if (!targetUid) {
-    console.warn('[LiveSync] Cannot start live sync: canonical UID unresolved.');
-    updateSyncState({ status: 'error', lastError: 'Canonical UID unresolved' });
+    console.warn("[LiveSync] Cannot start live sync: canonical UID unresolved.");
+    updateSyncState({ status: "error", lastError: "Canonical UID unresolved" });
     return;
   }
 
-  logSyncInstrumentation('[SYNC_LIVE_START]', { targetUid, bancaId: `banca_${targetUid}` });
-  updateSyncState({ status: 'connecting', targetUid, bancaId: `banca_${targetUid}` });
+  logSyncInstrumentation("[SYNC_LIVE_START]", { targetUid, bancaId: `banca_${targetUid}` });
+  updateSyncState({ status: "connecting", targetUid, bancaId: `banca_${targetUid}` });
 
   // Guard against redundant recreation: if already active for this exact UID, reuse existing listeners with refCount
-  if (!forceReconnect && activeLiveSyncSession && activeLiveSyncSession.isActive && activeLiveSyncSession.targetUid === targetUid && activeLiveSyncSession.unsubs.length > 0) {
+  if (
+    !forceReconnect &&
+    activeLiveSyncSession &&
+    activeLiveSyncSession.isActive &&
+    activeLiveSyncSession.targetUid === targetUid &&
+    activeLiveSyncSession.unsubs.length > 0
+  ) {
     activeLiveSyncSession.refCount = (activeLiveSyncSession.refCount || 1) + 1;
-    console.log(`[LiveSync] Listeners already actively connected for UID ${targetUid}. Reusing session #${activeLiveSyncSession.sessionId} (refCount: ${activeLiveSyncSession.refCount}).`);
-    logSyncInstrumentation('[SYNC_LISTENER_ACTIVE]', { targetUid, count: activeLiveSyncSession.unsubs.length, reused: true });
-    updateSyncState({ status: 'connected', targetUid, activeListenersCount: activeLiveSyncSession.unsubs.length });
+    console.log(
+      `[LiveSync] Listeners already actively connected for UID ${targetUid}. Reusing session #${activeLiveSyncSession.sessionId} (refCount: ${activeLiveSyncSession.refCount}).`,
+    );
+    logSyncInstrumentation("[SYNC_LISTENER_ACTIVE]", {
+      targetUid,
+      count: activeLiveSyncSession.unsubs.length,
+      reused: true,
+    });
+    updateSyncState({
+      status: "connected",
+      targetUid,
+      activeListenersCount: activeLiveSyncSession.unsubs.length,
+    });
     const activeId = activeLiveSyncSession.sessionId;
     return () => {
       stopLiveSync(activeId);
@@ -2796,7 +3142,7 @@ export async function startLiveSync(
     targetUid,
     unsubs: [],
     isActive: true,
-    refCount: 1
+    refCount: 1,
   };
   activeLiveSyncSession = sessionRecord;
 
@@ -2805,7 +3151,9 @@ export async function startLiveSync(
       sessionRecord.unsubs.push(unsub);
       updateSyncState({ activeListenersCount: sessionRecord.unsubs.length });
     } else {
-      try { unsub(); } catch (e) {}
+      try {
+        unsub();
+      } catch (e) {}
     }
   };
 
@@ -2816,7 +3164,7 @@ export async function startLiveSync(
     collectionName: string,
     snapshot: any,
     sUid: string,
-    targetBanca?: string
+    targetBanca?: string,
   ) => {
     try {
       const fromCache = snapshot.metadata?.fromCache ?? false;
@@ -2826,12 +3174,12 @@ export async function startLiveSync(
       let removed = 0;
       const docIds: string[] = [];
 
-      if (typeof snapshot.docChanges === 'function') {
+      if (typeof snapshot.docChanges === "function") {
         const changes = snapshot.docChanges();
         for (const c of changes) {
-          if (c.type === 'added') added++;
-          else if (c.type === 'modified') modified++;
-          else if (c.type === 'removed') removed++;
+          if (c.type === "added") added++;
+          else if (c.type === "modified") modified++;
+          else if (c.type === "removed") removed++;
           if (c.doc?.id && docIds.length < 8) {
             docIds.push(c.doc.id);
           }
@@ -2844,36 +3192,36 @@ export async function startLiveSync(
         collection: collectionName,
         path: listenerPath,
         lastEventAt: Date.now(),
-        source: fromCache ? 'CACHE' : 'SERVER',
+        source: fromCache ? "CACHE" : "SERVER",
         docCount: snapshot.size !== undefined ? snapshot.size : 1,
         added,
         modified,
         removed,
-        status: 'active',
-        error: null
+        status: "active",
+        error: null,
       });
 
       const now = Date.now();
       updateSyncState({
         download: {
-          status: 'listening',
+          status: "listening",
           lastServerSnapshotTime: !fromCache ? now : undefined,
           lastCacheSnapshotTime: fromCache ? now : undefined,
-          lastServerReadTime: !fromCache ? now : undefined
+          lastServerReadTime: !fromCache ? now : undefined,
         } as any,
         application: {
-          lastAppliedTime: now
-        } as any
+          lastAppliedTime: now,
+        } as any,
       });
 
-      logSyncInstrumentation('[SYNC_SNAPSHOT_RECEIVED]', {
+      logSyncInstrumentation("[SYNC_SNAPSHOT_RECEIVED]", {
         collectionName,
         path: listenerPath,
         size: snapshot.size,
         added,
         modified,
         removed,
-        fromCache
+        fromCache,
       });
 
       logFirestoreSnapshot({
@@ -2884,708 +3232,897 @@ export async function startLiveSync(
         changeTypes: { added, modified, removed },
         docIds,
         targetUid: sUid,
-        bancaId: targetBanca
+        bancaId: targetBanca,
       }).catch(() => {});
     } catch (e) {}
   };
-  
+
   const handleSnapshotError = (name: string, path: string, err: any) => {
-    logSyncInstrumentation('[SYNC_LISTENER_ERROR]', { path, name, error: err?.message || String(err) });
+    logSyncInstrumentation("[SYNC_LISTENER_ERROR]", {
+      path,
+      name,
+      error: err?.message || String(err),
+    });
     recordListenerUpdate(path, {
       collection: name,
       path,
-      status: 'error',
-      error: err?.message || String(err)
+      status: "error",
+      error: err?.message || String(err),
     });
     if (!isOfflineError(err)) {
       console.warn(`[LiveSync] Error in ${name} snapshot (${path}):`, err);
       logFirestoreResponse({
         collectionName: name,
-        docId: '*',
-        operation: 'snapshot',
-        status: 'error',
+        docId: "*",
+        operation: "snapshot",
+        status: "error",
         error: err?.message || String(err),
         errorCode: err?.code,
-        targetUid
+        targetUid,
       }).catch(() => {});
-      if (err?.code === 'permission-denied' || String(err?.message).includes('permission')) {
-        updateSyncState({ status: 'error', lastError: `Permission denied on ${path}` });
+      if (err?.code === "permission-denied" || String(err?.message).includes("permission")) {
+        updateSyncState({ status: "error", lastError: `Permission denied on ${path}` });
         if (onPermissionError) {
           onPermissionError(err);
         }
       }
     } else {
-      updateSyncState({ status: 'offline' });
+      updateSyncState({ status: "offline" });
     }
   };
 
   const uidsToSync = await getSearchUidsFirebase(targetUid);
-  
+
   if (thisSessionId !== currentLiveSyncSessionId || !sessionRecord.isActive) {
-    console.log(`[LiveSync] Session #${thisSessionId} superseded during search UIDs resolution. Tearing down.`);
+    console.log(
+      `[LiveSync] Session #${thisSessionId} superseded during search UIDs resolution. Tearing down.`,
+    );
     sessionRecord.isActive = false;
-    sessionRecord.unsubs.forEach(u => { try { u(); } catch (e) {} });
+    sessionRecord.unsubs.forEach((u) => {
+      try {
+        u();
+      } catch (e) {}
+    });
     sessionRecord.unsubs = [];
     return;
   }
-  
+
   if (onUserUpdate) {
-    const userDocRef = doc(db, 'users', targetUid);
-    const unsub_user = onSnapshot(userDocRef, async (docSnap) => {
-      if (!active || !sessionRecord.isActive || thisSessionId !== currentLiveSyncSessionId) return;
-      recordSnapshotTelemetry('users', { size: docSnap.exists() ? 1 : 0, metadata: docSnap.metadata, docChanges: () => [] }, targetUid);
-      if (docSnap.metadata.hasPendingWrites) return;
-      if (docSnap.exists() && onUserUpdate) {
-        if (!active || !sessionRecord.isActive || thisSessionId !== currentLiveSyncSessionId) return;
-        const cloudData = docSnap.data();
-        
-        // Fetch current local user to prevent wiping valid fields (like avatarPhoto, fullName) with partial cloud doc
-        let currentLocal: any = null;
-        try {
-          const savedStr = safeLocalStorage.getItem('minha_banca_user');
-          if (savedStr) currentLocal = JSON.parse(savedStr);
-        } catch (e) {
-            }
+    const userDocRef = doc(db, "users", targetUid);
+    const unsub_user = onSnapshot(
+      userDocRef,
+      async (docSnap) => {
+        if (!active || !sessionRecord.isActive || thisSessionId !== currentLiveSyncSessionId)
+          return;
+        recordSnapshotTelemetry(
+          "users",
+          { size: docSnap.exists() ? 1 : 0, metadata: docSnap.metadata, docChanges: () => [] },
+          targetUid,
+        );
+        if (docSnap.metadata.hasPendingWrites) return;
+        if (docSnap.exists() && onUserUpdate) {
+          if (!active || !sessionRecord.isActive || thisSessionId !== currentLiveSyncSessionId)
+            return;
+          const cloudData = docSnap.data();
 
-        if (!currentLocal) {
+          // Fetch current local user to prevent wiping valid fields (like avatarPhoto, fullName) with partial cloud doc
+          let currentLocal: any = null;
           try {
-            currentLocal = await dexieDb.users.where('firebaseUid').equals(targetUid).first()
-              || await dexieDb.users.toCollection().first();
+            const savedStr = safeLocalStorage.getItem("minha_banca_user");
+            if (savedStr) currentLocal = JSON.parse(savedStr);
           } catch (e) {}
-        }
 
-        const { mergeUserDataSafely } = await import('./services/profileService');
-        const safeMergedUser = mergeUserDataSafely(currentLocal, cloudData);
-
-        onUserUpdate(safeMergedUser);
-
-        try {
-          const localUser = await dexieDb.users.toCollection().first();
-          if (localUser && localUser.id) {
-            safeMergedUser.id = localUser.id;
-            await dexieDb.users.update(localUser.id, safeMergedUser as any);
-          } else {
-            const newId = await dexieDb.users.put({ ...safeMergedUser, id: 1 } as any);
-            safeMergedUser.id = Number(newId);
+          if (!currentLocal) {
+            try {
+              currentLocal =
+                (await dexieDb.users.where("firebaseUid").equals(targetUid).first()) ||
+                (await dexieDb.users.toCollection().first());
+            } catch (e) {}
           }
-          safeLocalStorage.setItem('minha_banca_user', JSON.stringify(safeMergedUser));
-        } catch (e) {
 
-          console.warn('[LiveSync] Dexie safe update non-fatal:', e);
+          const { mergeUserDataSafely } = await import("./services/profileService");
+          const safeMergedUser = mergeUserDataSafely(currentLocal, cloudData);
+
+          onUserUpdate(safeMergedUser);
+
+          try {
+            const localUser = await dexieDb.users.toCollection().first();
+            if (localUser && localUser.id) {
+              safeMergedUser.id = localUser.id;
+              await dexieDb.users.update(localUser.id, safeMergedUser as any);
+            } else {
+              const newId = await dexieDb.users.put({ ...safeMergedUser, id: 1 } as any);
+              safeMergedUser.id = Number(newId);
+            }
+            safeLocalStorage.setItem("minha_banca_user", JSON.stringify(safeMergedUser));
+          } catch (e) {
+            console.warn("[LiveSync] Dexie safe update non-fatal:", e);
+          }
         }
-      }
-    }, (err) => handleSnapshotError('users', targetUid, err));
+      },
+      (err) => handleSnapshotError("users", targetUid, err),
+    );
     registerUnsub(unsub_user);
   }
 
+  uidsToSync.forEach((sUid) => {
+    const productsCol = collection(db, "users", sUid, "products");
+    const unsub_products = onSnapshot(
+      productsCol,
+      async (snapshot) => {
+        if (!active || !sessionRecord.isActive || thisSessionId !== currentLiveSyncSessionId)
+          return;
+        recordSnapshotTelemetry("products", snapshot, sUid, targetBancaId);
+        setLiveSyncingFromCloud(true);
+        try {
+          const toPut: any[] = [];
+          const toDelete: number[] = [];
+          const pendingOps = await dexieDb.outbox.where("collection").equals("products").toArray();
+          const pendingDocIds = new Set(
+            pendingOps
+              .filter(
+                (op) =>
+                  op.state === "PENDING" ||
+                  op.state === "IN_FLIGHT" ||
+                  op.state === "RETRYABLE_ERROR",
+              )
+              .map((op) => String(op.docId)),
+          );
 
-  uidsToSync.forEach(sUid => {
-    const productsCol = collection(db, 'users', sUid, 'products');
-    const unsub_products = onSnapshot(productsCol, async (snapshot) => {
-      if (!active || !sessionRecord.isActive || thisSessionId !== currentLiveSyncSessionId) return;
-      recordSnapshotTelemetry('products', snapshot, sUid, targetBancaId);
-      setLiveSyncingFromCloud(true);
-      try {
-        const toPut: any[] = [];
-        const toDelete: number[] = [];
-        const pendingOps = await dexieDb.outbox.where('collection').equals('products').toArray();
-        const pendingDocIds = new Set(
-          pendingOps
-            .filter(op => op.state === 'PENDING' || op.state === 'IN_FLIGHT' || op.state === 'RETRYABLE_ERROR')
-            .map(op => String(op.docId))
-        );
+          for (const change of snapshot.docChanges()) {
+            if (change.doc.metadata.hasPendingWrites) continue;
+            const data = change.doc.data();
 
-        for (const change of snapshot.docChanges()) {
-          if (change.doc.metadata.hasPendingWrites) continue;
-          const data = change.doc.data();
+            // Check if an existing local record already corresponds to this docId or id
+            let localRecord = await dexieDb.products.where("docId").equals(change.doc.id).first();
+            if (!localRecord && data.id) {
+              localRecord = await dexieDb.products.get(Number(data.id));
+            }
+            const defaultIdNum = parseRecordId(data.id || change.doc.id, false) as number;
+            const idNum = localRecord && localRecord.id ? localRecord.id : defaultIdNum;
+            if (!idNum) continue;
+            const idKey = String(idNum);
+            const cloudUpdatedAt = parseUpdatedAtSafe(data.updatedAt);
 
-          // Check if an existing local record already corresponds to this docId or id
-          let localRecord = await dexieDb.products.where('docId').equals(change.doc.id).first();
-          if (!localRecord && data.id) {
-            localRecord = await dexieDb.products.get(Number(data.id));
+            if (change.type === "removed") {
+              const hasPendingOutbox = pendingDocIds.has(idKey);
+              if (hasPendingOutbox) {
+                if (localRecord && (localRecord as any).syncStatus === "pending") continue;
+              }
+              toDelete.push(idNum);
+            } else {
+              const hasPendingOutbox = pendingDocIds.has(idKey);
+              if (
+                hasPendingOutbox &&
+                localRecord &&
+                (localRecord as any).syncStatus === "pending"
+              ) {
+                const localUpdatedAt = parseUpdatedAtSafe((localRecord as any).updatedAt);
+                if (localUpdatedAt > cloudUpdatedAt && cloudUpdatedAt > 0) continue;
+              }
+
+              const cloudQty = Number(data.quantity) || 0;
+              const cloudSell = Number(data.sellingPrice) || 0;
+              const cloudBuy = Number(data.purchasePrice) || 0;
+              const cloudName = String(data.name || "").trim();
+
+              if (
+                localRecord &&
+                (localRecord as any).syncStatus === "synced" &&
+                Number(localRecord.quantity) === cloudQty &&
+                Number(localRecord.sellingPrice) === cloudSell &&
+                Number(localRecord.purchasePrice) === cloudBuy &&
+                String(localRecord.name || "").trim() === cloudName &&
+                String(localRecord.bancaId || "") === String(data.bancaId || targetBancaId || "") &&
+                Boolean(localRecord.deleted) === Boolean(data.deleted)
+              ) {
+                continue;
+              }
+
+              const record: any = { ...data };
+              if (data.timestamp) record.timestamp = parseDateSafe(data.timestamp);
+              if (data.dueDate) record.dueDate = parseDueDateSafe(data.dueDate);
+              if (data.deletedAt) {
+                const d = parseDateSafe(data.deletedAt);
+                record.deletedAt = isNaN(d.getTime()) ? undefined : d.getTime();
+              }
+              if (data.settledAt) record.settledAt = parseDueDateSafe(data.settledAt);
+              record.quantity = cloudQty;
+              record.purchasePrice = cloudBuy;
+              record.sellingPrice = cloudSell;
+              record.name = cloudName || localRecord?.name || "";
+              record.bancaId = data.bancaId || targetBancaId;
+              record.syncStatus = "synced";
+              record.updatedAt = cloudUpdatedAt || Date.now();
+
+              toPut.push({ ...record, id: idNum, _isCloudWrite: true });
+              if (cloudUpdatedAt) updateLastSyncTime(cloudUpdatedAt);
+            }
           }
-          const defaultIdNum = parseRecordId(data.id || change.doc.id, false) as number;
-          const idNum = (localRecord && localRecord.id) ? localRecord.id : defaultIdNum;
-          if (!idNum) continue;
-          const idKey = String(idNum);
-          const cloudUpdatedAt = parseUpdatedAtSafe(data.updatedAt);
-
-          if (change.type === 'removed') {
-            const hasPendingOutbox = pendingDocIds.has(idKey);
-            if (hasPendingOutbox) {
-              if (localRecord && (localRecord as any).syncStatus === 'pending') continue;
+          if (toDelete.length > 0) await dexieDb.products.bulkDelete(toDelete);
+          if (toPut.length > 0) await dexieDb.products.bulkPut(toPut as any);
+          if (toDelete.length > 0 || toPut.length > 0) {
+            invalidateLiveQueryCache();
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(
+                new CustomEvent("dexie-sync-completed", {
+                  detail: { collection: "products", count: toPut.length + toDelete.length },
+                }),
+              );
             }
-            toDelete.push(idNum);
-          } else {
-            const hasPendingOutbox = pendingDocIds.has(idKey);
-            if (hasPendingOutbox && localRecord && (localRecord as any).syncStatus === 'pending') {
-              const localUpdatedAt = parseUpdatedAtSafe((localRecord as any).updatedAt);
-              if (localUpdatedAt > cloudUpdatedAt && cloudUpdatedAt > 0) continue;
-            }
-
-            const cloudQty = Number(data.quantity) || 0;
-            const cloudSell = Number(data.sellingPrice) || 0;
-            const cloudBuy = Number(data.purchasePrice) || 0;
-            const cloudName = String(data.name || '').trim();
-
-            if (
-              localRecord &&
-              (localRecord as any).syncStatus === 'synced' &&
-              Number(localRecord.quantity) === cloudQty &&
-              Number(localRecord.sellingPrice) === cloudSell &&
-              Number(localRecord.purchasePrice) === cloudBuy &&
-              String(localRecord.name || '').trim() === cloudName &&
-              String(localRecord.bancaId || '') === String(data.bancaId || targetBancaId || '') &&
-              Boolean(localRecord.deleted) === Boolean(data.deleted)
-            ) {
-              continue;
-            }
-
-            const record: any = { ...data };
-            if (data.timestamp) record.timestamp = parseDateSafe(data.timestamp);
-            if (data.dueDate) record.dueDate = parseDueDateSafe(data.dueDate);
-            if (data.deletedAt) { const d = parseDateSafe(data.deletedAt); record.deletedAt = isNaN(d.getTime()) ? undefined : d.getTime(); }
-            if (data.settledAt) record.settledAt = parseDueDateSafe(data.settledAt);
-            record.quantity = cloudQty;
-            record.purchasePrice = cloudBuy;
-            record.sellingPrice = cloudSell;
-            record.name = cloudName || localRecord?.name || '';
-            record.bancaId = data.bancaId || targetBancaId;
-            record.syncStatus = 'synced';
-            record.updatedAt = cloudUpdatedAt || Date.now();
-
-            toPut.push({ ...record, id: idNum, _isCloudWrite: true });
-            if (cloudUpdatedAt) updateLastSyncTime(cloudUpdatedAt);
+            recalculateFinancialMetrics().catch((err) =>
+              console.warn("[LiveSync] Metrics recalc non-fatal:", err),
+            );
           }
+        } catch (e) {
+          console.error("Error in products snapshot:", e);
+        } finally {
+          setLiveSyncingFromCloud(false);
         }
-        if (toDelete.length > 0) await dexieDb.products.bulkDelete(toDelete);
-        if (toPut.length > 0) await dexieDb.products.bulkPut(toPut as any);
-        if (toDelete.length > 0 || toPut.length > 0) {
-          invalidateLiveQueryCache();
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('dexie-sync-completed', { detail: { collection: 'products', count: toPut.length + toDelete.length } }));
-          }
-          recalculateFinancialMetrics().catch((err) => console.warn('[LiveSync] Metrics recalc non-fatal:', err));
-        }
-      } catch (e) {
-        console.error('Error in products snapshot:', e);
-      } finally {
-        setLiveSyncingFromCloud(false);
-      }
-    }, (err) => handleSnapshotError('products', `users/${sUid}/products`, err));
+      },
+      (err) => handleSnapshotError("products", `users/${sUid}/products`, err),
+    );
     registerUnsub(unsub_products);
   });
 
-  uidsToSync.forEach(sUid => {
-    const salesCol = collection(db, 'users', sUid, 'sales');
-    const unsub_sales = onSnapshot(salesCol, async (snapshot) => {
-      if (!active || !sessionRecord.isActive || thisSessionId !== currentLiveSyncSessionId) return;
-      recordSnapshotTelemetry('sales', snapshot, sUid, targetBancaId);
-      if (snapshot.docChanges().some(c => !c.doc.metadata.hasPendingWrites)) {
-        console.log('[SALE_PULL_SNAPSHOT]', {
-          sUid,
-          size: snapshot.size,
-          changes: snapshot.docChanges().map(c => ({ type: c.type, id: c.doc.id, pending: c.doc.metadata.hasPendingWrites }))
-        });
-      }
-      setLiveSyncingFromCloud(true);
-      try {
-        const toPut: any[] = [];
-        const toDelete: number[] = [];
-        const pendingOps = await dexieDb.outbox.where('collection').equals('sales').toArray();
-        const pendingDocIds = new Set(
-          pendingOps
-            .filter(op => op.state === 'PENDING' || op.state === 'IN_FLIGHT' || op.state === 'RETRYABLE_ERROR')
-            .map(op => String(op.docId))
-        );
+  uidsToSync.forEach((sUid) => {
+    const salesCol = collection(db, "users", sUid, "sales");
+    const unsub_sales = onSnapshot(
+      salesCol,
+      async (snapshot) => {
+        if (!active || !sessionRecord.isActive || thisSessionId !== currentLiveSyncSessionId)
+          return;
+        recordSnapshotTelemetry("sales", snapshot, sUid, targetBancaId);
+        if (snapshot.docChanges().some((c) => !c.doc.metadata.hasPendingWrites)) {
+          console.log("[SALE_PULL_SNAPSHOT]", {
+            sUid,
+            size: snapshot.size,
+            changes: snapshot
+              .docChanges()
+              .map((c) => ({
+                type: c.type,
+                id: c.doc.id,
+                pending: c.doc.metadata.hasPendingWrites,
+              })),
+          });
+        }
+        setLiveSyncingFromCloud(true);
+        try {
+          const toPut: any[] = [];
+          const toDelete: number[] = [];
+          const pendingOps = await dexieDb.outbox.where("collection").equals("sales").toArray();
+          const pendingDocIds = new Set(
+            pendingOps
+              .filter(
+                (op) =>
+                  op.state === "PENDING" ||
+                  op.state === "IN_FLIGHT" ||
+                  op.state === "RETRYABLE_ERROR",
+              )
+              .map((op) => String(op.docId)),
+          );
 
-        for (const change of snapshot.docChanges()) {
-          if (change.doc.metadata.hasPendingWrites) continue;
-          const data = change.doc.data();
-          const idNum = parseRecordId(data.id || change.doc.id, false) as number;
-          if (!idNum) continue;
-          const idKey = String(idNum);
-          const cloudUpdatedAt = parseUpdatedAtSafe(data.updatedAt);
+          for (const change of snapshot.docChanges()) {
+            if (change.doc.metadata.hasPendingWrites) continue;
+            const data = change.doc.data();
+            const idNum = parseRecordId(data.id || change.doc.id, false) as number;
+            if (!idNum) continue;
+            const idKey = String(idNum);
+            const cloudUpdatedAt = parseUpdatedAtSafe(data.updatedAt);
 
-          if (change.type === 'removed') {
-            const hasPendingOutbox = pendingDocIds.has(idKey);
-            if (hasPendingOutbox) {
+            if (change.type === "removed") {
+              const hasPendingOutbox = pendingDocIds.has(idKey);
+              if (hasPendingOutbox) {
+                const localRecord = await dexieDb.sales.get(idNum);
+                if (localRecord && (localRecord as any).syncStatus === "pending") continue;
+              }
+              toDelete.push(idNum);
+            } else {
               const localRecord = await dexieDb.sales.get(idNum);
-              if (localRecord && (localRecord as any).syncStatus === 'pending') continue;
+              const hasPendingOutbox = pendingDocIds.has(idKey);
+              if (
+                hasPendingOutbox &&
+                localRecord &&
+                (localRecord as any).syncStatus === "pending"
+              ) {
+                const localUpdatedAt = parseUpdatedAtSafe((localRecord as any).updatedAt);
+                if (localUpdatedAt > cloudUpdatedAt && cloudUpdatedAt > 0) continue;
+              }
+
+              const cloudTotal = Number(data.totalValue ?? data.total ?? data.amountPaid ?? 0);
+              const cloudPaid = Number(data.amountPaid) || 0;
+
+              if (
+                localRecord &&
+                (localRecord as any).syncStatus === "synced" &&
+                Number(localRecord.totalValue || 0) === cloudTotal &&
+                Number(localRecord.amountPaid || 0) === cloudPaid &&
+                String(localRecord.status || "") === String(data.status || "") &&
+                String(localRecord.bancaId || "") === String(data.bancaId || targetBancaId || "") &&
+                Boolean(localRecord.deleted) === Boolean(data.deleted)
+              ) {
+                continue;
+              }
+
+              const record: any = { ...data };
+              if (data.timestamp) record.timestamp = parseDateSafe(data.timestamp);
+              if (data.dueDate) record.dueDate = parseDueDateSafe(data.dueDate);
+              if (data.deletedAt) {
+                const d = parseDateSafe(data.deletedAt);
+                record.deletedAt = isNaN(d.getTime()) ? undefined : d.getTime();
+              }
+              if (data.settledAt) record.settledAt = parseDueDateSafe(data.settledAt);
+              record.bancaId = data.bancaId || targetBancaId;
+              record.syncStatus = "synced";
+              record.updatedAt = cloudUpdatedAt || Date.now();
+
+              toPut.push({ ...record, id: idNum, _isCloudWrite: true });
+              if (cloudUpdatedAt) updateLastSyncTime(cloudUpdatedAt);
             }
-            toDelete.push(idNum);
-          } else {
-            const localRecord = await dexieDb.sales.get(idNum);
-            const hasPendingOutbox = pendingDocIds.has(idKey);
-            if (hasPendingOutbox && localRecord && (localRecord as any).syncStatus === 'pending') {
-              const localUpdatedAt = parseUpdatedAtSafe((localRecord as any).updatedAt);
-              if (localUpdatedAt > cloudUpdatedAt && cloudUpdatedAt > 0) continue;
-            }
-
-            const cloudTotal = Number(data.totalValue ?? data.total ?? data.amountPaid ?? 0);
-            const cloudPaid = Number(data.amountPaid) || 0;
-
-            if (
-              localRecord &&
-              (localRecord as any).syncStatus === 'synced' &&
-              Number(localRecord.totalValue || 0) === cloudTotal &&
-              Number(localRecord.amountPaid || 0) === cloudPaid &&
-              String(localRecord.status || '') === String(data.status || '') &&
-              String(localRecord.bancaId || '') === String(data.bancaId || targetBancaId || '') &&
-              Boolean(localRecord.deleted) === Boolean(data.deleted)
-            ) {
-              continue;
-            }
-
-            const record: any = { ...data };
-            if (data.timestamp) record.timestamp = parseDateSafe(data.timestamp);
-            if (data.dueDate) record.dueDate = parseDueDateSafe(data.dueDate);
-            if (data.deletedAt) { const d = parseDateSafe(data.deletedAt); record.deletedAt = isNaN(d.getTime()) ? undefined : d.getTime(); }
-            if (data.settledAt) record.settledAt = parseDueDateSafe(data.settledAt);
-            record.bancaId = data.bancaId || targetBancaId;
-            record.syncStatus = 'synced';
-            record.updatedAt = cloudUpdatedAt || Date.now();
-
-            toPut.push({ ...record, id: idNum, _isCloudWrite: true });
-            if (cloudUpdatedAt) updateLastSyncTime(cloudUpdatedAt);
           }
-        }
-        if (toDelete.length > 0) await dexieDb.sales.bulkDelete(toDelete);
-        if (toPut.length > 0) await dexieDb.sales.bulkPut(toPut as any);
-        if (toDelete.length > 0 || toPut.length > 0) {
-          invalidateLiveQueryCache();
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('dexie-sync-completed', { detail: { collection: 'sales', count: toPut.length + toDelete.length } }));
+          if (toDelete.length > 0) await dexieDb.sales.bulkDelete(toDelete);
+          if (toPut.length > 0) await dexieDb.sales.bulkPut(toPut as any);
+          if (toDelete.length > 0 || toPut.length > 0) {
+            invalidateLiveQueryCache();
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(
+                new CustomEvent("dexie-sync-completed", {
+                  detail: { collection: "sales", count: toPut.length + toDelete.length },
+                }),
+              );
+            }
+            recalculateFinancialMetrics().catch((err) =>
+              console.warn("[LiveSync] Metrics recalc non-fatal:", err),
+            );
           }
-          recalculateFinancialMetrics().catch((err) => console.warn('[LiveSync] Metrics recalc non-fatal:', err));
+        } catch (e) {
+          console.error("Error in sales snapshot:", e);
+        } finally {
+          setLiveSyncingFromCloud(false);
         }
-      } catch (e) {
-        console.error('Error in sales snapshot:', e);
-      } finally {
-        setLiveSyncingFromCloud(false);
-      }
-    }, (err) => handleSnapshotError('sales', `users/${sUid}/sales`, err));
+      },
+      (err) => handleSnapshotError("sales", `users/${sUid}/sales`, err),
+    );
     registerUnsub(unsub_sales);
   });
 
-  uidsToSync.forEach(sUid => {
-    const debtsCol = collection(db, 'users', sUid, 'debts');
-    const unsub_debts = onSnapshot(debtsCol, async (snapshot) => {
-      if (!active || !sessionRecord.isActive || thisSessionId !== currentLiveSyncSessionId) return;
-      recordSnapshotTelemetry('debts', snapshot, sUid, targetBancaId);
-      setLiveSyncingFromCloud(true);
-      try {
-        const toPut: any[] = [];
-        const toDelete: number[] = [];
-        const pendingOps = await dexieDb.outbox.where('collection').equals('debts').toArray();
-        const pendingDocIds = new Set(
-          pendingOps
-            .filter(op => op.state === 'PENDING' || op.state === 'IN_FLIGHT' || op.state === 'RETRYABLE_ERROR')
-            .map(op => String(op.docId))
-        );
+  uidsToSync.forEach((sUid) => {
+    const debtsCol = collection(db, "users", sUid, "debts");
+    const unsub_debts = onSnapshot(
+      debtsCol,
+      async (snapshot) => {
+        if (!active || !sessionRecord.isActive || thisSessionId !== currentLiveSyncSessionId)
+          return;
+        recordSnapshotTelemetry("debts", snapshot, sUid, targetBancaId);
+        setLiveSyncingFromCloud(true);
+        try {
+          const toPut: any[] = [];
+          const toDelete: number[] = [];
+          const pendingOps = await dexieDb.outbox.where("collection").equals("debts").toArray();
+          const pendingDocIds = new Set(
+            pendingOps
+              .filter(
+                (op) =>
+                  op.state === "PENDING" ||
+                  op.state === "IN_FLIGHT" ||
+                  op.state === "RETRYABLE_ERROR",
+              )
+              .map((op) => String(op.docId)),
+          );
 
-        for (const change of snapshot.docChanges()) {
-          if (change.doc.metadata.hasPendingWrites) continue;
-          const data = change.doc.data();
-          const idNum = parseRecordId(data.id || change.doc.id, false) as number;
-          if (!idNum) continue;
-          const idKey = String(idNum);
-          const cloudUpdatedAt = parseUpdatedAtSafe(data.updatedAt);
+          for (const change of snapshot.docChanges()) {
+            if (change.doc.metadata.hasPendingWrites) continue;
+            const data = change.doc.data();
+            const idNum = parseRecordId(data.id || change.doc.id, false) as number;
+            if (!idNum) continue;
+            const idKey = String(idNum);
+            const cloudUpdatedAt = parseUpdatedAtSafe(data.updatedAt);
 
-          if (change.type === 'removed') {
-            const hasPendingOutbox = pendingDocIds.has(idKey);
-            if (hasPendingOutbox) {
-              const localRecord = await dexieDb.debts.get(idNum);
-              if (localRecord && (localRecord as any).syncStatus === 'pending') continue;
-            }
-            toDelete.push(idNum);
-          } else {
-            const localRecord = await dexieDb.debts.get(idNum);
-            const hasPendingOutbox = pendingDocIds.has(idKey);
-            if (hasPendingOutbox && localRecord && (localRecord as any).syncStatus === 'pending') {
-              const localUpdatedAt = parseUpdatedAtSafe((localRecord as any).updatedAt);
-              if (localUpdatedAt > cloudUpdatedAt && cloudUpdatedAt > 0) continue;
-            }
-
-            const cloudPayments = Array.isArray(data.paymentHistory) ? data.paymentHistory : [];
-            const localPayments = localRecord ? (localRecord.paymentHistory || []) : [];
-
-            const cloudTotal = Number(data.totalAmount) || 0;
-            const cloudPaid = Number(data.amountPaid) || 0;
-            const cloudStatus = (data.status === 'paid' || data.status === 'settled' || cloudPaid >= cloudTotal - 0.01) ? 'paid' : 'pending';
-
-            if (
-              localRecord &&
-              (localRecord as any).syncStatus === 'synced' &&
-              Number(localRecord.totalAmount || 0) === cloudTotal &&
-              Number(localRecord.amountPaid || 0) === cloudPaid &&
-              (localRecord.status || 'pending') === cloudStatus &&
-              localPayments.length === cloudPayments.length &&
-              String(localRecord.bancaId || '') === String(data.bancaId || targetBancaId || '') &&
-              Boolean(localRecord.deleted) === Boolean(data.deleted)
-            ) {
-              continue;
-            }
-
-            // Merging payment histories preserving any offline local payments
-            const mergedPayments = mergePaymentHistories(cloudPayments, localPayments);
-            const totalPaid = roundAmount(Math.max(cloudPaid, mergedPayments.reduce((acc, p) => acc + (Number(p.amountPaid) || 0), 0)));
-            const totalDebt = cloudTotal > 0 ? cloudTotal : (Number(localRecord?.totalAmount || 0));
-
-            const localItems = Array.isArray(localRecord?.items) ? localRecord.items : [];
-            const cloudItems = Array.isArray(data.items) ? data.items : [];
-            let mergedItems = localItems;
-            if (localItems.length > 0 || cloudItems.length > 0) {
-              const itemMap = new Map<any, any>();
-              localItems.forEach((it: any) => itemMap.set(it.productId || it.name, { ...it }));
-              cloudItems.forEach((it: any) => {
-                const k = it.productId || it.name;
-                if (itemMap.has(k)) {
-                  const existing = itemMap.get(k);
-                  existing.quantity = Math.max(Number(existing.quantity) || 0, Number(it.quantity) || 0);
-                } else {
-                  itemMap.set(k, { ...it });
-                }
-              });
-              mergedItems = Array.from(itemMap.values());
-            }
-
-            const record: any = { ...(localRecord || {}), ...data };
-            if (data.timestamp) record.timestamp = parseDateSafe(data.timestamp);
-            if (data.dueDate) record.dueDate = parseDueDateSafe(data.dueDate);
-            if (data.deletedAt) { const d = parseDateSafe(data.deletedAt); record.deletedAt = isNaN(d.getTime()) ? undefined : d.getTime(); }
-
-            record.paymentHistory = mergedPayments;
-            record.totalAmount = totalDebt;
-            record.items = mergedItems;
-            
-            const isPaid = (data.status === 'paid') || (data.status === 'settled') || (totalDebt > 0 && totalPaid >= totalDebt - 0.01) || (cloudPaid >= totalDebt - 0.01);
-            if (isPaid) {
-              record.status = 'paid';
-              record.amountPaid = Math.max(totalDebt, totalPaid, cloudPaid);
-              record.settledAt = parseDueDateSafe(data.settledAt) || localRecord?.settledAt || new Date();
-              record.paidAt = parseDueDateSafe(data.paidAt) || localRecord?.paidAt || record.settledAt;
+            if (change.type === "removed") {
+              const hasPendingOutbox = pendingDocIds.has(idKey);
+              if (hasPendingOutbox) {
+                const localRecord = await dexieDb.debts.get(idNum);
+                if (localRecord && (localRecord as any).syncStatus === "pending") continue;
+              }
+              toDelete.push(idNum);
             } else {
-              record.status = 'pending';
-              record.amountPaid = totalPaid;
-              record.settledAt = undefined;
+              const localRecord = await dexieDb.debts.get(idNum);
+              const hasPendingOutbox = pendingDocIds.has(idKey);
+              if (
+                hasPendingOutbox &&
+                localRecord &&
+                (localRecord as any).syncStatus === "pending"
+              ) {
+                const localUpdatedAt = parseUpdatedAtSafe((localRecord as any).updatedAt);
+                if (localUpdatedAt > cloudUpdatedAt && cloudUpdatedAt > 0) continue;
+              }
+
+              const cloudPayments = Array.isArray(data.paymentHistory) ? data.paymentHistory : [];
+              const localPayments = localRecord ? localRecord.paymentHistory || [] : [];
+
+              const cloudTotal = Number(data.totalAmount) || 0;
+              const cloudPaid = Number(data.amountPaid) || 0;
+              const cloudStatus =
+                data.status === "paid" ||
+                data.status === "settled" ||
+                cloudPaid >= cloudTotal - 0.01
+                  ? "paid"
+                  : "pending";
+
+              if (
+                localRecord &&
+                (localRecord as any).syncStatus === "synced" &&
+                Number(localRecord.totalAmount || 0) === cloudTotal &&
+                Number(localRecord.amountPaid || 0) === cloudPaid &&
+                (localRecord.status || "pending") === cloudStatus &&
+                localPayments.length === cloudPayments.length &&
+                String(localRecord.bancaId || "") === String(data.bancaId || targetBancaId || "") &&
+                Boolean(localRecord.deleted) === Boolean(data.deleted)
+              ) {
+                continue;
+              }
+
+              // Merging payment histories preserving any offline local payments
+              const mergedPayments = mergePaymentHistories(cloudPayments, localPayments);
+              const totalPaid = roundAmount(
+                Math.max(
+                  cloudPaid,
+                  mergedPayments.reduce((acc, p) => acc + (Number(p.amountPaid) || 0), 0),
+                ),
+              );
+              const totalDebt = cloudTotal > 0 ? cloudTotal : Number(localRecord?.totalAmount || 0);
+
+              const localItems = Array.isArray(localRecord?.items) ? localRecord.items : [];
+              const cloudItems = Array.isArray(data.items) ? data.items : [];
+              let mergedItems = localItems;
+              if (localItems.length > 0 || cloudItems.length > 0) {
+                const itemMap = new Map<any, any>();
+                localItems.forEach((it: any) => itemMap.set(it.productId || it.name, { ...it }));
+                cloudItems.forEach((it: any) => {
+                  const k = it.productId || it.name;
+                  if (itemMap.has(k)) {
+                    const existing = itemMap.get(k);
+                    existing.quantity = Math.max(
+                      Number(existing.quantity) || 0,
+                      Number(it.quantity) || 0,
+                    );
+                  } else {
+                    itemMap.set(k, { ...it });
+                  }
+                });
+                mergedItems = Array.from(itemMap.values());
+              }
+
+              const record: any = { ...(localRecord || {}), ...data };
+              if (data.timestamp) record.timestamp = parseDateSafe(data.timestamp);
+              if (data.dueDate) record.dueDate = parseDueDateSafe(data.dueDate);
+              if (data.deletedAt) {
+                const d = parseDateSafe(data.deletedAt);
+                record.deletedAt = isNaN(d.getTime()) ? undefined : d.getTime();
+              }
+
+              record.paymentHistory = mergedPayments;
+              record.totalAmount = totalDebt;
+              record.items = mergedItems;
+
+              const isPaid =
+                data.status === "paid" ||
+                data.status === "settled" ||
+                (totalDebt > 0 && totalPaid >= totalDebt - 0.01) ||
+                cloudPaid >= totalDebt - 0.01;
+              if (isPaid) {
+                record.status = "paid";
+                record.amountPaid = Math.max(totalDebt, totalPaid, cloudPaid);
+                record.settledAt =
+                  parseDueDateSafe(data.settledAt) || localRecord?.settledAt || new Date();
+                record.paidAt =
+                  parseDueDateSafe(data.paidAt) || localRecord?.paidAt || record.settledAt;
+              } else {
+                record.status = "pending";
+                record.amountPaid = totalPaid;
+                record.settledAt = undefined;
+              }
+
+              record.bancaId = data.bancaId || targetBancaId;
+              record.syncStatus = "synced";
+              record.updatedAt = cloudUpdatedAt || Date.now();
+
+              toPut.push({ ...record, id: idNum, _isCloudWrite: true });
+              if (cloudUpdatedAt) updateLastSyncTime(cloudUpdatedAt);
             }
-
-            record.bancaId = data.bancaId || targetBancaId;
-            record.syncStatus = 'synced';
-            record.updatedAt = cloudUpdatedAt || Date.now();
-
-            toPut.push({ ...record, id: idNum, _isCloudWrite: true });
-            if (cloudUpdatedAt) updateLastSyncTime(cloudUpdatedAt);
           }
-        }
-        if (toDelete.length > 0) await dexieDb.debts.bulkDelete(toDelete);
-        if (toPut.length > 0) await dexieDb.debts.bulkPut(toPut as any);
-        if (toDelete.length > 0 || toPut.length > 0) {
-          invalidateLiveQueryCache();
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('dexie-sync-completed', { detail: { collection: 'debts', count: toPut.length + toDelete.length } }));
+          if (toDelete.length > 0) await dexieDb.debts.bulkDelete(toDelete);
+          if (toPut.length > 0) await dexieDb.debts.bulkPut(toPut as any);
+          if (toDelete.length > 0 || toPut.length > 0) {
+            invalidateLiveQueryCache();
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(
+                new CustomEvent("dexie-sync-completed", {
+                  detail: { collection: "debts", count: toPut.length + toDelete.length },
+                }),
+              );
+            }
+            recalculateFinancialMetrics().catch((err) =>
+              console.warn("[LiveSync] Metrics recalc non-fatal:", err),
+            );
           }
-          recalculateFinancialMetrics().catch((err) => console.warn('[LiveSync] Metrics recalc non-fatal:', err));
+        } catch (e) {
+          console.error("Error in debts snapshot:", e);
+        } finally {
+          setLiveSyncingFromCloud(false);
         }
-      } catch (e) {
-        console.error('Error in debts snapshot:', e);
-      } finally {
-        setLiveSyncingFromCloud(false);
-      }
-    }, (err) => handleSnapshotError('debts', `users/${sUid}/debts`, err));
+      },
+      (err) => handleSnapshotError("debts", `users/${sUid}/debts`, err),
+    );
     registerUnsub(unsub_debts);
   });
 
-  uidsToSync.forEach(sUid => {
-    const historyCol = collection(db, 'users', sUid, 'history');
-    const unsub_history = onSnapshot(historyCol, async (snapshot) => {
-      if (!active || !sessionRecord.isActive || thisSessionId !== currentLiveSyncSessionId) return;
-      recordSnapshotTelemetry('history', snapshot, sUid, targetBancaId);
-      setLiveSyncingFromCloud(true);
-      try {
-        const toPut: any[] = [];
-        const toDelete: number[] = [];
-        const pendingOps = await dexieDb.outbox.where('collection').equals('history').toArray();
-        const pendingDocIds = new Set(
-          pendingOps
-            .filter(op => op.state === 'PENDING' || op.state === 'IN_FLIGHT' || op.state === 'RETRYABLE_ERROR')
-            .map(op => String(op.docId))
-        );
+  uidsToSync.forEach((sUid) => {
+    const historyCol = collection(db, "users", sUid, "history");
+    const unsub_history = onSnapshot(
+      historyCol,
+      async (snapshot) => {
+        if (!active || !sessionRecord.isActive || thisSessionId !== currentLiveSyncSessionId)
+          return;
+        recordSnapshotTelemetry("history", snapshot, sUid, targetBancaId);
+        setLiveSyncingFromCloud(true);
+        try {
+          const toPut: any[] = [];
+          const toDelete: number[] = [];
+          const pendingOps = await dexieDb.outbox.where("collection").equals("history").toArray();
+          const pendingDocIds = new Set(
+            pendingOps
+              .filter(
+                (op) =>
+                  op.state === "PENDING" ||
+                  op.state === "IN_FLIGHT" ||
+                  op.state === "RETRYABLE_ERROR",
+              )
+              .map((op) => String(op.docId)),
+          );
 
-        for (const change of snapshot.docChanges()) {
-          if (change.doc.metadata.hasPendingWrites) continue;
-          const data = change.doc.data();
-          const idNum = parseRecordId(data.id || change.doc.id, false) as number;
-          if (!idNum) continue;
-          const idKey = String(idNum);
-          const cloudUpdatedAt = parseUpdatedAtSafe(data.updatedAt);
+          for (const change of snapshot.docChanges()) {
+            if (change.doc.metadata.hasPendingWrites) continue;
+            const data = change.doc.data();
+            const idNum = parseRecordId(data.id || change.doc.id, false) as number;
+            if (!idNum) continue;
+            const idKey = String(idNum);
+            const cloudUpdatedAt = parseUpdatedAtSafe(data.updatedAt);
 
-          if (change.type === 'removed') {
-            const hasPendingOutbox = pendingDocIds.has(idKey);
-            if (hasPendingOutbox) {
+            if (change.type === "removed") {
+              const hasPendingOutbox = pendingDocIds.has(idKey);
+              if (hasPendingOutbox) {
+                const localRecord = await dexieDb.history.get(idNum);
+                if (localRecord && (localRecord as any).syncStatus === "pending") continue;
+              }
+              toDelete.push(idNum);
+            } else {
               const localRecord = await dexieDb.history.get(idNum);
-              if (localRecord && (localRecord as any).syncStatus === 'pending') continue;
-            }
-            toDelete.push(idNum);
-          } else {
-            const localRecord = await dexieDb.history.get(idNum);
-            const hasPendingOutbox = pendingDocIds.has(idKey);
-            if (hasPendingOutbox && localRecord && (localRecord as any).syncStatus === 'pending') {
-              const localUpdatedAt = parseUpdatedAtSafe((localRecord as any).updatedAt);
-              if (localUpdatedAt > cloudUpdatedAt && cloudUpdatedAt > 0) continue;
-            }
+              const hasPendingOutbox = pendingDocIds.has(idKey);
+              if (
+                hasPendingOutbox &&
+                localRecord &&
+                (localRecord as any).syncStatus === "pending"
+              ) {
+                const localUpdatedAt = parseUpdatedAtSafe((localRecord as any).updatedAt);
+                if (localUpdatedAt > cloudUpdatedAt && cloudUpdatedAt > 0) continue;
+              }
 
-            if (
-              localRecord &&
-              (localRecord as any).syncStatus === 'synced' &&
-              Number(localRecord.amount || 0) === (Number(data.amount) || 0) &&
-              String(localRecord.title || '') === String(data.title || '') &&
-              String(localRecord.bancaId || '') === String(data.bancaId || targetBancaId || '') &&
-              Boolean((localRecord as any).deleted) === Boolean(data.deleted)
-            ) {
-              continue;
+              if (
+                localRecord &&
+                (localRecord as any).syncStatus === "synced" &&
+                Number(localRecord.amount || 0) === (Number(data.amount) || 0) &&
+                String(localRecord.title || "") === String(data.title || "") &&
+                String(localRecord.bancaId || "") === String(data.bancaId || targetBancaId || "") &&
+                Boolean((localRecord as any).deleted) === Boolean(data.deleted)
+              ) {
+                continue;
+              }
+
+              const record: any = { ...data };
+              if (data.timestamp) record.timestamp = parseDateSafe(data.timestamp);
+              if (data.dueDate) record.dueDate = parseDueDateSafe(data.dueDate);
+              if (data.deletedAt) {
+                const d = parseDateSafe(data.deletedAt);
+                record.deletedAt = isNaN(d.getTime()) ? undefined : d.getTime();
+              }
+              if (data.settledAt) record.settledAt = parseDueDateSafe(data.settledAt);
+              record.bancaId = data.bancaId || targetBancaId;
+              record.syncStatus = "synced";
+              record.updatedAt = cloudUpdatedAt || Date.now();
+
+              toPut.push({ ...record, id: idNum, _isCloudWrite: true });
+              if (cloudUpdatedAt) updateLastSyncTime(cloudUpdatedAt);
             }
-
-            const record: any = { ...data };
-            if (data.timestamp) record.timestamp = parseDateSafe(data.timestamp);
-            if (data.dueDate) record.dueDate = parseDueDateSafe(data.dueDate);
-            if (data.deletedAt) { const d = parseDateSafe(data.deletedAt); record.deletedAt = isNaN(d.getTime()) ? undefined : d.getTime(); }
-            if (data.settledAt) record.settledAt = parseDueDateSafe(data.settledAt);
-            record.bancaId = data.bancaId || targetBancaId;
-            record.syncStatus = 'synced';
-            record.updatedAt = cloudUpdatedAt || Date.now();
-
-            toPut.push({ ...record, id: idNum, _isCloudWrite: true });
-            if (cloudUpdatedAt) updateLastSyncTime(cloudUpdatedAt);
           }
-        }
-        if (toDelete.length > 0) await dexieDb.history.bulkDelete(toDelete);
-        if (toPut.length > 0) await dexieDb.history.bulkPut(toPut as any);
-        if (toDelete.length > 0 || toPut.length > 0) {
-          invalidateLiveQueryCache();
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('dexie-sync-completed', { detail: { collection: 'history', count: toPut.length + toDelete.length } }));
+          if (toDelete.length > 0) await dexieDb.history.bulkDelete(toDelete);
+          if (toPut.length > 0) await dexieDb.history.bulkPut(toPut as any);
+          if (toDelete.length > 0 || toPut.length > 0) {
+            invalidateLiveQueryCache();
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(
+                new CustomEvent("dexie-sync-completed", {
+                  detail: { collection: "history", count: toPut.length + toDelete.length },
+                }),
+              );
+            }
+            recalculateFinancialMetrics().catch((err) =>
+              console.warn("[LiveSync] Metrics recalc non-fatal:", err),
+            );
           }
-          recalculateFinancialMetrics().catch((err) => console.warn('[LiveSync] Metrics recalc non-fatal:', err));
+        } catch (e) {
+          console.error("Error in history snapshot:", e);
+        } finally {
+          setLiveSyncingFromCloud(false);
         }
-      } catch (e) {
-
-        console.error('Error in history snapshot:', e);
-      } finally {
-        setLiveSyncingFromCloud(false);
-      }
-    }, (err) => handleSnapshotError('history', `users/${sUid}/history`, err));
+      },
+      (err) => handleSnapshotError("history", `users/${sUid}/history`, err),
+    );
     registerUnsub(unsub_history);
   });
 
-  uidsToSync.forEach(sUid => {
-    const documentsCol = collection(db, 'users', sUid, 'documents');
-    const unsub_documents = onSnapshot(documentsCol, async (snapshot) => {
-      if (!active || !sessionRecord.isActive || thisSessionId !== currentLiveSyncSessionId) return;
-      recordSnapshotTelemetry('documents', snapshot, sUid, targetBancaId);
-      setLiveSyncingFromCloud(true);
-      try {
-        const toPut: any[] = [];
-        const toDelete: number[] = [];
-        for (const change of snapshot.docChanges()) {
-          const data = change.doc.data();
-          const idNum = parseRecordId(data.id || change.doc.id, false) as number;
-          if (!idNum) continue;
+  uidsToSync.forEach((sUid) => {
+    const documentsCol = collection(db, "users", sUid, "documents");
+    const unsub_documents = onSnapshot(
+      documentsCol,
+      async (snapshot) => {
+        if (!active || !sessionRecord.isActive || thisSessionId !== currentLiveSyncSessionId)
+          return;
+        recordSnapshotTelemetry("documents", snapshot, sUid, targetBancaId);
+        setLiveSyncingFromCloud(true);
+        try {
+          const toPut: any[] = [];
+          const toDelete: number[] = [];
+          for (const change of snapshot.docChanges()) {
+            const data = change.doc.data();
+            const idNum = parseRecordId(data.id || change.doc.id, false) as number;
+            if (!idNum) continue;
 
-          if (change.type === 'removed') {
-            const hasPendingOutbox = await dexieDb.outbox.where('docId').equals(String(idNum)).filter(op => op.collection === 'documents' && (op.state === 'PENDING' || op.state === 'IN_FLIGHT')).count();
-            if (hasPendingOutbox > 0) continue;
-            toDelete.push(idNum);
-          } else {
-            const localRecord = await dexieDb.documents.get(idNum);
-            if (localRecord) {
-              const hasPendingOutbox = await dexieDb.outbox.where('docId').equals(String(idNum)).filter(op => op.collection === 'documents' && (op.state === 'PENDING' || op.state === 'IN_FLIGHT')).count();
+            if (change.type === "removed") {
+              const hasPendingOutbox = await dexieDb.outbox
+                .where("docId")
+                .equals(String(idNum))
+                .filter(
+                  (op) =>
+                    op.collection === "documents" &&
+                    (op.state === "PENDING" || op.state === "IN_FLIGHT"),
+                )
+                .count();
               if (hasPendingOutbox > 0) continue;
+              toDelete.push(idNum);
+            } else {
+              const localRecord = await dexieDb.documents.get(idNum);
+              if (localRecord) {
+                const hasPendingOutbox = await dexieDb.outbox
+                  .where("docId")
+                  .equals(String(idNum))
+                  .filter(
+                    (op) =>
+                      op.collection === "documents" &&
+                      (op.state === "PENDING" || op.state === "IN_FLIGHT"),
+                  )
+                  .count();
+                if (hasPendingOutbox > 0) continue;
+              }
+              const cloudUpdatedAt = parseUpdatedAtSafe(data.updatedAt);
+
+              const record: any = { ...data };
+              if (data.timestamp) record.timestamp = parseDateSafe(data.timestamp);
+              if (data.dueDate) record.dueDate = parseDueDateSafe(data.dueDate);
+              if (data.deletedAt) {
+                const d = parseDateSafe(data.deletedAt);
+                record.deletedAt = isNaN(d.getTime()) ? undefined : d.getTime();
+              }
+              if (data.settledAt) record.settledAt = parseDueDateSafe(data.settledAt);
+              record.bancaId = data.bancaId || targetBancaId;
+              record.syncStatus = "synced";
+              record.updatedAt = cloudUpdatedAt || Date.now();
+
+              toPut.push({ ...record, id: idNum, _isCloudWrite: true });
+              if (cloudUpdatedAt) updateLastSyncTime(cloudUpdatedAt);
             }
-            const cloudUpdatedAt = parseUpdatedAtSafe(data.updatedAt);
-
-            const record: any = { ...data };
-            if (data.timestamp) record.timestamp = parseDateSafe(data.timestamp);
-            if (data.dueDate) record.dueDate = parseDueDateSafe(data.dueDate);
-            if (data.deletedAt) { const d = parseDateSafe(data.deletedAt); record.deletedAt = isNaN(d.getTime()) ? undefined : d.getTime(); }
-            if (data.settledAt) record.settledAt = parseDueDateSafe(data.settledAt);
-            record.bancaId = data.bancaId || targetBancaId;
-            record.syncStatus = 'synced';
-            record.updatedAt = cloudUpdatedAt || Date.now();
-
-            toPut.push({ ...record, id: idNum, _isCloudWrite: true });
-            if (cloudUpdatedAt) updateLastSyncTime(cloudUpdatedAt);
           }
-        }
-        if (toDelete.length > 0) await dexieDb.documents.bulkDelete(toDelete);
-        if (toPut.length > 0) await dexieDb.documents.bulkPut(toPut as any);
-        if (toDelete.length > 0 || toPut.length > 0) {
-          invalidateLiveQueryCache();
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('dexie-sync-completed', { detail: { collection: 'documents', count: toPut.length + toDelete.length } }));
+          if (toDelete.length > 0) await dexieDb.documents.bulkDelete(toDelete);
+          if (toPut.length > 0) await dexieDb.documents.bulkPut(toPut as any);
+          if (toDelete.length > 0 || toPut.length > 0) {
+            invalidateLiveQueryCache();
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(
+                new CustomEvent("dexie-sync-completed", {
+                  detail: { collection: "documents", count: toPut.length + toDelete.length },
+                }),
+              );
+            }
+            recalculateFinancialMetrics().catch((err) =>
+              console.warn("[LiveSync] Metrics recalc non-fatal:", err),
+            );
           }
-          recalculateFinancialMetrics().catch((err) => console.warn('[LiveSync] Metrics recalc non-fatal:', err));
+        } catch (e) {
+          console.error("Error in documents snapshot:", e);
+        } finally {
+          setLiveSyncingFromCloud(false);
         }
-      } catch (e) {
-
-        console.error('Error in documents snapshot:', e);
-      } finally {
-        setLiveSyncingFromCloud(false);
-      }
-    }, (err) => handleSnapshotError('documents', `users/${sUid}/documents`, err));
+      },
+      (err) => handleSnapshotError("documents", `users/${sUid}/documents`, err),
+    );
     registerUnsub(unsub_documents);
   });
 
-  uidsToSync.forEach(sUid => {
-    const metricsCol = collection(db, 'users', sUid, 'metrics');
-    const unsub_metrics = onSnapshot(metricsCol, async (snapshot) => {
-      if (!active || !sessionRecord.isActive || thisSessionId !== currentLiveSyncSessionId) return;
-      recordSnapshotTelemetry('metrics', snapshot, sUid, targetBancaId);
-      setLiveSyncingFromCloud(true);
-      try {
-        const toPut: any[] = [];
-        const toDelete: number[] = [];
-        for (const change of snapshot.docChanges()) {
-          const data = change.doc.data();
-          const idNum = parseRecordId(data.id || change.doc.id, false) as number;
-          if (!idNum) continue;
+  uidsToSync.forEach((sUid) => {
+    const metricsCol = collection(db, "users", sUid, "metrics");
+    const unsub_metrics = onSnapshot(
+      metricsCol,
+      async (snapshot) => {
+        if (!active || !sessionRecord.isActive || thisSessionId !== currentLiveSyncSessionId)
+          return;
+        recordSnapshotTelemetry("metrics", snapshot, sUid, targetBancaId);
+        setLiveSyncingFromCloud(true);
+        try {
+          const toPut: any[] = [];
+          const toDelete: number[] = [];
+          for (const change of snapshot.docChanges()) {
+            const data = change.doc.data();
+            const idNum = parseRecordId(data.id || change.doc.id, false) as number;
+            if (!idNum) continue;
 
-          if (change.type === 'removed') {
-            toDelete.push(idNum);
-          } else {
-            const cloudUpdatedAt = parseUpdatedAtSafe(data.updatedAt);
-            const localRecord = await dexieDb.metrics.get(idNum);
-            if (localRecord) {
-              const localUpdatedAt = parseUpdatedAtSafe((localRecord as any)?.updatedAt);
-              if ((localRecord as any).syncStatus === 'pending' && localUpdatedAt >= cloudUpdatedAt) {
-                continue;
+            if (change.type === "removed") {
+              toDelete.push(idNum);
+            } else {
+              const cloudUpdatedAt = parseUpdatedAtSafe(data.updatedAt);
+              const localRecord = await dexieDb.metrics.get(idNum);
+              if (localRecord) {
+                const localUpdatedAt = parseUpdatedAtSafe((localRecord as any)?.updatedAt);
+                if (
+                  (localRecord as any).syncStatus === "pending" &&
+                  localUpdatedAt >= cloudUpdatedAt
+                ) {
+                  continue;
+                }
+                if (localUpdatedAt > cloudUpdatedAt) {
+                  continue;
+                }
               }
-              if (localUpdatedAt > cloudUpdatedAt) {
-                continue;
+              const record: any = { ...data };
+              if (data.timestamp) record.timestamp = parseDateSafe(data.timestamp);
+              if (data.dueDate) record.dueDate = parseDueDateSafe(data.dueDate);
+              if (data.deletedAt) {
+                const d = parseDateSafe(data.deletedAt);
+                record.deletedAt = isNaN(d.getTime()) ? undefined : d.getTime();
               }
+              if (data.settledAt) record.settledAt = parseDueDateSafe(data.settledAt);
+              record.bancaId = data.bancaId || targetBancaId;
+              record.syncStatus = "synced";
+              record.updatedAt = cloudUpdatedAt || Date.now();
+
+              toPut.push({ ...record, id: idNum, _isCloudWrite: true });
+              if (cloudUpdatedAt) updateLastSyncTime(cloudUpdatedAt);
             }
-            const record: any = { ...data };
-            if (data.timestamp) record.timestamp = parseDateSafe(data.timestamp);
-            if (data.dueDate) record.dueDate = parseDueDateSafe(data.dueDate);
-            if (data.deletedAt) { const d = parseDateSafe(data.deletedAt); record.deletedAt = isNaN(d.getTime()) ? undefined : d.getTime(); }
-            if (data.settledAt) record.settledAt = parseDueDateSafe(data.settledAt);
-            record.bancaId = data.bancaId || targetBancaId;
-            record.syncStatus = 'synced';
-            record.updatedAt = cloudUpdatedAt || Date.now();
-
-            toPut.push({ ...record, id: idNum, _isCloudWrite: true });
-            if (cloudUpdatedAt) updateLastSyncTime(cloudUpdatedAt);
           }
-        }
-        if (toDelete.length > 0) await dexieDb.metrics.bulkDelete(toDelete);
-        if (toPut.length > 0) await dexieDb.metrics.bulkPut(toPut as any);
-        if (toDelete.length > 0 || toPut.length > 0) {
-          invalidateLiveQueryCache();
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('dexie-sync-completed', { detail: { collection: 'metrics', count: toPut.length + toDelete.length } }));
+          if (toDelete.length > 0) await dexieDb.metrics.bulkDelete(toDelete);
+          if (toPut.length > 0) await dexieDb.metrics.bulkPut(toPut as any);
+          if (toDelete.length > 0 || toPut.length > 0) {
+            invalidateLiveQueryCache();
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(
+                new CustomEvent("dexie-sync-completed", {
+                  detail: { collection: "metrics", count: toPut.length + toDelete.length },
+                }),
+              );
+            }
           }
+        } catch (e) {
+          console.error("Error in metrics snapshot:", e);
+        } finally {
+          setLiveSyncingFromCloud(false);
         }
-      } catch (e) {
-
-        console.error('Error in metrics snapshot:', e);
-      } finally {
-        setLiveSyncingFromCloud(false);
-      }
-    }, (err) => handleSnapshotError('metrics', `users/${sUid}/metrics`, err));
+      },
+      (err) => handleSnapshotError("metrics", `users/${sUid}/metrics`, err),
+    );
     registerUnsub(unsub_metrics);
   });
 
-  uidsToSync.forEach(sUid => {
-    const bancasCol = collection(db, 'users', sUid, 'bancas');
-    const unsub_bancas = onSnapshot(bancasCol, async (snapshot) => {
-      if (!active || !sessionRecord.isActive || thisSessionId !== currentLiveSyncSessionId) return;
-      recordSnapshotTelemetry('bancas', snapshot, sUid);
-      setLiveSyncingFromCloud(true);
-      try {
-        const toPut: any[] = [];
-        const toDelete: string[] = [];
-        for (const change of snapshot.docChanges()) {
-          const data = change.doc.data();
-          const id = String(data.id || change.doc.id);
-          if (!id) continue;
-          if (change.type === 'removed') {
-            toDelete.push(id);
-          } else {
-            toPut.push({ ...data, id, _isCloudWrite: true });
+  uidsToSync.forEach((sUid) => {
+    const bancasCol = collection(db, "users", sUid, "bancas");
+    const unsub_bancas = onSnapshot(
+      bancasCol,
+      async (snapshot) => {
+        if (!active || !sessionRecord.isActive || thisSessionId !== currentLiveSyncSessionId)
+          return;
+        recordSnapshotTelemetry("bancas", snapshot, sUid);
+        setLiveSyncingFromCloud(true);
+        try {
+          const toPut: any[] = [];
+          const toDelete: string[] = [];
+          for (const change of snapshot.docChanges()) {
+            const data = change.doc.data();
+            const id = String(data.id || change.doc.id);
+            if (!id) continue;
+            if (change.type === "removed") {
+              toDelete.push(id);
+            } else {
+              toPut.push({ ...data, id, _isCloudWrite: true });
+            }
           }
+          if (toDelete.length > 0) await dexieDb.bancas.bulkDelete(toDelete);
+          if (toPut.length > 0) await dexieDb.bancas.bulkPut(toPut as any);
+        } catch (e) {
+          console.error("Error in bancas snapshot:", e);
+        } finally {
+          setLiveSyncingFromCloud(false);
         }
-        if (toDelete.length > 0) await dexieDb.bancas.bulkDelete(toDelete);
-        if (toPut.length > 0) await dexieDb.bancas.bulkPut(toPut as any);
-      } catch (e) {
-
-        console.error('Error in bancas snapshot:', e);
-      } finally {
-        setLiveSyncingFromCloud(false);
-      }
-    }, (err) => handleSnapshotError('bancas', `users/${sUid}/bancas`, err));
+      },
+      (err) => handleSnapshotError("bancas", `users/${sUid}/bancas`, err),
+    );
     registerUnsub(unsub_bancas);
   });
 
-  uidsToSync.forEach(sUid => {
-    const memCol = collection(db, 'users', sUid, 'memberships');
-    const unsub_mem = onSnapshot(memCol, async (snapshot) => {
-      if (!active || !sessionRecord.isActive || thisSessionId !== currentLiveSyncSessionId) return;
-      recordSnapshotTelemetry('memberships', snapshot, sUid);
-      setLiveSyncingFromCloud(true);
-      try {
-        const toPut: any[] = [];
-        const toDelete: string[] = [];
-        for (const change of snapshot.docChanges()) {
-          const data = change.doc.data();
-          const id = String(data.id || change.doc.id);
-          if (!id) continue;
-          if (change.type === 'removed') {
-            toDelete.push(id);
-          } else {
-            toPut.push({ ...data, id, _isCloudWrite: true });
+  uidsToSync.forEach((sUid) => {
+    const memCol = collection(db, "users", sUid, "memberships");
+    const unsub_mem = onSnapshot(
+      memCol,
+      async (snapshot) => {
+        if (!active || !sessionRecord.isActive || thisSessionId !== currentLiveSyncSessionId)
+          return;
+        recordSnapshotTelemetry("memberships", snapshot, sUid);
+        setLiveSyncingFromCloud(true);
+        try {
+          const toPut: any[] = [];
+          const toDelete: string[] = [];
+          for (const change of snapshot.docChanges()) {
+            const data = change.doc.data();
+            const id = String(data.id || change.doc.id);
+            if (!id) continue;
+            if (change.type === "removed") {
+              toDelete.push(id);
+            } else {
+              toPut.push({ ...data, id, _isCloudWrite: true });
+            }
           }
+          if (toDelete.length > 0) await dexieDb.memberships.bulkDelete(toDelete);
+          if (toPut.length > 0) await dexieDb.memberships.bulkPut(toPut as any);
+        } catch (e) {
+          console.error("Error in memberships snapshot:", e);
+        } finally {
+          setLiveSyncingFromCloud(false);
         }
-        if (toDelete.length > 0) await dexieDb.memberships.bulkDelete(toDelete);
-        if (toPut.length > 0) await dexieDb.memberships.bulkPut(toPut as any);
-      } catch (e) {
-
-        console.error('Error in memberships snapshot:', e);
-      } finally {
-        setLiveSyncingFromCloud(false);
-      }
-    }, (err) => handleSnapshotError('memberships', `users/${sUid}/memberships`, err));
+      },
+      (err) => handleSnapshotError("memberships", `users/${sUid}/memberships`, err),
+    );
     registerUnsub(unsub_mem);
   });
 
-  uidsToSync.forEach(sUid => {
-    const invCol = collection(db, 'users', sUid, 'invitations');
-    const unsub_inv = onSnapshot(invCol, async (snapshot) => {
-      if (!active || !sessionRecord.isActive || thisSessionId !== currentLiveSyncSessionId) return;
-      recordSnapshotTelemetry('invitations', snapshot, sUid);
-      setLiveSyncingFromCloud(true);
-      try {
-        const toPut: any[] = [];
-        const toDelete: string[] = [];
-        for (const change of snapshot.docChanges()) {
-          const data = change.doc.data();
-          const id = String(data.id || change.doc.id);
-          if (!id) continue;
-          if (change.type === 'removed') {
-            toDelete.push(id);
-          } else {
-            toPut.push({ ...data, id, _isCloudWrite: true });
+  uidsToSync.forEach((sUid) => {
+    const invCol = collection(db, "users", sUid, "invitations");
+    const unsub_inv = onSnapshot(
+      invCol,
+      async (snapshot) => {
+        if (!active || !sessionRecord.isActive || thisSessionId !== currentLiveSyncSessionId)
+          return;
+        recordSnapshotTelemetry("invitations", snapshot, sUid);
+        setLiveSyncingFromCloud(true);
+        try {
+          const toPut: any[] = [];
+          const toDelete: string[] = [];
+          for (const change of snapshot.docChanges()) {
+            const data = change.doc.data();
+            const id = String(data.id || change.doc.id);
+            if (!id) continue;
+            if (change.type === "removed") {
+              toDelete.push(id);
+            } else {
+              toPut.push({ ...data, id, _isCloudWrite: true });
+            }
           }
+          if (toDelete.length > 0) await dexieDb.invitations.bulkDelete(toDelete);
+          if (toPut.length > 0) await dexieDb.invitations.bulkPut(toPut as any);
+        } catch (e) {
+          console.error("Error in invitations snapshot:", e);
+        } finally {
+          setLiveSyncingFromCloud(false);
         }
-        if (toDelete.length > 0) await dexieDb.invitations.bulkDelete(toDelete);
-        if (toPut.length > 0) await dexieDb.invitations.bulkPut(toPut as any);
-      } catch (e) {
-
-        console.error('Error in invitations snapshot:', e);
-      } finally {
-        setLiveSyncingFromCloud(false);
-      }
-    }, (err) => handleSnapshotError('invitations', `users/${sUid}/invitations`, err));
+      },
+      (err) => handleSnapshotError("invitations", `users/${sUid}/invitations`, err),
+    );
     registerUnsub(unsub_inv);
   });
 
@@ -3597,7 +4134,7 @@ export async function startLiveSync(
 
 export async function checkShopNameAvailability(shopName: string): Promise<boolean> {
   try {
-    const q = query(collection(db, 'users'), where('shopName', '==', shopName), limit(1));
+    const q = query(collection(db, "users"), where("shopName", "==", shopName), limit(1));
     const snap = await getDocsWithTimeout(q, 15000);
     return !snap || snap.empty;
   } catch (e) {
@@ -3606,23 +4143,20 @@ export async function checkShopNameAvailability(shopName: string): Promise<boole
 }
 
 export async function forceLogoutAndClear() {
-  safeLocalStorage.setItem('force_logged_out', 'true');
-  safeLocalStorage.removeItem('minha_banca_user');
-  safeLocalStorage.removeItem('minha_banca_last_sync_time');
-  safeLocalStorage.removeItem('minha_banca_active_banca_id');
-  safeLocalStorage.removeItem('minha_banca_last_sync_status');
-  safeLocalStorage.removeItem('minha_banca_canonical_uid');
-  safeLocalStorage.removeItem('minha_banca_real_user_backup');
-  safeLocalStorage.removeItem('minha_banca_ref_code');
+  safeLocalStorage.setItem("force_logged_out", "true");
+  safeLocalStorage.removeItem("minha_banca_user");
+  safeLocalStorage.removeItem("minha_banca_last_sync_time");
+  safeLocalStorage.removeItem("minha_banca_active_banca_id");
+  safeLocalStorage.removeItem("minha_banca_last_sync_status");
+  safeLocalStorage.removeItem("minha_banca_canonical_uid");
+  safeLocalStorage.removeItem("minha_banca_real_user_backup");
+  safeLocalStorage.removeItem("minha_banca_ref_code");
   invalidateCanonicalUidCache();
   try {
     stopLiveSync(undefined, true);
   } catch (e) {}
   try {
-    await Promise.race([
-      signOut(auth),
-      new Promise(resolve => setTimeout(resolve, 1500))
-    ]);
+    await Promise.race([signOut(auth), new Promise((resolve) => setTimeout(resolve, 1500))]);
   } catch (e) {}
 }
 
@@ -3638,7 +4172,7 @@ export function invalidateCanonicalUidCache(uid?: string) {
 
 export async function getCanonicalUid(uid: string, phoneHint?: string): Promise<string> {
   // If demo user, don't do any cloud lookups
-  if (uid && uid.startsWith('demo-uid-')) return uid;
+  if (uid && uid.startsWith("demo-uid-")) return uid;
 
   if (!auth.currentUser) {
     try {
@@ -3646,18 +4180,18 @@ export async function getCanonicalUid(uid: string, phoneHint?: string): Promise<
     } catch (e) {}
   }
 
-  const currentAuthUid = auth.currentUser?.uid || '';
+  const currentAuthUid = auth.currentUser?.uid || "";
 
   // 1. Resolve phone number associated with this user session
-  let phoneToQuery = phoneHint ? canonicalizePhone(phoneHint) : '';
+  let phoneToQuery = phoneHint ? canonicalizePhone(phoneHint) : "";
 
-  if (!phoneToQuery && uid && (uid.startsWith('+') || !isNaN(Number(uid)))) {
+  if (!phoneToQuery && uid && (uid.startsWith("+") || !isNaN(Number(uid)))) {
     phoneToQuery = canonicalizePhone(uid);
   }
 
   if (!phoneToQuery && uid) {
     try {
-      const savedUserStr = safeLocalStorage.getItem('minha_banca_user');
+      const savedUserStr = safeLocalStorage.getItem("minha_banca_user");
       if (savedUserStr) {
         const u = JSON.parse(savedUserStr);
         if (u?.firebaseUid === uid && u?.phone) {
@@ -3669,14 +4203,14 @@ export async function getCanonicalUid(uid: string, phoneHint?: string): Promise<
 
   if (!phoneToQuery && uid) {
     try {
-      const localUser = await dexieDb.users.where('firebaseUid').equals(uid).first();
+      const localUser = await dexieDb.users.where("firebaseUid").equals(uid).first();
       if (localUser?.phone) phoneToQuery = canonicalizePhone(localUser.phone);
     } catch (e) {}
   }
 
-  if (!phoneToQuery && auth.currentUser?.email?.includes('@minhabanca.app')) {
+  if (!phoneToQuery && auth.currentUser?.email?.includes("@minhabanca.app")) {
     if (!uid || auth.currentUser.uid === uid) {
-      const emailPhone = auth.currentUser.email.split('@')[0];
+      const emailPhone = auth.currentUser.email.split("@")[0];
       phoneToQuery = canonicalizePhone(emailPhone);
     }
   }
@@ -3696,20 +4230,25 @@ export async function getCanonicalUid(uid: string, phoneHint?: string): Promise<
       const mappingResults = await Promise.all(
         phoneVars.map(async (pVar) => {
           try {
-            const snap = await getDocWithTimeout(doc(db, 'phone_mappings', pVar), 3000);
+            const snap = await getDocWithTimeout(doc(db, "phone_mappings", pVar), 3000);
             if (snap && snap.exists()) {
               const d = snap.data();
-              if (d?.uid && !d.uid.startsWith('demo-uid-') && !d.uid.startsWith('+') && isNaN(Number(d.uid))) {
+              if (
+                d?.uid &&
+                !d.uid.startsWith("demo-uid-") &&
+                !d.uid.startsWith("+") &&
+                isNaN(Number(d.uid))
+              ) {
                 return d.uid as string;
               }
             }
           } catch (e) {}
           return null;
-        })
+        }),
       );
       mappedUid = mappingResults.find(Boolean) || null;
     } catch (e) {
-      console.warn('[getCanonicalUid] phone_mappings lookup error:', e);
+      console.warn("[getCanonicalUid] phone_mappings lookup error:", e);
     }
 
     if (mappedUid) {
@@ -3721,21 +4260,26 @@ export async function getCanonicalUid(uid: string, phoneHint?: string): Promise<
 
     // If no mapping document exists in Firestore (first time this phone number ever registers):
     // Bind this phone number to the primary Auth UID (or provided alphanumeric UID)
-    const targetUidForNewUser = (uid && !uid.startsWith('+') && isNaN(Number(uid))) ? uid : (currentAuthUid || uid);
-    if (targetUidForNewUser && !targetUidForNewUser.startsWith('demo-uid-')) {
+    const targetUidForNewUser =
+      uid && !uid.startsWith("+") && isNaN(Number(uid)) ? uid : currentAuthUid || uid;
+    if (targetUidForNewUser && !targetUidForNewUser.startsWith("demo-uid-")) {
       try {
         await Promise.all(
-          phoneVars.map(pVar =>
-            setDoc(doc(db, 'phone_mappings', pVar), {
-              uid: targetUidForNewUser,
-              phone: phoneToQuery,
-              canonical: true,
-              updatedAt: Date.now()
-            }, { merge: true })
-          )
+          phoneVars.map((pVar) =>
+            setDoc(
+              doc(db, "phone_mappings", pVar),
+              {
+                uid: targetUidForNewUser,
+                phone: phoneToQuery,
+                canonical: true,
+                updatedAt: Date.now(),
+              },
+              { merge: true },
+            ),
+          ),
         );
       } catch (e) {
-        console.warn('[getCanonicalUid] setting new phone_mappings error:', e);
+        console.warn("[getCanonicalUid] setting new phone_mappings error:", e);
       }
       canonicalUidCache.set(cacheKey, targetUidForNewUser);
       return targetUidForNewUser;
@@ -3743,10 +4287,10 @@ export async function getCanonicalUid(uid: string, phoneHint?: string): Promise<
   }
 
   // 3. If no phone could be found, but uid is an alphanumeric ID:
-  if (uid && !uid.startsWith('+') && isNaN(Number(uid)) && !uid.startsWith('demo-uid-')) {
+  if (uid && !uid.startsWith("+") && isNaN(Number(uid)) && !uid.startsWith("demo-uid-")) {
     // Check if users/{uid} has a phone field to resolve mapping
     try {
-      const userSnap = await getDocWithTimeout(doc(db, 'users', uid), 3000);
+      const userSnap = await getDocWithTimeout(doc(db, "users", uid), 3000);
       if (userSnap && userSnap.exists() && userSnap.data()?.phone) {
         const discoveredPhone = canonicalizePhone(userSnap.data().phone);
         if (discoveredPhone) {
@@ -3769,12 +4313,12 @@ export async function clearCloudUserCollection(_uid: string) {
 export async function getAllUsersFromCloud(): Promise<any[]> {
   try {
     await ensureFirebaseAuth();
-    const usersSnap = await getDocsWithTimeout(collection(db, 'users'), 15000);
+    const usersSnap = await getDocsWithTimeout(collection(db, "users"), 15000);
     if (usersSnap && usersSnap.docs && usersSnap.docs.length > 0) {
       return usersSnap.docs.map((doc: any) => ({
         ...doc.data(),
         id: doc.id,
-        firebaseUid: doc.id
+        firebaseUid: doc.id,
       }));
     }
   } catch (e) {
@@ -3783,7 +4327,7 @@ export async function getAllUsersFromCloud(): Promise<any[]> {
 
   // API Fallback via adminDb on server
   try {
-    const res = await fetch('/api/admin/users');
+    const res = await fetch("/api/admin/users");
     if (res.ok) {
       const json: any = await res.json();
       if (json && json.success && Array.isArray(json.users)) {
@@ -3800,13 +4344,17 @@ export async function getAllUsersFromCloud(): Promise<any[]> {
 export async function getAllReceiptsFromCloud(): Promise<any[]> {
   try {
     await ensureFirebaseAuth();
-    const receiptsSnap = await getDocsWithTimeout(collection(db, 'receipts'), 15000);
+    const receiptsSnap = await getDocsWithTimeout(collection(db, "receipts"), 15000);
     if (receiptsSnap && receiptsSnap.docs && receiptsSnap.docs.length > 0) {
       const list = receiptsSnap.docs.map((doc: any) => ({
         id: doc.id,
-        ...doc.data()
+        ...doc.data(),
       }));
-      list.sort((a: any, b: any) => new Date(b.timestamp || b.createdAt || 0).getTime() - new Date(a.timestamp || a.createdAt || 0).getTime());
+      list.sort(
+        (a: any, b: any) =>
+          new Date(b.timestamp || b.createdAt || 0).getTime() -
+          new Date(a.timestamp || a.createdAt || 0).getTime(),
+      );
       return list;
     }
   } catch (e) {
@@ -3815,7 +4363,7 @@ export async function getAllReceiptsFromCloud(): Promise<any[]> {
 
   // API Fallback via adminDb on server
   try {
-    const res = await fetch('/api/admin/receipts');
+    const res = await fetch("/api/admin/receipts");
     if (res.ok) {
       const json: any = await res.json();
       if (json && json.success && Array.isArray(json.receipts)) {
@@ -3829,25 +4377,36 @@ export async function getAllReceiptsFromCloud(): Promise<any[]> {
   return [];
 }
 
-export async function adminUpdateUserBlockInCloud(uid: string, blocked: boolean, reason?: string): Promise<boolean> {
+export async function adminUpdateUserBlockInCloud(
+  uid: string,
+  blocked: boolean,
+  reason?: string,
+): Promise<boolean> {
   try {
-    await setDoc(doc(db, 'users', uid), { isBlocked: blocked, blockedReason: reason || '' }, { merge: true });
+    await setDoc(
+      doc(db, "users", uid),
+      { isBlocked: blocked, blockedReason: reason || "" },
+      { merge: true },
+    );
     return true;
   } catch (e) {
-
     return false;
   }
 }
 
 export async function updateUserPresence(uid: string, isOnline: boolean = true) {
-  if (!uid || uid.startsWith('demo-uid-') || !auth.currentUser) return;
+  if (!uid || uid.startsWith("demo-uid-") || !auth.currentUser) return;
   try {
-    await setDoc(doc(db, 'users', uid), { 
-      lastActiveAt: Date.now(),
-      isOnline,
-      platform: 'web'
-    }, { merge: true });
-  } catch(e) {}
+    await setDoc(
+      doc(db, "users", uid),
+      {
+        lastActiveAt: Date.now(),
+        isOnline,
+        platform: "web",
+      },
+      { merge: true },
+    );
+  } catch (e) {}
 }
 
 export async function logout() {

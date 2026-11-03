@@ -1,12 +1,12 @@
-export type SyncStatusType = 
-  | 'initializing'
-  | 'waiting_auth'
-  | 'waiting_business'
-  | 'connecting'
-  | 'connected'
-  | 'offline'
-  | 'error'
-  | 'quota_blocked';
+export type SyncStatusType =
+  | "initializing"
+  | "waiting_auth"
+  | "waiting_business"
+  | "connecting"
+  | "connected"
+  | "offline"
+  | "error"
+  | "quota_blocked";
 
 export interface ListenerDetail {
   id: string;
@@ -14,12 +14,12 @@ export interface ListenerDetail {
   path: string;
   createdAt: number;
   lastEventAt: number | null;
-  source: 'SERVER' | 'CACHE' | 'WAITING';
+  source: "SERVER" | "CACHE" | "WAITING";
   docCount: number;
   added: number;
   modified: number;
   removed: number;
-  status: 'active' | 'error';
+  status: "active" | "error";
   error?: string | null;
 }
 
@@ -37,7 +37,7 @@ export interface MetricSummary {
   historyBalance: number;
 }
 
-export type ParityCategory = 'SERVER_ONLY' | 'LOCAL_ONLY' | 'SAME' | 'DIFFERENT';
+export type ParityCategory = "SERVER_ONLY" | "LOCAL_ONLY" | "SAME" | "DIFFERENT";
 
 export interface ParityItemDetail {
   id: string;
@@ -73,10 +73,34 @@ export interface FundamentalComparison {
   local: MetricSummary;
   dashboard?: Partial<MetricSummary> & { availableBalance?: number };
   divergences: {
-    salesMissingInServer: Array<{ id: string; timestamp: string; totalValue: number; customerName?: string; isProbe?: boolean }>;
-    salesMissingInLocal: Array<{ id: string; timestamp: string; totalValue: number; customerName?: string; isProbe?: boolean }>;
-    historyMissingInServer: Array<{ id: string; timestamp: string; amount: number; balanceImpact: number; description?: string }>;
-    historyMissingInLocal: Array<{ id: string; timestamp: string; amount: number; balanceImpact: number; description?: string }>;
+    salesMissingInServer: Array<{
+      id: string;
+      timestamp: string;
+      totalValue: number;
+      customerName?: string;
+      isProbe?: boolean;
+    }>;
+    salesMissingInLocal: Array<{
+      id: string;
+      timestamp: string;
+      totalValue: number;
+      customerName?: string;
+      isProbe?: boolean;
+    }>;
+    historyMissingInServer: Array<{
+      id: string;
+      timestamp: string;
+      amount: number;
+      balanceImpact: number;
+      description?: string;
+    }>;
+    historyMissingInLocal: Array<{
+      id: string;
+      timestamp: string;
+      amount: number;
+      balanceImpact: number;
+      description?: string;
+    }>;
   };
   parityMatrix?: Record<string, CollectionParitySummary>;
 }
@@ -89,22 +113,22 @@ export interface SyncStateDetail {
   accountPhone?: string;
   projectId: string;
   firestoreDatabaseId: string;
-  
+
   // Tri-phase architecture states
   upload: {
-    status: 'idle' | 'in_flight' | 'error';
+    status: "idle" | "in_flight" | "error";
     pendingCount: number;
     lastConfirmedWriteTime: number | null;
     lastWrittenDoc?: string | null;
   };
   download: {
-    status: 'listening' | 'idle' | 'error';
+    status: "listening" | "idle" | "error";
     lastServerSnapshotTime: number | null;
     lastCacheSnapshotTime: number | null;
     lastServerReadTime: number | null;
   };
   application: {
-    status: 'idle' | 'applying' | 'error';
+    status: "idle" | "applying" | "error";
     lastAppliedTime: number | null;
     lastMetricsRecalculatedTime: number | null;
   };
@@ -119,7 +143,7 @@ export interface SyncStateDetail {
   listeners: Record<string, ListenerDetail>;
 
   // Reconciliation state
-  reconciliationStatus: 'idle' | 'in_progress' | 'success' | 'error';
+  reconciliationStatus: "idle" | "in_progress" | "success" | "error";
   reconciliationProgress: string;
   reconciliationResult: string | null;
   lastReconciliationTime: number | null;
@@ -129,41 +153,41 @@ export interface SyncStateDetail {
 }
 
 let currentSyncState: SyncStateDetail = {
-  status: 'initializing',
-  targetUid: '',
-  bancaId: '',
-  bancaName: '',
-  accountPhone: '',
-  projectId: 'gen-lang-client-0018599768',
-  firestoreDatabaseId: 'ai-studio-minhabanca-93e2bc9f-0b9d-4a72-a652-7ac386a327f6',
+  status: "initializing",
+  targetUid: "",
+  bancaId: "",
+  bancaName: "",
+  accountPhone: "",
+  projectId: "gen-lang-client-0018599768",
+  firestoreDatabaseId: "ai-studio-minhabanca-93e2bc9f-0b9d-4a72-a652-7ac386a327f6",
   upload: {
-    status: 'idle',
+    status: "idle",
     pendingCount: 0,
     lastConfirmedWriteTime: null,
-    lastWrittenDoc: null
+    lastWrittenDoc: null,
   },
   download: {
-    status: 'idle',
+    status: "idle",
     lastServerSnapshotTime: null,
     lastCacheSnapshotTime: null,
-    lastServerReadTime: null
+    lastServerReadTime: null,
   },
   application: {
-    status: 'idle',
+    status: "idle",
     lastAppliedTime: null,
-    lastMetricsRecalculatedTime: null
+    lastMetricsRecalculatedTime: null,
   },
-  lastLog: 'Inicializando motor de sincronização',
+  lastLog: "Inicializando motor de sincronização",
   lastLogTime: Date.now(),
   activeListenersCount: 0,
   pendingOutboxCount: 0,
   lastError: null,
   listeners: {},
-  reconciliationStatus: 'idle',
-  reconciliationProgress: '',
+  reconciliationStatus: "idle",
+  reconciliationProgress: "",
   reconciliationResult: null,
   lastReconciliationTime: null,
-  comparison: null
+  comparison: null,
 };
 
 export function getSyncState(): SyncStateDetail {
@@ -174,47 +198,57 @@ export function updateSyncState(patch: Partial<SyncStateDetail>) {
   currentSyncState = {
     ...currentSyncState,
     ...patch,
-    upload: patch.upload ? { ...currentSyncState.upload, ...patch.upload } : currentSyncState.upload,
-    download: patch.download ? { ...currentSyncState.download, ...patch.download } : currentSyncState.download,
-    application: patch.application ? { ...currentSyncState.application, ...patch.application } : currentSyncState.application,
-    listeners: patch.listeners ? { ...currentSyncState.listeners, ...patch.listeners } : currentSyncState.listeners
+    upload: patch.upload
+      ? { ...currentSyncState.upload, ...patch.upload }
+      : currentSyncState.upload,
+    download: patch.download
+      ? { ...currentSyncState.download, ...patch.download }
+      : currentSyncState.download,
+    application: patch.application
+      ? { ...currentSyncState.application, ...patch.application }
+      : currentSyncState.application,
+    listeners: patch.listeners
+      ? { ...currentSyncState.listeners, ...patch.listeners }
+      : currentSyncState.listeners,
   };
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('minha_banca_sync_state_changed', { detail: currentSyncState }));
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(
+      new CustomEvent("minha_banca_sync_state_changed", { detail: currentSyncState }),
+    );
   }
 }
 
 export function recordListenerUpdate(listenerKey: string, detail: Partial<ListenerDetail>) {
   const existing = currentSyncState.listeners[listenerKey] || {
     id: listenerKey,
-    collection: listenerKey.split('/').pop() || listenerKey,
+    collection: listenerKey.split("/").pop() || listenerKey,
     path: listenerKey,
     createdAt: Date.now(),
     lastEventAt: null,
-    source: 'WAITING',
+    source: "WAITING",
     docCount: 0,
     added: 0,
     modified: 0,
     removed: 0,
-    status: 'active',
-    error: null
+    status: "active",
+    error: null,
   };
 
   const updated: ListenerDetail = {
     ...existing,
-    ...detail
+    ...detail,
   };
 
   const updatedListeners = {
     ...currentSyncState.listeners,
-    [listenerKey]: updated
+    [listenerKey]: updated,
   };
 
-  const activeCount = Object.values(updatedListeners).filter(l => l.status === 'active').length;
+  const activeCount = Object.values(updatedListeners).filter((l) => l.status === "active").length;
 
   updateSyncState({
     listeners: updatedListeners,
-    activeListenersCount: activeCount
+    activeListenersCount: activeCount,
   });
 }
 
@@ -222,16 +256,20 @@ export function logSyncInstrumentation(tag: string, details: Record<string, any>
   const payload = {
     timestamp: new Date().toISOString(),
     tag,
-    ambiente: typeof window !== 'undefined' ? (window.location.hostname.includes('ais-dev') ? 'dev' : 'production') : 'node',
-    projectId: 'gen-lang-client-0018599768',
-    firestoreDatabaseId: 'ai-studio-minhabanca-93e2bc9f-0b9d-4a72-a652-7ac386a327f6',
-    ...details
+    ambiente:
+      typeof window !== "undefined"
+        ? window.location.hostname.includes("ais-dev")
+          ? "dev"
+          : "production"
+        : "node",
+    projectId: "gen-lang-client-0018599768",
+    firestoreDatabaseId: "ai-studio-minhabanca-93e2bc9f-0b9d-4a72-a652-7ac386a327f6",
+    ...details,
   };
 
   console.log(`${tag}`, payload);
   updateSyncState({
-    lastLog: `${tag}: ${details.message || details.path || details.uid || details.collectionName || ''}`,
-    lastLogTime: Date.now()
+    lastLog: `${tag}: ${details.message || details.path || details.uid || details.collectionName || ""}`,
+    lastLogTime: Date.now(),
   });
 }
-

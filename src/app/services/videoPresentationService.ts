@@ -1,9 +1,9 @@
-import { User, VideoPresentationState } from '../types';
-import { db, setDoc, auth } from '../firebase';
-import { doc } from '@/app/shims/firestore';
+import { User, VideoPresentationState } from "../types";
+import { db, setDoc, auth } from "../firebase";
+import { doc } from "@/app/shims/firestore";
 
-export const PRESENTATION_VIDEO_ID = 'PV6FmxNDB7g';
-export const PRESENTATION_VIDEO_URL = 'https://youtu.be/PV6FmxNDB7g?si=OPsFEeHsXCS7U8Ml';
+export const PRESENTATION_VIDEO_ID = "PV6FmxNDB7g";
+export const PRESENTATION_VIDEO_URL = "https://youtu.be/PV6FmxNDB7g?si=OPsFEeHsXCS7U8Ml";
 
 export function formatVideoTime(seconds: number): string {
   const safeSec = Math.max(0, Math.floor(seconds || 0));
@@ -16,7 +16,7 @@ export function formatVideoTime(seconds: number): string {
 export async function updateUserVideoState(
   user: User | null | undefined,
   updates: Partial<VideoPresentationState>,
-  onUserUpdate?: (u: User) => void
+  onUserUpdate?: (u: User) => void,
 ): Promise<User | null> {
   if (!user) return null;
 
@@ -28,14 +28,14 @@ export async function updateUserVideoState(
     completed: false,
     watched: false,
     watchedAt: undefined,
-    lastViewedAt: Date.now()
+    lastViewedAt: Date.now(),
   };
 
   const nextState: VideoPresentationState = {
     ...currentState,
     ...updates,
     videoId: PRESENTATION_VIDEO_ID,
-    lastViewedAt: Date.now()
+    lastViewedAt: Date.now(),
   };
 
   // If watched is being set to true and watchedAt isn't set yet, record current timestamp
@@ -46,7 +46,7 @@ export async function updateUserVideoState(
   const updatedUser: User = {
     ...user,
     videoPresentationState: nextState,
-    updatedAt: Date.now()
+    updatedAt: Date.now(),
   };
 
   // 1. Notify local App state / Dexie / localStorage via onUserUpdate
@@ -56,19 +56,19 @@ export async function updateUserVideoState(
 
   // 2. Persist to Firestore cloud database directly
   const targetUid = user.firebaseUid || auth.currentUser?.uid || user.phone;
-  if (targetUid && !targetUid.startsWith('demo-uid-')) {
+  if (targetUid && !targetUid.startsWith("demo-uid-")) {
     try {
-      const userRef = doc(db, 'users', targetUid);
+      const userRef = doc(db, "users", targetUid);
       await setDoc(
         userRef,
         {
           videoPresentationState: nextState,
-          updatedAt: Date.now()
+          updatedAt: Date.now(),
         },
-        { merge: true }
+        { merge: true },
       );
     } catch (err) {
-      console.warn('[VideoPresentationService] Cloud state save error:', err);
+      console.warn("[VideoPresentationService] Cloud state save error:", err);
     }
   }
 

@@ -1,5 +1,5 @@
-import { doc } from '@/app/shims/firestore';
-import { db, setDoc, auth, dexieDb, getDocWithTimeout, ensureFirebaseAuth } from '../firebase';
+import { doc } from "@/app/shims/firestore";
+import { db, setDoc, auth, dexieDb, getDocWithTimeout, ensureFirebaseAuth } from "../firebase";
 
 export interface PlanConfig {
   price: number;
@@ -39,9 +39,12 @@ export interface CheckoutConfig {
   testCode?: string;
 }
 
-const CHECKOUT_STORAGE_KEY = 'minha_banca_checkout_config';
+const CHECKOUT_STORAGE_KEY = "minha_banca_checkout_config";
 
-const mergeConfigs = (base: CheckoutConfig, override?: Partial<CheckoutConfig> | null): CheckoutConfig => {
+const mergeConfigs = (
+  base: CheckoutConfig,
+  override?: Partial<CheckoutConfig> | null,
+): CheckoutConfig => {
   if (!override) return JSON.parse(JSON.stringify(base));
 
   const merged: CheckoutConfig = {
@@ -50,19 +53,31 @@ const mergeConfigs = (base: CheckoutConfig, override?: Partial<CheckoutConfig> |
       trimestral: { ...base.BR.trimestral, ...(override.BR?.trimestral || {}) },
       semestral: { ...base.BR.semestral, ...(override.BR?.semestral || {}) },
       anual: { ...base.BR.anual, ...(override.BR?.anual || {}) },
-      dois_anos: { ...(base.BR.dois_anos || base.BR.bianual), ...(override.BR?.dois_anos || override.BR?.bianual || {}) },
-      bianual: { ...(base.BR.bianual || base.BR.dois_anos), ...(override.BR?.bianual || override.BR?.dois_anos || {}) }
+      dois_anos: {
+        ...(base.BR.dois_anos || base.BR.bianual),
+        ...(override.BR?.dois_anos || override.BR?.bianual || {}),
+      },
+      bianual: {
+        ...(base.BR.bianual || base.BR.dois_anos),
+        ...(override.BR?.bianual || override.BR?.dois_anos || {}),
+      },
     },
     MZ: {
       mensal: { ...base.MZ.mensal, ...(override.MZ?.mensal || {}) },
       trimestral: { ...base.MZ.trimestral, ...(override.MZ?.trimestral || {}) },
       semestral: { ...base.MZ.semestral, ...(override.MZ?.semestral || {}) },
       anual: { ...base.MZ.anual, ...(override.MZ?.anual || {}) },
-      dois_anos: { ...(base.MZ.dois_anos || base.MZ.bianual), ...(override.MZ?.dois_anos || override.MZ?.bianual || {}) },
-      bianual: { ...(base.MZ.bianual || base.MZ.dois_anos), ...(override.MZ?.bianual || override.MZ?.dois_anos || {}) },
-      ...(override.MZ?.teste ? { teste: { ...(base.MZ?.teste || {}), ...override.MZ.teste } } : {})
+      dois_anos: {
+        ...(base.MZ.dois_anos || base.MZ.bianual),
+        ...(override.MZ?.dois_anos || override.MZ?.bianual || {}),
+      },
+      bianual: {
+        ...(base.MZ.bianual || base.MZ.dois_anos),
+        ...(override.MZ?.bianual || override.MZ?.dois_anos || {}),
+      },
+      ...(override.MZ?.teste ? { teste: { ...(base.MZ?.teste || {}), ...override.MZ.teste } } : {}),
     },
-    testCode: override.testCode || base.testCode
+    testCode: override.testCode || base.testCode,
   };
 
   return merged;
@@ -77,12 +92,12 @@ export const getCheckoutConfig = async (): Promise<CheckoutConfig> => {
       cachedConfig = mergeConfigs(DEFAULT_CONFIGS, JSON.parse(rawCache));
     }
   } catch (e) {
-    console.warn('Could not read cached checkout config:', e);
+    console.warn("Could not read cached checkout config:", e);
   }
 
   // 2. Tentar buscar dados frescos do Firestore client
   try {
-    const docRef = doc(db, 'settings', 'checkout');
+    const docRef = doc(db, "settings", "checkout");
     const docSnap = await getDocWithTimeout(docRef, 4000);
     if (docSnap && docSnap.exists()) {
       const cloudData = docSnap.data() as CheckoutConfig;
@@ -90,17 +105,17 @@ export const getCheckoutConfig = async (): Promise<CheckoutConfig> => {
       try {
         localStorage.setItem(CHECKOUT_STORAGE_KEY, JSON.stringify(merged));
       } catch (err) {
-        console.warn('Could not update checkout localStorage:', err);
+        console.warn("Could not update checkout localStorage:", err);
       }
       return merged;
     }
   } catch (e) {
-    console.warn('Error fetching checkout config from Firestore client:', e);
+    console.warn("Error fetching checkout config from Firestore client:", e);
   }
 
   // 3. Fallback: Buscar da API do servidor backend (adminDb)
   try {
-    const resp = await fetch('/api/checkout-config');
+    const resp = await fetch("/api/checkout-config");
     if (resp.ok) {
       const data: any = await resp.json();
       if (data && data.success && data.config) {
@@ -112,7 +127,7 @@ export const getCheckoutConfig = async (): Promise<CheckoutConfig> => {
       }
     }
   } catch (err) {
-    console.warn('Error fetching checkout config from API:', err);
+    console.warn("Error fetching checkout config from API:", err);
   }
 
   // 4. Se falhou na nuvem e API, retorne o cache local se existir, ou os padrões
@@ -121,26 +136,74 @@ export const getCheckoutConfig = async (): Promise<CheckoutConfig> => {
 
 export const DEFAULT_CONFIGS: CheckoutConfig = {
   BR: {
-    mensal: { price: 19.90, qrCode: "", pixKey: "financeiro@minhabanca.com.br" },
-    trimestral: { price: 49.90, qrCode: "", pixKey: "financeiro@minhabanca.com.br" },
-    semestral: { price: 89.90, qrCode: "", pixKey: "financeiro@minhabanca.com.br" },
-    anual: { price: 159.90, qrCode: "", pixKey: "financeiro@minhabanca.com.br" },
-    dois_anos: { price: 279.90, qrCode: "", pixKey: "financeiro@minhabanca.com.br" },
-    bianual: { price: 279.90, qrCode: "", pixKey: "financeiro@minhabanca.com.br" }
+    mensal: { price: 19.9, qrCode: "", pixKey: "financeiro@minhabanca.com.br" },
+    trimestral: { price: 49.9, qrCode: "", pixKey: "financeiro@minhabanca.com.br" },
+    semestral: { price: 89.9, qrCode: "", pixKey: "financeiro@minhabanca.com.br" },
+    anual: { price: 159.9, qrCode: "", pixKey: "financeiro@minhabanca.com.br" },
+    dois_anos: { price: 279.9, qrCode: "", pixKey: "financeiro@minhabanca.com.br" },
+    bianual: { price: 279.9, qrCode: "", pixKey: "financeiro@minhabanca.com.br" },
   },
   MZ: {
-    mensal: { price: 100, mpesaName: "DURCERTO", mpesaPhone: "84 129 1074", mmolaName: "DUCERTO ARLINDO", mmolaPhone: "87 803 0659", bancoName: "DUCERTO ARLINDO MUCHIUA", bancoNumber: "962933260" },
-    trimestral: { price: 270, mpesaName: "DURCERTO", mpesaPhone: "84 129 1074", mmolaName: "DUCERTO ARLINDO", mmolaPhone: "87 803 0659", bancoName: "DUCERTO ARLINDO MUCHIUA", bancoNumber: "962933260" },
-    semestral: { price: 500, mpesaName: "DURCERTO", mpesaPhone: "84 129 1074", mmolaName: "DUCERTO ARLINDO", mmolaPhone: "87 803 0659", bancoName: "DUCERTO ARLINDO MUCHIUA", bancoNumber: "962933260" },
-    anual: { price: 900, mpesaName: "DURCERTO", mpesaPhone: "84 129 1074", mmolaName: "DUCERTO ARLINDO", mmolaPhone: "87 803 0659", bancoName: "DUCERTO ARLINDO MUCHIUA", bancoNumber: "962933260" },
-    dois_anos: { price: 1500, mpesaName: "DURCERTO", mpesaPhone: "84 129 1074", mmolaName: "DUCERTO ARLINDO", mmolaPhone: "87 803 0659", bancoName: "DUCERTO ARLINDO MUCHIUA", bancoNumber: "962933260" },
-    bianual: { price: 1500, mpesaName: "DURCERTO", mpesaPhone: "84 129 1074", mmolaName: "DUCERTO ARLINDO", mmolaPhone: "87 803 0659", bancoName: "DUCERTO ARLINDO MUCHIUA", bancoNumber: "962933260" }
+    mensal: {
+      price: 100,
+      mpesaName: "DURCERTO",
+      mpesaPhone: "84 129 1074",
+      mmolaName: "DUCERTO ARLINDO",
+      mmolaPhone: "87 803 0659",
+      bancoName: "DUCERTO ARLINDO MUCHIUA",
+      bancoNumber: "962933260",
+    },
+    trimestral: {
+      price: 270,
+      mpesaName: "DURCERTO",
+      mpesaPhone: "84 129 1074",
+      mmolaName: "DUCERTO ARLINDO",
+      mmolaPhone: "87 803 0659",
+      bancoName: "DUCERTO ARLINDO MUCHIUA",
+      bancoNumber: "962933260",
+    },
+    semestral: {
+      price: 500,
+      mpesaName: "DURCERTO",
+      mpesaPhone: "84 129 1074",
+      mmolaName: "DUCERTO ARLINDO",
+      mmolaPhone: "87 803 0659",
+      bancoName: "DUCERTO ARLINDO MUCHIUA",
+      bancoNumber: "962933260",
+    },
+    anual: {
+      price: 900,
+      mpesaName: "DURCERTO",
+      mpesaPhone: "84 129 1074",
+      mmolaName: "DUCERTO ARLINDO",
+      mmolaPhone: "87 803 0659",
+      bancoName: "DUCERTO ARLINDO MUCHIUA",
+      bancoNumber: "962933260",
+    },
+    dois_anos: {
+      price: 1500,
+      mpesaName: "DURCERTO",
+      mpesaPhone: "84 129 1074",
+      mmolaName: "DUCERTO ARLINDO",
+      mmolaPhone: "87 803 0659",
+      bancoName: "DUCERTO ARLINDO MUCHIUA",
+      bancoNumber: "962933260",
+    },
+    bianual: {
+      price: 1500,
+      mpesaName: "DURCERTO",
+      mpesaPhone: "84 129 1074",
+      mmolaName: "DUCERTO ARLINDO",
+      mmolaPhone: "87 803 0659",
+      bancoName: "DUCERTO ARLINDO MUCHIUA",
+      bancoNumber: "962933260",
+    },
   },
-  testCode: "MB-7D-X8F4P2"
+  testCode: "MB-7D-X8F4P2",
 };
 
 export const updateCheckoutConfig = async (config: CheckoutConfig) => {
-  const docRef = doc(db, 'settings', 'checkout');
+  const docRef = doc(db, "settings", "checkout");
 
   // Assegura sincronização entre bianual e dois_anos
   if (config.BR) {
@@ -162,7 +225,7 @@ export const updateCheckoutConfig = async (config: CheckoutConfig) => {
   try {
     localStorage.setItem(CHECKOUT_STORAGE_KEY, JSON.stringify(config));
   } catch (err) {
-    console.warn('Could not save checkout config to localStorage:', err);
+    console.warn("Could not save checkout config to localStorage:", err);
   }
 
   // 2. Garantir autenticação se necessário
@@ -171,8 +234,12 @@ export const updateCheckoutConfig = async (config: CheckoutConfig) => {
     if (auth.currentUser) {
       const localUser = await dexieDb.users.toArray();
       if (localUser.length > 0 && localUser[0].phone) {
-        const userDocRef = doc(db, 'users', auth.currentUser.uid);
-        await setDoc(userDocRef, { phone: localUser[0].phone, isAdmin: true, role: 'admin' }, { merge: true });
+        const userDocRef = doc(db, "users", auth.currentUser.uid);
+        await setDoc(
+          userDocRef,
+          { phone: localUser[0].phone, isAdmin: true, role: "admin" },
+          { merge: true },
+        );
       }
     }
   } catch (e) {
@@ -185,24 +252,23 @@ export const updateCheckoutConfig = async (config: CheckoutConfig) => {
     await setDoc(docRef, config);
     firestoreSaved = true;
   } catch (clientErr) {
-    console.warn('Client setDoc to settings/checkout failed, attempting API sync:', clientErr);
+    console.warn("Client setDoc to settings/checkout failed, attempting API sync:", clientErr);
   }
 
   // 4. Salvar via API backend para garantir persistência global em todos os dispositivos instalados
   try {
-    const apiRes = await fetch('/api/checkout-config', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(config)
+    const apiRes = await fetch("/api/checkout-config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(config),
     });
     if (!apiRes.ok && !firestoreSaved) {
-      throw new Error('Falha ao salvar configurações na nuvem e servidor.');
+      throw new Error("Falha ao salvar configurações na nuvem e servidor.");
     }
   } catch (apiErr) {
-    console.warn('API sync for checkout config failed:', apiErr);
+    console.warn("API sync for checkout config failed:", apiErr);
     if (!firestoreSaved) {
       throw apiErr;
     }
   }
 };
-

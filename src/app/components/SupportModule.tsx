@@ -1,19 +1,19 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { 
-  MessageSquare, 
-  X, 
-  Send, 
-  Image as ImageIcon, 
-  ChevronLeft, 
-  Search, 
-  Users, 
-  CheckSquare, 
-  Square, 
-  ShieldCheck, 
+import { useState, useEffect, useRef, useMemo } from "react";
+import { motion, AnimatePresence } from "motion/react";
+import {
+  MessageSquare,
+  X,
+  Send,
+  Image as ImageIcon,
+  ChevronLeft,
+  Search,
+  Users,
+  CheckSquare,
+  Square,
+  ShieldCheck,
   Check,
-  CheckCheck, 
-  CornerUpLeft, 
+  CheckCheck,
+  CornerUpLeft,
   Maximize2,
   RefreshCw,
   Edit3,
@@ -25,30 +25,30 @@ import {
   ArrowDown,
   Copy,
   CheckCircle2,
-  Filter
-} from 'lucide-react';
-import { collection, onSnapshot } from '@/app/shims/firestore';
-import { db as firestoreDb } from '../firebase';
-import { isAdmin } from '../services/subscriptionService';
-import { hasEverHadSubscription } from '../services/subscriptionUtils';
-import { ADMIN_PHONE } from '../lib/country';
-import { User } from '../types';
-import PortalModal from './PortalModal';
-import { safeParseDate, safeFormatDate, safeFormatTime } from '../lib/dateUtils';
-import { 
-  SupportMessage, 
+  Filter,
+} from "lucide-react";
+import { collection, onSnapshot } from "@/app/shims/firestore";
+import { db as firestoreDb } from "../firebase";
+import { isAdmin } from "../services/subscriptionService";
+import { hasEverHadSubscription } from "../services/subscriptionUtils";
+import { ADMIN_PHONE } from "../lib/country";
+import { User } from "../types";
+import PortalModal from "./PortalModal";
+import { safeParseDate, safeFormatDate, safeFormatTime } from "../lib/dateUtils";
+import {
+  SupportMessage,
   SupportCategory,
   SUPPORT_CATEGORIES,
-  sendSupportMessage, 
-  sendMassSupportMessage, 
-  subscribeToUserSupportMessages, 
-  subscribeToAllSupportMessages, 
-  markSupportMessagesAsRead, 
+  sendSupportMessage,
+  sendMassSupportMessage,
+  subscribeToUserSupportMessages,
+  subscribeToAllSupportMessages,
+  markSupportMessagesAsRead,
   editSupportMessage,
   deleteSupportMessage,
   canEditMessage,
-  compressImageFile 
-} from '../services/supportService';
+  compressImageFile,
+} from "../services/supportService";
 
 interface SupportModuleProps {
   user: User;
@@ -57,21 +57,26 @@ interface SupportModuleProps {
   initialChatUid?: string;
 }
 
-export default function SupportModule({ user, isOpen, onClose, initialChatUid }: SupportModuleProps) {
+export default function SupportModule({
+  user,
+  isOpen,
+  onClose,
+  initialChatUid,
+}: SupportModuleProps) {
   const adminMode = isAdmin(user);
 
   // Core Data States
   const [messages, setMessages] = useState<SupportMessage[]>([]);
   const [shopsList, setShopsList] = useState<User[]>([]);
   const [selectedShopUid, setSelectedShopUid] = useState<string | null>(initialChatUid || null);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>('all');
-  
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>("all");
+
   // Active Chat Category Context (for user inquiry or admin tagging)
-  const [activeCategory, setActiveCategory] = useState<SupportCategory>('geral');
+  const [activeCategory, setActiveCategory] = useState<SupportCategory>("geral");
 
   // Chat Input States
-  const [inputText, setInputText] = useState('');
+  const [inputText, setInputText] = useState("");
   const [selectedImageBase64, setSelectedImageBase64] = useState<string | null>(null);
   const [replyToMsg, setReplyToMsg] = useState<SupportMessage | null>(null);
   const [editingMsg, setEditingMsg] = useState<SupportMessage | null>(null);
@@ -98,9 +103,9 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
   // Mass Messaging states (Admin only)
   const [isMassModalOpen, setIsMassModalOpen] = useState(false);
   const [selectedShopUids, setSelectedShopUids] = useState<Set<string>>(new Set());
-  const [massText, setMassText] = useState('');
+  const [massText, setMassText] = useState("");
   const [massImageBase64, setMassImageBase64] = useState<string | null>(null);
-  const [massCategory, setMassCategory] = useState<SupportCategory>('geral');
+  const [massCategory, setMassCategory] = useState<SupportCategory>("geral");
   const [isMassSending, setIsMassSending] = useState(false);
 
   // Scroll & UI refs
@@ -112,7 +117,12 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
   const [showScrollBottom, setShowScrollBottom] = useState(false);
 
   // Helper for phone normalization
-  const normalizePhone = (p?: any) => (p ? String(p).replace(/[^0-9]/g, '').slice(-9) : '');
+  const normalizePhone = (p?: any) =>
+    p
+      ? String(p)
+          .replace(/[^0-9]/g, "")
+          .slice(-9)
+      : "";
 
   // Alias map connecting docIds, UIDs, phones -> Canonical UID
   const [aliasMap, setAliasMap] = useState<Map<string, string>>(new Map());
@@ -121,14 +131,14 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
   useEffect(() => {
     if (!adminMode || !isOpen) return;
 
-    const unsub = onSnapshot(collection(firestoreDb, 'users'), (snap) => {
+    const unsub = onSnapshot(collection(firestoreDb, "users"), (snap) => {
       const rawUsers: (User & { docId: string })[] = [];
       snap.forEach((docSnap) => {
         const u = docSnap.data() as User;
         rawUsers.push({
           ...u,
           docId: docSnap.id,
-          firebaseUid: u.firebaseUid || docSnap.id
+          firebaseUid: u.firebaseUid || docSnap.id,
         });
       });
 
@@ -174,9 +184,9 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
         const canonicalShop: User = {
           ...best,
           firebaseUid: canonicalUid,
-          shopName: best.shopName || best.fullName || 'Banca',
-          phone: best.phone || '',
-          avatarPhoto: best.avatarPhoto || ''
+          shopName: best.shopName || best.fullName || "Banca",
+          phone: best.phone || "",
+          avatarPhoto: best.avatarPhoto || "",
         };
 
         if (hasEverHadSubscription(canonicalShop)) {
@@ -240,16 +250,16 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
     if (!isOpen) return;
 
     if (!adminMode && user?.firebaseUid) {
-      markSupportMessagesAsRead(user.firebaseUid, 'user', messages);
+      markSupportMessagesAsRead(user.firebaseUid, "user", messages);
     } else if (adminMode && selectedShopUid) {
-      markSupportMessagesAsRead(selectedShopUid, 'admin', messages, aliasMap);
+      markSupportMessagesAsRead(selectedShopUid, "admin", messages, aliasMap);
     }
   }, [isOpen, adminMode, user?.firebaseUid, selectedShopUid, messages, aliasMap]);
 
   // Auto-resize textarea on input
   useEffect(() => {
     if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
+      textareaRef.current.style.height = "auto";
       textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 120)}px`;
     }
   }, [inputText]);
@@ -257,8 +267,8 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
   // Close menus on outside click
   useEffect(() => {
     const handleClickOutside = () => setActiveMenuMsgId(null);
-    window.addEventListener('click', handleClickOutside);
-    return () => window.removeEventListener('click', handleClickOutside);
+    window.addEventListener("click", handleClickOutside);
+    return () => window.removeEventListener("click", handleClickOutside);
   }, []);
 
   // Active chat details
@@ -266,7 +276,10 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
   const activeShopUser = useMemo(() => {
     if (!adminMode || !selectedShopUid) return null;
     const resolvedUid = aliasMap.get(selectedShopUid) || selectedShopUid;
-    return shopsList.find((s) => s.firebaseUid === resolvedUid || s.firebaseUid === selectedShopUid) || null;
+    return (
+      shopsList.find((s) => s.firebaseUid === resolvedUid || s.firebaseUid === selectedShopUid) ||
+      null
+    );
   }, [adminMode, shopsList, selectedShopUid, aliasMap]);
 
   // Filter messages for current active thread & sort chronologically
@@ -275,7 +288,8 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
     const canonicalTargetUid = aliasMap.get(activeChatUid) || activeChatUid;
     return messages
       .filter((m) => {
-        const msgChatUid = aliasMap.get(m.chatUid) || aliasMap.get(normalizePhone(m.chatUid)) || m.chatUid;
+        const msgChatUid =
+          aliasMap.get(m.chatUid) || aliasMap.get(normalizePhone(m.chatUid)) || m.chatUid;
         return msgChatUid === canonicalTargetUid || m.chatUid === activeChatUid;
       })
       .sort((a, b) => a.timestamp - b.timestamp);
@@ -295,14 +309,14 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
   }, [currentThreadMessages]);
 
   // Auto-scroll to bottom of chat when new message arrives or thread opens
-  const scrollToBottom = (behavior: ScrollBehavior = 'smooth') => {
+  const scrollToBottom = (behavior: ScrollBehavior = "smooth") => {
     if (messagesEndRef.current) {
       messagesEndRef.current.scrollIntoView({ behavior });
     }
   };
 
   useEffect(() => {
-    scrollToBottom('smooth');
+    scrollToBottom("smooth");
   }, [currentThreadMessages.length, selectedShopUid, replyToMsg, editingMsg]);
 
   // Handle scroll detection for scroll-to-bottom button
@@ -316,20 +330,22 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
   // Group messages by day for clear visual separators
   const groupedMessages = useMemo(() => {
     const groups: { dateLabel: string; items: SupportMessage[] }[] = [];
-    
+
     currentThreadMessages.forEach((msg) => {
       const d = safeParseDate(msg.timestamp);
       const today = new Date();
       const yesterday = new Date();
       yesterday.setDate(today.getDate() - 1);
 
-      let dateLabel = '';
+      let dateLabel = "";
       if (d && d.toDateString() === today.toDateString()) {
-        dateLabel = 'Hoje';
+        dateLabel = "Hoje";
       } else if (d && d.toDateString() === yesterday.toDateString()) {
-        dateLabel = 'Ontem';
+        dateLabel = "Ontem";
       } else {
-        dateLabel = safeFormatDate(d, 'pt-PT', { day: 'numeric', month: 'long', year: 'numeric' }) || 'Recente';
+        dateLabel =
+          safeFormatDate(d, "pt-PT", { day: "numeric", month: "long", year: "numeric" }) ||
+          "Recente";
       }
 
       const lastGroup = groups[groups.length - 1];
@@ -347,26 +363,30 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
   const shopsWithStats = useMemo(() => {
     if (!adminMode) return [];
 
-    const map = new Map<string, {
-      shop: User;
-      lastMsg?: SupportMessage;
-      unreadCount: number;
-      dominantCategory?: SupportCategory;
-    }>();
+    const map = new Map<
+      string,
+      {
+        shop: User;
+        lastMsg?: SupportMessage;
+        unreadCount: number;
+        dominantCategory?: SupportCategory;
+      }
+    >();
 
     // Populate with all deduplicated shops
     shopsList.forEach((shop) => {
       if (shop.firebaseUid) {
         map.set(shop.firebaseUid, {
           shop,
-          unreadCount: 0
+          unreadCount: 0,
         });
       }
     });
 
     // Populate message stats
     messages.forEach((m) => {
-      const resolvedUid = aliasMap.get(m.chatUid) || aliasMap.get(normalizePhone(m.chatUid)) || m.chatUid;
+      const resolvedUid =
+        aliasMap.get(m.chatUid) || aliasMap.get(normalizePhone(m.chatUid)) || m.chatUid;
       const entry = map.get(resolvedUid);
 
       if (!entry) return;
@@ -377,7 +397,7 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
           entry.dominantCategory = m.category;
         }
       }
-      if (m.senderRole === 'user' && !m.readByAdmin) {
+      if (m.senderRole === "user" && !m.readByAdmin) {
         entry.unreadCount++;
       }
     });
@@ -388,14 +408,14 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
     const queryStr = searchQuery.trim().toLowerCase();
     const filtered = list.filter((item) => {
       // Category filter
-      if (selectedCategoryFilter !== 'all' && item.dominantCategory !== selectedCategoryFilter) {
+      if (selectedCategoryFilter !== "all" && item.dominantCategory !== selectedCategoryFilter) {
         return false;
       }
       // Query filter
       if (!queryStr) return true;
-      const sName = item.shop.shopName?.toLowerCase() || '';
-      const fName = item.shop.fullName?.toLowerCase() || '';
-      const phone = item.shop.phone?.toLowerCase() || '';
+      const sName = item.shop.shopName?.toLowerCase() || "";
+      const fName = item.shop.fullName?.toLowerCase() || "";
+      const phone = item.shop.phone?.toLowerCase() || "";
       return sName.includes(queryStr) || fName.includes(queryStr) || phone.includes(queryStr);
     });
 
@@ -409,7 +429,7 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
       if (timeA !== timeB) {
         return timeB - timeA;
       }
-      return (a.shop.shopName || '').localeCompare(b.shop.shopName || '');
+      return (a.shop.shopName || "").localeCompare(b.shop.shopName || "");
     });
   }, [adminMode, shopsList, messages, aliasMap, searchQuery, selectedCategoryFilter]);
 
@@ -426,7 +446,7 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
         setSelectedImageBase64(compressed);
       }
     } catch (err) {
-      console.error('Failed to compress image:', err);
+      console.error("Failed to compress image:", err);
     }
   };
 
@@ -441,9 +461,9 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
       if (editingMsg && editingMsg.id) {
         await editSupportMessage(editingMsg.id, inputText);
         setEditingMsg(null);
-        setInputText('');
+        setInputText("");
         if (textareaRef.current) {
-          textareaRef.current.style.height = 'auto';
+          textareaRef.current.style.height = "auto";
         }
         return;
       }
@@ -453,32 +473,39 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
 
       await sendSupportMessage({
         chatUid: canonicalTargetUid,
-        senderUid: user.firebaseUid || '',
-        senderRole: adminMode ? 'admin' : 'user',
-        senderName: adminMode ? 'Suporte Minha Banca' : (user.shopName || user.fullName || 'Minha Banca'),
-        shopName: adminMode ? (activeShopUser?.shopName || '') : (user.shopName || ''),
-        senderPhoto: adminMode ? '' : (user.avatarPhoto || ''),
+        senderUid: user.firebaseUid || "",
+        senderRole: adminMode ? "admin" : "user",
+        senderName: adminMode
+          ? "Suporte Minha Banca"
+          : user.shopName || user.fullName || "Minha Banca",
+        shopName: adminMode ? activeShopUser?.shopName || "" : user.shopName || "",
+        senderPhoto: adminMode ? "" : user.avatarPhoto || "",
         text: inputText,
         imageUrl: selectedImageBase64 || undefined,
         category: activeCategory,
         senderHasSubscription: true,
-        replyTo: replyToMsg ? {
-          id: replyToMsg.id!,
-          senderName: adminMode && replyToMsg.senderRole === 'admin' 
-            ? 'Suporte Minha Banca' 
-            : (replyToMsg.senderRole === 'admin' && !adminMode ? 'Suporte Minha Banca' : replyToMsg.senderName),
-          text: replyToMsg.text || 'Imagem'
-        } : undefined
+        replyTo: replyToMsg
+          ? {
+              id: replyToMsg.id!,
+              senderName:
+                adminMode && replyToMsg.senderRole === "admin"
+                  ? "Suporte Minha Banca"
+                  : replyToMsg.senderRole === "admin" && !adminMode
+                    ? "Suporte Minha Banca"
+                    : replyToMsg.senderName,
+              text: replyToMsg.text || "Imagem",
+            }
+          : undefined,
       });
 
-      setInputText('');
+      setInputText("");
       setSelectedImageBase64(null);
       setReplyToMsg(null);
       if (textareaRef.current) {
-        textareaRef.current.style.height = 'auto';
+        textareaRef.current.style.height = "auto";
       }
     } catch (err) {
-      console.error('Failed to send support message:', err);
+      console.error("Failed to send support message:", err);
     } finally {
       setIsSending(false);
     }
@@ -486,7 +513,7 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
 
   // Keyboard shortcut: Enter to send, Shift+Enter for new line
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       handleSendMessage();
     }
@@ -495,7 +522,7 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
   // Start Editing
   const handleStartEdit = (msg: SupportMessage) => {
     setEditingMsg(msg);
-    setInputText(msg.text || '');
+    setInputText(msg.text || "");
     setReplyToMsg(null);
     setActiveMenuMsgId(null);
     setTimeout(() => {
@@ -506,9 +533,9 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
   // Cancel Editing
   const handleCancelEdit = () => {
     setEditingMsg(null);
-    setInputText('');
+    setInputText("");
     if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
+      textareaRef.current.style.height = "auto";
     }
   };
 
@@ -519,7 +546,7 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
     try {
       await deleteSupportMessage(deleteConfirmMsg.id);
     } catch (err) {
-      console.error('Error deleting support message:', err);
+      console.error("Error deleting support message:", err);
     } finally {
       setIsDeleting(false);
       setDeleteConfirmMsg(null);
@@ -531,33 +558,34 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
   const handleCopyText = (msg: SupportMessage) => {
     if (!msg.text) return;
     navigator.clipboard.writeText(msg.text);
-    setCopiedMsgId(msg.id || 'copied');
+    setCopiedMsgId(msg.id || "copied");
     setActiveMenuMsgId(null);
     setTimeout(() => setCopiedMsgId(null), 2000);
   };
 
   // Send Mass Broadcast Message (Admin)
   const handleSendMassMessage = async () => {
-    if (selectedShopUids.size === 0 || (!massText.trim() && !massImageBase64) || isMassSending) return;
+    if (selectedShopUids.size === 0 || (!massText.trim() && !massImageBase64) || isMassSending)
+      return;
 
     setIsMassSending(true);
     try {
       const targetList = Array.from(selectedShopUids);
       await sendMassSupportMessage({
         targetChatUids: targetList,
-        senderUid: user.firebaseUid || '',
-        senderName: 'Suporte Minha Banca',
-        senderPhoto: '',
+        senderUid: user.firebaseUid || "",
+        senderName: "Suporte Minha Banca",
+        senderPhoto: "",
         text: massText,
-        imageUrl: massImageBase64 || undefined
+        imageUrl: massImageBase64 || undefined,
       });
 
-      setMassText('');
+      setMassText("");
       setMassImageBase64(null);
       setSelectedShopUids(new Set());
       setIsMassModalOpen(false);
     } catch (err) {
-      console.error('Failed to send mass message:', err);
+      console.error("Failed to send mass message:", err);
     } finally {
       setIsMassSending(false);
     }
@@ -597,7 +625,7 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
       subtitle: opts.subtitle,
       photo: opts.photo,
       isOfficialAdmin: opts.isOfficialAdmin,
-      phone: adminMode ? opts.phone : undefined // CRITICAL: NEVER pass admin phone to regular user!
+      phone: adminMode ? opts.phone : undefined, // CRITICAL: NEVER pass admin phone to regular user!
     });
   };
 
@@ -621,7 +649,7 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
           initial={{ scale: 0.96, y: 15, opacity: 0 }}
           animate={{ scale: 1, y: 0, opacity: 1 }}
           exit={{ scale: 0.96, y: 15, opacity: 0 }}
-          transition={{ type: 'spring', damping: 25, stiffness: 300 }}
+          transition={{ type: "spring", damping: 25, stiffness: 300 }}
           className="bg-white w-full h-full md:h-[92vh] md:max-w-5xl md:rounded-3xl shadow-2xl flex flex-col overflow-hidden border border-neutral-200"
           id="support-modal-content"
         >
@@ -644,22 +672,22 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
               )}
 
               {/* Clickable Profile Avatar */}
-              <div 
+              <div
                 className="cursor-pointer shrink-0 relative group"
                 onClick={() => {
                   if (!adminMode) {
                     handleOpenProfileModal({
-                      name: 'Suporte Minha Banca',
-                      subtitle: 'Canal Oficial de Atendimento ao Cliente',
-                      isOfficialAdmin: true
+                      name: "Suporte Minha Banca",
+                      subtitle: "Canal Oficial de Atendimento ao Cliente",
+                      isOfficialAdmin: true,
                     });
                   } else if (activeShopUser) {
                     handleOpenProfileModal({
-                      name: activeShopUser.shopName || activeShopUser.fullName || 'Banca',
+                      name: activeShopUser.shopName || activeShopUser.fullName || "Banca",
                       subtitle: activeShopUser.fullName,
                       photo: activeShopUser.avatarPhoto,
                       phone: activeShopUser.phone,
-                      isOfficialAdmin: false
+                      isOfficialAdmin: false,
                     });
                   }
                 }}
@@ -678,7 +706,7 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                     />
                   ) : (
                     <div className="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white font-bold text-xs border-2 border-white/20 shadow-xs group-hover:scale-105 transition-transform">
-                      {activeShopUser.shopName?.slice(0, 2).toUpperCase() || 'MB'}
+                      {activeShopUser.shopName?.slice(0, 2).toUpperCase() || "MB"}
                     </div>
                   )
                 ) : (
@@ -690,22 +718,22 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
               </div>
 
               {/* Title & Status */}
-              <div 
+              <div
                 className="min-w-0 cursor-pointer"
                 onClick={() => {
                   if (!adminMode) {
                     handleOpenProfileModal({
-                      name: 'Suporte Minha Banca',
-                      subtitle: 'Canal Oficial de Atendimento ao Cliente',
-                      isOfficialAdmin: true
+                      name: "Suporte Minha Banca",
+                      subtitle: "Canal Oficial de Atendimento ao Cliente",
+                      isOfficialAdmin: true,
                     });
                   } else if (activeShopUser) {
                     handleOpenProfileModal({
-                      name: activeShopUser.shopName || activeShopUser.fullName || 'Banca',
+                      name: activeShopUser.shopName || activeShopUser.fullName || "Banca",
                       subtitle: activeShopUser.fullName,
                       photo: activeShopUser.avatarPhoto,
                       phone: activeShopUser.phone,
-                      isOfficialAdmin: false
+                      isOfficialAdmin: false,
                     });
                   }
                 }}
@@ -713,10 +741,10 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                 <div className="flex items-center space-x-1.5">
                   <h3 className="text-sm md:text-base font-black tracking-tight leading-none text-white truncate">
                     {!adminMode
-                      ? 'Suporte Minha Banca'
+                      ? "Suporte Minha Banca"
                       : selectedShopUid && activeShopUser
-                      ? activeShopUser.shopName
-                      : 'Painel de Atendimento'}
+                        ? activeShopUser.shopName
+                        : "Painel de Atendimento"}
                   </h3>
                   {!adminMode && (
                     <span className="bg-emerald-500/20 text-emerald-400 text-[9px] px-1.5 py-0.5 rounded-md border border-emerald-500/30 font-bold uppercase tracking-wider shrink-0">
@@ -727,10 +755,10 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                 <p className="text-[11px] text-neutral-400 font-medium mt-0.5 flex items-center gap-1.5 truncate">
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
                   {!adminMode
-                    ? 'Atendimento em tempo real'
+                    ? "Atendimento em tempo real"
                     : selectedShopUid && activeShopUser
-                    ? (activeShopUser.fullName || activeShopUser.phone || 'Em linha')
-                    : `${shopsList.length} banca${shopsList.length !== 1 ? 's' : ''} registadas`}
+                      ? activeShopUser.fullName || activeShopUser.phone || "Em linha"
+                      : `${shopsList.length} banca${shopsList.length !== 1 ? "s" : ""} registadas`}
                 </p>
               </div>
             </div>
@@ -763,9 +791,9 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
           <div className="flex-1 bg-neutral-100 flex min-h-0 relative overflow-hidden">
             {/* ADMIN SPLIT-PANE: Left Shops List Panel (Visible on Desktop always, or Mobile when no shop selected) */}
             {adminMode && (
-              <div 
+              <div
                 className={`w-full md:w-80 lg:w-96 flex flex-col bg-white border-r border-neutral-200 shrink-0 ${
-                  selectedShopUid ? 'hidden md:flex' : 'flex'
+                  selectedShopUid ? "hidden md:flex" : "flex"
                 }`}
               >
                 {/* Search & Category Filter Header */}
@@ -781,7 +809,7 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                     />
                     {searchQuery && (
                       <button
-                        onClick={() => setSearchQuery('')}
+                        onClick={() => setSearchQuery("")}
                         className="absolute right-3 top-2.5 text-neutral-400 hover:text-neutral-600 text-xs cursor-pointer"
                       >
                         Limpar
@@ -793,11 +821,11 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                   <div className="flex items-center space-x-1.5 overflow-x-auto pb-1 scrollbar-none text-[11px]">
                     <button
                       type="button"
-                      onClick={() => setSelectedCategoryFilter('all')}
+                      onClick={() => setSelectedCategoryFilter("all")}
                       className={`px-2.5 py-1 rounded-full whitespace-nowrap font-bold transition-all cursor-pointer border ${
-                        selectedCategoryFilter === 'all'
-                          ? 'bg-neutral-900 text-white border-neutral-900'
-                          : 'bg-white text-neutral-600 border-neutral-200 hover:border-neutral-300'
+                        selectedCategoryFilter === "all"
+                          ? "bg-neutral-900 text-white border-neutral-900"
+                          : "bg-white text-neutral-600 border-neutral-200 hover:border-neutral-300"
                       }`}
                     >
                       Todas
@@ -809,8 +837,8 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                         onClick={() => setSelectedCategoryFilter(cat.id)}
                         className={`px-2.5 py-1 rounded-full whitespace-nowrap font-bold transition-all cursor-pointer border flex items-center space-x-1 ${
                           selectedCategoryFilter === cat.id
-                            ? 'bg-[#F97316] text-white border-[#F97316]'
-                            : 'bg-white text-neutral-600 border-neutral-200 hover:border-neutral-300'
+                            ? "bg-[#F97316] text-white border-[#F97316]"
+                            : "bg-white text-neutral-600 border-neutral-200 hover:border-neutral-300"
                         }`}
                       >
                         <span>{cat.icon}</span>
@@ -830,21 +858,27 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                   ) : (
                     shopsWithStats.map(({ shop, lastMsg, unreadCount, dominantCategory }, sIdx) => {
                       const isSelected = selectedShopUid === shop.firebaseUid;
-                      const catInfo = dominantCategory ? SUPPORT_CATEGORIES.find(c => c.id === dominantCategory) : null;
+                      const catInfo = dominantCategory
+                        ? SUPPORT_CATEGORIES.find((c) => c.id === dominantCategory)
+                        : null;
                       return (
                         <div
-                          key={shop.firebaseUid ? `shop-item-${shop.firebaseUid}` : `shop-item-phone-${shop.phone || sIdx}`}
+                          key={
+                            shop.firebaseUid
+                              ? `shop-item-${shop.firebaseUid}`
+                              : `shop-item-phone-${shop.phone || sIdx}`
+                          }
                           onClick={() => {
                             setSelectedShopUid(shop.firebaseUid || null);
                             setEditingMsg(null);
                             setReplyToMsg(null);
                           }}
                           className={`p-3.5 flex items-center justify-between transition-all cursor-pointer group ${
-                            isSelected 
-                              ? 'bg-orange-50/80 border-l-4 border-l-[#F97316]' 
-                              : unreadCount > 0 
-                              ? 'bg-orange-50/30 hover:bg-orange-50/50' 
-                              : 'hover:bg-neutral-50'
+                            isSelected
+                              ? "bg-orange-50/80 border-l-4 border-l-[#F97316]"
+                              : unreadCount > 0
+                                ? "bg-orange-50/30 hover:bg-orange-50/50"
+                                : "hover:bg-neutral-50"
                           }`}
                         >
                           <div className="flex items-center space-x-3 min-w-0">
@@ -856,7 +890,7 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                               />
                             ) : (
                               <div className="w-10 h-10 rounded-full bg-gradient-to-br from-neutral-800 to-neutral-900 text-white font-black text-xs flex items-center justify-center shrink-0 shadow-2xs">
-                                {shop.shopName?.slice(0, 2).toUpperCase() || 'MB'}
+                                {shop.shopName?.slice(0, 2).toUpperCase() || "MB"}
                               </div>
                             )}
 
@@ -866,7 +900,9 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                                   {shop.shopName}
                                 </h4>
                                 {catInfo && (
-                                  <span className={`text-[9px] px-1.5 py-0.2 rounded-md font-bold shrink-0 border ${catInfo.badgeBg} ${catInfo.badgeText} ${catInfo.badgeBorder}`}>
+                                  <span
+                                    className={`text-[9px] px-1.5 py-0.2 rounded-md font-bold shrink-0 border ${catInfo.badgeBg} ${catInfo.badgeText} ${catInfo.badgeBorder}`}
+                                  >
                                     {catInfo.icon} {catInfo.shortLabel}
                                   </span>
                                 )}
@@ -877,9 +913,9 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                               {lastMsg && (
                                 <p className="text-[11px] text-neutral-500 font-normal truncate mt-0.5">
                                   <span className="font-bold text-neutral-700">
-                                    {lastMsg.senderRole === 'admin' ? 'Você: ' : ''}
+                                    {lastMsg.senderRole === "admin" ? "Você: " : ""}
                                   </span>
-                                  {lastMsg.text || '📷 Imagem'}
+                                  {lastMsg.text || "📷 Imagem"}
                                 </p>
                               )}
                             </div>
@@ -889,7 +925,10 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                           <div className="text-right shrink-0 ml-2.5 flex flex-col items-end space-y-1">
                             {lastMsg && (
                               <span className="text-[10px] font-bold text-neutral-400">
-                                {safeFormatTime(lastMsg.timestamp, 'pt-PT', { hour: '2-digit', minute: '2-digit' })}
+                                {safeFormatTime(lastMsg.timestamp, "pt-PT", {
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })}
                               </span>
                             )}
                             {unreadCount > 0 && (
@@ -907,7 +946,7 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
             )}
 
             {/* CHAT CONVERSATION VIEW (Full width for User, or Right Pane for Admin) */}
-            {(!adminMode || selectedShopUid) ? (
+            {!adminMode || selectedShopUid ? (
               <div className="flex-1 flex flex-col min-h-0 bg-[#F3EDE2] relative">
                 {/* TOP TOPIC / CATEGORY SELECTOR BAR */}
                 <div className="bg-white/95 backdrop-blur-xs border-b border-neutral-200/90 px-3.5 py-2 flex items-center justify-between shrink-0 shadow-2xs">
@@ -925,7 +964,7 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                           className={`px-2.5 py-1 rounded-full text-xs font-bold transition-all cursor-pointer whitespace-nowrap border flex items-center space-x-1 ${
                             isActive
                               ? `${cat.badgeBg} ${cat.badgeText} ${cat.badgeBorder} shadow-2xs ring-1 ring-orange-400/40`
-                              : 'bg-neutral-50 text-neutral-600 border-neutral-200 hover:bg-neutral-100'
+                              : "bg-neutral-50 text-neutral-600 border-neutral-200 hover:bg-neutral-100"
                           }`}
                           title={cat.description}
                         >
@@ -938,7 +977,7 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                 </div>
 
                 {/* MESSAGES LIST SCROLLABLE CONTAINER */}
-                <div 
+                <div
                   ref={messagesContainerRef}
                   onScroll={handleScroll}
                   className="flex-1 overflow-y-auto p-3.5 md:p-6 space-y-4"
@@ -948,13 +987,11 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                       <div className="w-14 h-14 rounded-2xl bg-orange-100 text-[#F97316] flex items-center justify-center mx-auto shadow-sm">
                         <MessageSquare className="w-7 h-7" />
                       </div>
-                      <h4 className="text-sm font-black text-neutral-800">
-                        Inicie o Atendimento
-                      </h4>
+                      <h4 className="text-sm font-black text-neutral-800">Inicie o Atendimento</h4>
                       <p className="text-xs text-neutral-500 leading-relaxed">
                         {!adminMode
-                          ? 'Envie a sua dúvida ou solicitação ao suporte. Nossa equipe responderá o mais rápido possível!'
-                          : 'Envie uma mensagem para esta banca.'}
+                          ? "Envie a sua dúvida ou solicitação ao suporte. Nossa equipe responderá o mais rápido possível!"
+                          : "Envie uma mensagem para esta banca."}
                       </p>
                     </div>
                   ) : (
@@ -969,9 +1006,12 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
 
                         {/* Messages inside this Day */}
                         {group.items.map((msg, idx) => {
-                          const isMe = adminMode ? msg.senderRole === 'admin' : msg.senderRole === 'user';
-                          const isPrevSameSender = idx > 0 && group.items[idx - 1].senderRole === msg.senderRole;
-                          
+                          const isMe = adminMode
+                            ? msg.senderRole === "admin"
+                            : msg.senderRole === "user";
+                          const isPrevSameSender =
+                            idx > 0 && group.items[idx - 1].senderRole === msg.senderRole;
+
                           // STRICT EDIT RULE: Can only edit if sender AND NOT yet viewed by recipient!
                           const canEdit = canEditMessage(msg, isMe);
                           const isMenuOpen = activeMenuMsgId === msg.id;
@@ -980,17 +1020,19 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                           // For Admin sent messages: viewed when readByUser === true
                           // For User sent messages: viewed when readByAdmin === true
                           const isReadByRecipient = adminMode ? msg.readByUser : msg.readByAdmin;
-                          const msgCatInfo = msg.category ? SUPPORT_CATEGORIES.find(c => c.id === msg.category) : null;
+                          const msgCatInfo = msg.category
+                            ? SUPPORT_CATEGORIES.find((c) => c.id === msg.category)
+                            : null;
 
                           return (
                             <div
                               key={msg.id || idx}
-                              className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} ${isPrevSameSender ? 'mt-1' : 'mt-3.5'}`}
+                              className={`flex flex-col ${isMe ? "items-end" : "items-start"} ${isPrevSameSender ? "mt-1" : "mt-3.5"}`}
                             >
                               {/* Sender label for incoming messages */}
                               {!isMe && !isPrevSameSender && (
                                 <span className="text-[10px] font-bold text-neutral-500 mb-1 px-1 flex items-center gap-1.5">
-                                  {msg.senderRole === 'admin' ? (
+                                  {msg.senderRole === "admin" ? (
                                     <>
                                       <ShieldCheck className="w-3.5 h-3.5 text-[#F97316]" />
                                       <span>Suporte Minha Banca</span>
@@ -999,7 +1041,9 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                                     <span>{msg.senderName}</span>
                                   )}
                                   {msgCatInfo && (
-                                    <span className={`text-[9px] px-1.5 py-0.2 rounded-md font-bold border ${msgCatInfo.badgeBg} ${msgCatInfo.badgeText} ${msgCatInfo.badgeBorder}`}>
+                                    <span
+                                      className={`text-[9px] px-1.5 py-0.2 rounded-md font-bold border ${msgCatInfo.badgeBg} ${msgCatInfo.badgeText} ${msgCatInfo.badgeBorder}`}
+                                    >
                                       {msgCatInfo.icon} {msgCatInfo.shortLabel}
                                     </span>
                                   )}
@@ -1012,8 +1056,8 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                                 <div
                                   className={`rounded-2xl p-3.5 shadow-2xs transition-all ${
                                     isMe
-                                      ? 'bg-[#F97316] text-white rounded-tr-xs shadow-orange-500/10'
-                                      : 'bg-white text-neutral-800 border border-neutral-200/90 rounded-tl-xs shadow-neutral-200/40'
+                                      ? "bg-[#F97316] text-white rounded-tr-xs shadow-orange-500/10"
+                                      : "bg-white text-neutral-800 border border-neutral-200/90 rounded-tl-xs shadow-neutral-200/40"
                                   }`}
                                 >
                                   {/* Reply Reference Box */}
@@ -1021,14 +1065,16 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                                     <div
                                       className={`mb-2 p-2 rounded-xl text-xs border-l-3 ${
                                         isMe
-                                          ? 'bg-black/15 border-white/70 text-white/95'
-                                          : 'bg-neutral-100 border-[#F97316] text-neutral-700'
+                                          ? "bg-black/15 border-white/70 text-white/95"
+                                          : "bg-neutral-100 border-[#F97316] text-neutral-700"
                                       }`}
                                     >
                                       <span className="font-bold block text-[10px] opacity-85">
                                         {msg.replyTo.senderName}
                                       </span>
-                                      <p className="truncate text-[11px] mt-0.5">{msg.replyTo.text}</p>
+                                      <p className="truncate text-[11px] mt-0.5">
+                                        {msg.replyTo.text}
+                                      </p>
                                     </div>
                                   )}
 
@@ -1061,7 +1107,7 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                                   {/* Footer: Time, Edit label, & Status check */}
                                   <div
                                     className={`flex items-center justify-end space-x-1.5 text-[10px] mt-1.5 ${
-                                      isMe ? 'text-white/80' : 'text-neutral-400'
+                                      isMe ? "text-white/80" : "text-neutral-400"
                                     }`}
                                   >
                                     {/* Edited Indicator */}
@@ -1072,14 +1118,21 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                                     )}
 
                                     <span>
-                                      {safeFormatTime(msg.timestamp, 'pt-PT', { hour: '2-digit', minute: '2-digit' })}
+                                      {safeFormatTime(msg.timestamp, "pt-PT", {
+                                        hour: "2-digit",
+                                        minute: "2-digit",
+                                      })}
                                     </span>
 
                                     {/* Status Check Indicators (Only on Sent Messages) */}
                                     {isMe && (
-                                      <span 
-                                        className="inline-flex items-center ml-0.5" 
-                                        title={isReadByRecipient ? 'Visualizada pelo destinatário' : 'Entregue'}
+                                      <span
+                                        className="inline-flex items-center ml-0.5"
+                                        title={
+                                          isReadByRecipient
+                                            ? "Visualizada pelo destinatário"
+                                            : "Entregue"
+                                        }
                                       >
                                         {isReadByRecipient ? (
                                           <CheckCheck className="w-3.5 h-3.5 text-cyan-200 drop-shadow-xs" />
@@ -1094,7 +1147,7 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                                 {/* Floating Action Trigger on Hover / Tap */}
                                 <div
                                   className={`absolute ${
-                                    isMe ? '-left-10' : '-right-10'
+                                    isMe ? "-left-10" : "-right-10"
                                   } top-1/2 -translate-y-1/2 hidden group-hover:flex items-center space-x-1 bg-white border border-neutral-200 rounded-full p-1 shadow-md z-10`}
                                 >
                                   <div className="relative">
@@ -1112,8 +1165,8 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
 
                                     {/* Action Dropdown Menu */}
                                     {isMenuOpen && (
-                                      <div 
-                                        className={`absolute ${isMe ? 'right-0' : 'left-0'} top-8 bg-white border border-neutral-200 rounded-2xl shadow-xl py-1.5 w-44 z-30 animate-fade-in text-xs`}
+                                      <div
+                                        className={`absolute ${isMe ? "right-0" : "left-0"} top-8 bg-white border border-neutral-200 rounded-2xl shadow-xl py-1.5 w-44 z-30 animate-fade-in text-xs`}
                                         onClick={(e) => e.stopPropagation()}
                                       >
                                         {/* Reply */}
@@ -1139,7 +1192,9 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                                             className="w-full px-3.5 py-2 text-left text-neutral-700 hover:bg-neutral-50 flex items-center space-x-2 cursor-pointer font-medium"
                                           >
                                             <Copy className="w-4 h-4 text-neutral-500" />
-                                            <span>{copiedMsgId === msg.id ? 'Copiado!' : 'Copiar texto'}</span>
+                                            <span>
+                                              {copiedMsgId === msg.id ? "Copiado!" : "Copiar texto"}
+                                            </span>
                                           </button>
                                         )}
 
@@ -1184,7 +1239,7 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                 {/* Floating Scroll to Bottom Button */}
                 {showScrollBottom && (
                   <button
-                    onClick={() => scrollToBottom('smooth')}
+                    onClick={() => scrollToBottom("smooth")}
                     className="absolute bottom-24 right-6 bg-white/95 text-neutral-700 hover:text-[#F97316] p-2.5 rounded-full shadow-lg border border-neutral-200 transition-all active:scale-95 cursor-pointer z-10"
                     title="Ir para a mensagem mais recente"
                   >
@@ -1224,7 +1279,9 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                         <span className="font-black text-[10px] uppercase block tracking-wider text-[#F97316]">
                           A responder a {replyToMsg.senderName}
                         </span>
-                        <p className="truncate text-neutral-600 text-[11px] font-medium">{replyToMsg.text || 'Anexo de Imagem'}</p>
+                        <p className="truncate text-neutral-600 text-[11px] font-medium">
+                          {replyToMsg.text || "Anexo de Imagem"}
+                        </p>
                       </div>
                     </div>
                     <button
@@ -1271,7 +1328,7 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                     accept="image/*"
                     className="hidden"
                   />
-                  
+
                   {!editingMsg && (
                     <button
                       type="button"
@@ -1291,7 +1348,11 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                       value={inputText}
                       onChange={(e) => setInputText(e.target.value)}
                       onKeyDown={handleKeyDown}
-                      placeholder={editingMsg ? "Editar a sua mensagem..." : `Escreva uma mensagem (${activeCategoryObj.shortLabel})...`}
+                      placeholder={
+                        editingMsg
+                          ? "Editar a sua mensagem..."
+                          : `Escreva uma mensagem (${activeCategoryObj.shortLabel})...`
+                      }
                       className="w-full bg-transparent resize-none text-xs md:text-sm font-medium focus:outline-none text-neutral-800 max-h-28 leading-relaxed"
                     />
                   </div>
@@ -1323,7 +1384,8 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                   Selecione uma conversa de suporte
                 </h3>
                 <p className="text-xs text-neutral-500 max-w-sm">
-                  Escolha uma das bancas na lista lateral para responder em tempo real, prestar assistência técnica ou gerir pagamentos.
+                  Escolha uma das bancas na lista lateral para responder em tempo real, prestar
+                  assistência técnica ou gerir pagamentos.
                 </p>
               </div>
             )}
@@ -1355,12 +1417,14 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                   </div>
                   <div>
                     <h3 className="text-sm font-black text-neutral-900">Excluir esta mensagem?</h3>
-                    <p className="text-xs text-neutral-500 font-medium">A mensagem será excluída para ambas as partes.</p>
+                    <p className="text-xs text-neutral-500 font-medium">
+                      A mensagem será excluída para ambas as partes.
+                    </p>
                   </div>
                 </div>
 
                 <p className="text-xs text-neutral-600 bg-neutral-50 p-3 rounded-xl border border-neutral-200/70 italic truncate">
-                  "{deleteConfirmMsg.text || 'Anexo de Imagem'}"
+                  "{deleteConfirmMsg.text || "Anexo de Imagem"}"
                 </p>
 
                 <div className="flex items-center space-x-2 pt-1">
@@ -1417,7 +1481,7 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                   <div className="flex items-center space-x-2">
                     <UserIcon className="w-4 h-4 text-[#F97316]" />
                     <span className="text-xs font-black uppercase tracking-wider">
-                      {profileModal.isOfficialAdmin ? 'Canal Oficial' : 'Perfil da Banca'}
+                      {profileModal.isOfficialAdmin ? "Canal Oficial" : "Perfil da Banca"}
                     </span>
                   </div>
                   <button
@@ -1477,9 +1541,7 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                 <div className="p-5 space-y-3 bg-white">
                   <div>
                     <div className="flex items-center space-x-2">
-                      <h3 className="text-base font-black text-neutral-900">
-                        {profileModal.name}
-                      </h3>
+                      <h3 className="text-base font-black text-neutral-900">{profileModal.name}</h3>
                       {profileModal.isOfficialAdmin && (
                         <span className="bg-emerald-100 text-emerald-700 text-[10px] px-2 py-0.5 rounded-full font-bold">
                           Verificado
@@ -1578,7 +1640,8 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                 {/* Modal Content */}
                 <div className="p-6 overflow-y-auto space-y-4 flex-1">
                   <p className="text-xs text-neutral-600 leading-relaxed font-medium">
-                    Selecione as bancas para enviar um comunicado ou mensagem importante. Cada banca receberá a mensagem individualmente no chat de suporte.
+                    Selecione as bancas para enviar um comunicado ou mensagem importante. Cada banca
+                    receberá a mensagem individualmente no chat de suporte.
                   </p>
 
                   {/* Select All Toggle */}
@@ -1591,7 +1654,9 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                       onClick={handleToggleSelectAllShops}
                       className="text-xs font-black text-[#F97316] hover:underline cursor-pointer"
                     >
-                      {selectedShopUids.size === shopsList.length ? 'Desselecionar Todos' : 'Selecionar Todos'}
+                      {selectedShopUids.size === shopsList.length
+                        ? "Desselecionar Todos"
+                        : "Selecionar Todos"}
                     </button>
                   </div>
 
@@ -1601,10 +1666,16 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                       const isSelected = selectedShopUids.has(shop.firebaseUid!);
                       return (
                         <div
-                          key={shop.firebaseUid ? `mass-shop-${shop.firebaseUid}` : `mass-shop-phone-${shop.phone || sIdx}`}
+                          key={
+                            shop.firebaseUid
+                              ? `mass-shop-${shop.firebaseUid}`
+                              : `mass-shop-phone-${shop.phone || sIdx}`
+                          }
                           onClick={() => handleToggleShopSelect(shop.firebaseUid!)}
                           className={`p-2 rounded-xl flex items-center justify-between cursor-pointer transition-all ${
-                            isSelected ? 'bg-orange-50 text-neutral-900 font-bold' : 'hover:bg-neutral-50 text-neutral-700'
+                            isSelected
+                              ? "bg-orange-50 text-neutral-900 font-bold"
+                              : "hover:bg-neutral-50 text-neutral-700"
                           }`}
                         >
                           <div className="flex items-center space-x-2.5 min-w-0">
@@ -1625,7 +1696,9 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
 
                   {/* Category Selection for Mass Broadcast */}
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-neutral-700 block">Categoria do Comunicado</label>
+                    <label className="text-xs font-bold text-neutral-700 block">
+                      Categoria do Comunicado
+                    </label>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                       {SUPPORT_CATEGORIES.map((cat) => (
                         <button
@@ -1635,7 +1708,7 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                           className={`p-2 rounded-xl text-xs font-bold border flex items-center space-x-1.5 transition-all ${
                             massCategory === cat.id
                               ? `${cat.badgeBg} ${cat.badgeText} ${cat.badgeBorder} shadow-2xs`
-                              : 'bg-white text-neutral-600 border-neutral-200'
+                              : "bg-white text-neutral-600 border-neutral-200"
                           }`}
                         >
                           <span>{cat.icon}</span>
@@ -1709,7 +1782,11 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
                   <button
                     type="button"
                     onClick={handleSendMassMessage}
-                    disabled={selectedShopUids.size === 0 || (!massText.trim() && !massImageBase64) || isMassSending}
+                    disabled={
+                      selectedShopUids.size === 0 ||
+                      (!massText.trim() && !massImageBase64) ||
+                      isMassSending
+                    }
                     className="flex-1 py-2.5 bg-[#F97316] hover:bg-[#EA580C] disabled:opacity-40 text-white rounded-xl text-xs font-bold shadow-md flex items-center justify-center space-x-2 cursor-pointer transition-all"
                   >
                     {isMassSending ? (
@@ -1734,13 +1811,7 @@ export default function SupportModule({ user, isOpen, onClose, initialChatUid }:
 /**
  * Floating Support Button component with real-time unread badge
  */
-export function FloatingSupportButton({
-  user,
-  onClick
-}: {
-  user: User;
-  onClick: () => void;
-}) {
+export function FloatingSupportButton({ user, onClick }: { user: User; onClick: () => void }) {
   const [unreadCount, setUnreadCount] = useState(0);
   const adminMode = isAdmin(user);
 
@@ -1751,12 +1822,16 @@ export function FloatingSupportButton({
 
     if (adminMode) {
       unsub = subscribeToAllSupportMessages((allMsgs) => {
-        const count = allMsgs.filter((m) => m.senderRole === 'user' && !m.readByAdmin && !m.deletedForAll).length;
+        const count = allMsgs.filter(
+          (m) => m.senderRole === "user" && !m.readByAdmin && !m.deletedForAll,
+        ).length;
         setUnreadCount(count);
       });
     } else {
       unsub = subscribeToUserSupportMessages(user.firebaseUid, (userMsgs) => {
-        const count = userMsgs.filter((m) => m.senderRole === 'admin' && !m.readByUser && !m.deletedForAll).length;
+        const count = userMsgs.filter(
+          (m) => m.senderRole === "admin" && !m.readByUser && !m.deletedForAll,
+        ).length;
         setUnreadCount(count);
       });
     }
@@ -1776,7 +1851,7 @@ export function FloatingSupportButton({
       <MessageSquare className="w-6 h-6 stroke-[2.5] group-hover:scale-110 transition-transform" />
       {unreadCount > 0 && (
         <span className="absolute -top-1.5 -right-1.5 bg-red-600 text-white text-[10px] font-black w-5 h-5 rounded-full flex items-center justify-center border-2 border-white animate-pulse shadow-md">
-          {unreadCount > 99 ? '99+' : unreadCount}
+          {unreadCount > 99 ? "99+" : unreadCount}
         </span>
       )}
     </button>

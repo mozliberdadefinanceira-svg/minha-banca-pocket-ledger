@@ -1,13 +1,13 @@
-import React, { useState } from 'react';
-import { Play, Tv, Maximize2 } from 'lucide-react';
-import { PRESENTATION_VIDEO_ID } from '../services/videoPresentationService';
+import React, { useState } from "react";
+import { Play, Tv, Maximize2 } from "lucide-react";
+import { PRESENTATION_VIDEO_ID } from "../services/videoPresentationService";
 
 interface RegistrationVideoSectionProps {
   onOpenFullModal?: () => void;
 }
 
 export const RegistrationVideoSection: React.FC<RegistrationVideoSectionProps> = ({
-  onOpenFullModal
+  onOpenFullModal,
 }) => {
   const [isPlaying, setIsPlaying] = useState(false);
 
@@ -44,7 +44,7 @@ export const RegistrationVideoSection: React.FC<RegistrationVideoSectionProps> =
       {/* Embedded 9:16 Video Frame */}
       <div className="relative w-full aspect-[9/16] max-h-[360px] mx-auto rounded-2xl overflow-hidden bg-neutral-950 border border-white/10 shadow-inner group">
         {!isPlaying ? (
-          <div 
+          <div
             onClick={() => setIsPlaying(true)}
             className="relative w-full h-full cursor-pointer flex flex-col items-center justify-center overflow-hidden"
           >

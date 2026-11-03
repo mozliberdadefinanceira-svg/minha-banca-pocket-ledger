@@ -7,13 +7,16 @@ import { initNativeBridge } from "./lib/nativeBridge";
 
 let booted = false;
 function boot() {
-  if (booted) return;
+  if (booted || typeof window === "undefined") return;
   booted = true;
   setupNativeApiInterceptor();
   initNativeBridge().catch(() => {});
   // Remove any service worker left over from the previous hosting so stale bundles are never served.
-  if ("serviceWorker" in navigator) {
-    void navigator.serviceWorker.getRegistrations().then((regs) => regs.forEach((r) => void r.unregister()));
+  if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+    void navigator.serviceWorker
+      .getRegistrations()
+      .then((regs) => regs.forEach((r) => void r.unregister()))
+      .catch(() => {});
   }
 }
 

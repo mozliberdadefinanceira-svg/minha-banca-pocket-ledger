@@ -1,8 +1,8 @@
-import { useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { ChevronLeft, CheckCircle2, Award, Sparkles } from 'lucide-react';
-import { OnboardingQuestion } from '../types';
-import { CountryCode } from '../lib/country';
+import { useState } from "react";
+import { motion, AnimatePresence } from "motion/react";
+import { ChevronLeft, CheckCircle2, Award, Sparkles } from "lucide-react";
+import { OnboardingQuestion } from "../types";
+import { CountryCode } from "../lib/country";
 
 interface OnboardingProps {
   fullName: string;
@@ -18,64 +18,62 @@ interface OnboardingProps {
 const getQuestions = (country: CountryCode): OnboardingQuestion[] => [
   {
     id: 1,
-    question: country === 'BR' ? 'Qual é o principal tipo de produto vendido na sua loja?' : 'Qual é o principal tipo de produto vendido na sua banca?',
+    question:
+      country === "BR"
+        ? "Qual é o principal tipo de produto vendido na sua loja?"
+        : "Qual é o principal tipo de produto vendido na sua banca?",
     options: [
-      'Mercearia e Alimentos (Arroz, óleo, massas, etc.)',
-      'Bebidas, frescos e gelados',
-      'Vestuário, calçado e cosméticos',
-      'Telemóveis, recargas e eletrónicos'
-    ]
+      "Mercearia e Alimentos (Arroz, óleo, massas, etc.)",
+      "Bebidas, frescos e gelados",
+      "Vestuário, calçado e cosméticos",
+      "Telemóveis, recargas e eletrónicos",
+    ],
   },
   {
     id: 2,
-    question: 'Quantas pessoas trabalham no negócio atualmente?',
+    question: "Quantas pessoas trabalham no negócio atualmente?",
     options: [
-      'Apenas eu (Trabalho por conta própria)',
-      'Eu e um parceiro ou familiar',
-      '2 a 3 funcionários contratados',
-      'Mais de 3 funcionários'
-    ]
+      "Apenas eu (Trabalho por conta própria)",
+      "Eu e um parceiro ou familiar",
+      "2 a 3 funcionários contratados",
+      "Mais de 3 funcionários",
+    ],
   },
   {
     id: 3,
-    question: 'Como faz o controlo de estoque e vendas atualmente?',
+    question: "Como faz o controlo de estoque e vendas atualmente?",
     options: [
-      'De cabeça / Sem registo fixo',
-      'Num caderno ou papel',
-      'Mensagens ou notas no telemóvel',
-      'Uso outra aplicação ou sistema digital'
-    ]
+      "De cabeça / Sem registo fixo",
+      "Num caderno ou papel",
+      "Mensagens ou notas no telemóvel",
+      "Uso outra aplicação ou sistema digital",
+    ],
   },
   {
     id: 4,
-    question: 'Qual é o maior desafio do seu negócio hoje em dia?',
+    question: "Qual é o maior desafio do seu negócio hoje em dia?",
     options: [
-      'Falta de capital de giro para comprar mais estoque',
-      'Perdas por produtos expirados ou estragados',
+      "Falta de capital de giro para comprar mais estoque",
+      "Perdas por produtos expirados ou estragados",
       'Gestão de "fiado" (dívidas pendentes de clientes)',
-      'Muita concorrência na minha zona de vendas'
-    ]
+      "Muita concorrência na minha zona de vendas",
+    ],
   },
   {
     id: 5,
-    question: 'Com que frequência compra novos produtos para o estoque?',
-    options: [
-      'Diariamente',
-      '2 a 3 vezes por semana',
-      'Semanalmente',
-      'Mensalmente'
-    ]
+    question: "Com que frequência compra novos produtos para o estoque?",
+    options: ["Diariamente", "2 a 3 vezes por semana", "Semanalmente", "Mensalmente"],
   },
   {
     id: 6,
     question: 'Qual é o seu principal objetivo ao usar o "Minha Banca"?',
     options: [
-      'Organizar as contas e saber se estou a ter lucro real',
-      'Parar de perder dinheiro com fiados não pagos',
-      'Controlar melhor a entrada e saída de estoque',
-      'Ter um registo profissional para expandir o negócio'
-    ]
-  }
+      "Organizar as contas e saber se estou a ter lucro real",
+      "Parar de perder dinheiro com fiados não pagos",
+      "Controlar melhor a entrada e saída de estoque",
+      "Ter um registo profissional para expandir o negócio",
+    ],
+  },
 ];
 
 export default function Onboarding({
@@ -116,7 +114,10 @@ export default function Onboarding({
   const isReviewScreen = currentIndex === ONBOARDING_QUESTIONS.length;
 
   return (
-    <div id="onboarding-root" className="min-h-screen bg-[#F3EDE2] flex flex-col justify-between px-6 py-8 overflow-y-auto">
+    <div
+      id="onboarding-root"
+      className="min-h-screen bg-[#F3EDE2] flex flex-col justify-between px-6 py-8 overflow-y-auto"
+    >
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
         <button
@@ -128,7 +129,7 @@ export default function Onboarding({
           <span className="text-xs font-bold text-neutral-600">Voltar</span>
         </button>
         <span className="text-xs font-extrabold text-[#F97316] bg-orange-50 px-3 py-1 rounded-full border border-orange-100">
-          {isReviewScreen ? 'Resumo Final' : `Pergunta ${currentIndex + 1} de 6`}
+          {isReviewScreen ? "Resumo Final" : `Pergunta ${currentIndex + 1} de 6`}
         </span>
       </div>
 
@@ -160,7 +161,7 @@ export default function Onboarding({
               <span className="text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-2 block">
                 Questionário Inteligente • {currentIndex + 1}/6
               </span>
-              
+
               <h2 className="text-xl font-black text-neutral-800 leading-snug mb-6">
                 {ONBOARDING_QUESTIONS[currentIndex].question}
               </h2>
@@ -197,14 +198,14 @@ export default function Onboarding({
             >
               <div className="relative mb-4">
                 {avatarPhoto ? (
-                  <img 
-                    src={avatarPhoto} 
-                    alt="Perfil" 
+                  <img
+                    src={avatarPhoto}
+                    alt="Perfil"
                     className="w-20 h-20 rounded-full object-cover border-4 border-[#F97316] shadow-md"
                   />
                 ) : (
                   <div className="w-20 h-20 bg-gradient-to-tr from-[#F97316] to-amber-500 text-white rounded-full flex items-center justify-center font-black text-2xl shadow-md border-4 border-white">
-                    {fullName ? fullName.trim().charAt(0).toUpperCase() : 'B'}
+                    {fullName ? fullName.trim().charAt(0).toUpperCase() : "B"}
                   </div>
                 )}
                 <div className="absolute -bottom-1 -right-1 p-1.5 bg-emerald-500 text-white rounded-full shadow-md">
@@ -212,11 +213,11 @@ export default function Onboarding({
                 </div>
               </div>
 
-              <h2 className="text-2xl font-black text-neutral-800 mb-1">
-                Tudo Pronto!
-              </h2>
+              <h2 className="text-2xl font-black text-neutral-800 mb-1">Tudo Pronto!</h2>
               <p className="text-xs text-neutral-500 mb-6 max-w-sm">
-                Obrigado, <span className="font-bold text-neutral-800">{fullName}</span>. Analisámos o perfil do negócio <span className="font-bold text-[#F97316]">{shopName}</span> e configurámos o seu assistente.
+                Obrigado, <span className="font-bold text-neutral-800">{fullName}</span>. Analisámos
+                o perfil do negócio <span className="font-bold text-[#F97316]">{shopName}</span> e
+                configurámos o seu assistente.
               </p>
 
               {/* Profile Summary Card */}
@@ -227,13 +228,16 @@ export default function Onboarding({
                 </div>
                 <div className="text-xs space-y-2 text-neutral-600">
                   <p>
-                    <strong className="text-neutral-800 font-bold">Produto Principal:</strong> {answers.q1 || 'Não especificado'}
+                    <strong className="text-neutral-800 font-bold">Produto Principal:</strong>{" "}
+                    {answers.q1 || "Não especificado"}
                   </p>
                   <p>
-                    <strong className="text-neutral-800 font-bold">Equipa:</strong> {answers.q2 || 'Não especificado'}
+                    <strong className="text-neutral-800 font-bold">Equipa:</strong>{" "}
+                    {answers.q2 || "Não especificado"}
                   </p>
                   <p>
-                    <strong className="text-neutral-800 font-bold">Foco Principal:</strong> {answers.q6 || 'Não especificado'}
+                    <strong className="text-neutral-800 font-bold">Foco Principal:</strong>{" "}
+                    {answers.q6 || "Não especificado"}
                   </p>
                 </div>
               </div>
@@ -252,10 +256,10 @@ export default function Onboarding({
                   }
                 }}
                 disabled={isLoading}
-                className={`w-full bg-[#F97316] text-white font-black py-4 rounded-xl shadow-lg transition-all duration-200 cursor-pointer flex items-center justify-center space-x-2 text-sm ${isLoading ? 'opacity-50 pointer-events-none' : 'hover:bg-[#ea580c] active:scale-98'}`}
+                className={`w-full bg-[#F97316] text-white font-black py-4 rounded-xl shadow-lg transition-all duration-200 cursor-pointer flex items-center justify-center space-x-2 text-sm ${isLoading ? "opacity-50 pointer-events-none" : "hover:bg-[#ea580c] active:scale-98"}`}
               >
                 <Sparkles className="w-4 h-4 text-orange-200" />
-                <span>{isLoading ? 'A criar conta...' : 'Criar Minha Conta'}</span>
+                <span>{isLoading ? "A criar conta..." : "Criar Minha Conta"}</span>
               </button>
             </motion.div>
           )}

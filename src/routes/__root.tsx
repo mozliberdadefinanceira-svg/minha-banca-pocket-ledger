@@ -49,7 +49,8 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
           Não foi possível carregar esta página
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Ocorreu um erro temporário ao carregar o aplicativo. Pode tentar recarregar a página ou voltar ao início.
+          Ocorreu um erro temporário ao carregar o aplicativo. Pode tentar recarregar a página ou
+          voltar ao início.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button

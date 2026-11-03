@@ -1,11 +1,11 @@
-import { useState, useMemo } from 'react';
-import { db, useLiveQuery } from '../db/db';
-import { ShoppingCart, CheckSquare, Square, X, ArrowRight } from 'lucide-react';
-import { formatCurrencyWithSymbol } from '../services/localeService';
-import FastSaleModal from './FastSaleModal';
-import NewSaleModal from './NewSaleModal';
-import { useActiveBanca } from '../hooks/useActiveBanca';
-import { checkPlanHasActiveSubscription } from '../services/accessControl';
+import { useState, useMemo } from "react";
+import { db, useLiveQuery } from "../db/db";
+import { ShoppingCart, CheckSquare, Square, X, ArrowRight } from "lucide-react";
+import { formatCurrencyWithSymbol } from "../services/localeService";
+import FastSaleModal from "./FastSaleModal";
+import NewSaleModal from "./NewSaleModal";
+import { useActiveBanca } from "../hooks/useActiveBanca";
+import { checkPlanHasActiveSubscription } from "../services/accessControl";
 
 interface QuickSaleProps {
   user: any;
@@ -14,19 +14,32 @@ interface QuickSaleProps {
 }
 
 export default function QuickSale({ user, isSubscribed = true, onViewPlans }: QuickSaleProps) {
-  const { filterByBanca, isOwner, isBancaSubscribed, currentMembership, ownerHasActivePlan } = useActiveBanca(user);
+  const { filterByBanca, isOwner, isBancaSubscribed, currentMembership, ownerHasActivePlan } =
+    useActiveBanca(user);
   const ownerActive = checkPlanHasActiveSubscription(user, ownerHasActivePlan, isOwner);
-  const effectiveQuickSubscribed = isOwner 
-    ? ownerActive 
-    : (isBancaSubscribed || isSubscribed || (currentMembership?.status === 'active' && ownerHasActivePlan !== false));
+  const effectiveQuickSubscribed = isOwner
+    ? ownerActive
+    : isBancaSubscribed ||
+      isSubscribed ||
+      (currentMembership?.status === "active" && ownerHasActivePlan !== false);
 
   // Use undefined as default to distinguish initial loading from empty database
-  const rawProducts = useLiveQuery(() => db.products.filter(p => !p.deleted).toArray(), [], undefined);
-  const rawSales = useLiveQuery(() => db.sales.filter(s => !s.deleted).toArray(), [], undefined);
-  
-  const products = useMemo(() => rawProducts ? filterByBanca(rawProducts) : undefined, [rawProducts, filterByBanca]);
-  const sales = useMemo(() => rawSales ? filterByBanca(rawSales) : undefined, [rawSales, filterByBanca]);
-  
+  const rawProducts = useLiveQuery(
+    () => db.products.filter((p) => !p.deleted).toArray(),
+    [],
+    undefined,
+  );
+  const rawSales = useLiveQuery(() => db.sales.filter((s) => !s.deleted).toArray(), [], undefined);
+
+  const products = useMemo(
+    () => (rawProducts ? filterByBanca(rawProducts) : undefined),
+    [rawProducts, filterByBanca],
+  );
+  const sales = useMemo(
+    () => (rawSales ? filterByBanca(rawSales) : undefined),
+    [rawSales, filterByBanca],
+  );
+
   const [isFastModalOpen, setIsFastModalOpen] = useState(false);
   const [fastProduct, setFastProduct] = useState<any>(null);
 
@@ -38,18 +51,18 @@ export default function QuickSale({ user, isSubscribed = true, onViewPlans }: Qu
 
   const quickProducts = useMemo(() => {
     if (!products || !products.length) return [];
-    
+
     // Most sold logic
     const soldCounts: Record<number, number> = {};
-    (sales || []).forEach(s => {
-      s.items?.forEach(i => {
+    (sales || []).forEach((s) => {
+      s.items?.forEach((i) => {
         soldCounts[i.productId] = (soldCounts[i.productId] || 0) + i.quantity;
       });
     });
 
-    const withCount = products.map(p => ({
+    const withCount = products.map((p) => ({
       ...p,
-      soldCount: soldCounts[p.id!] || 0
+      soldCount: soldCounts[p.id!] || 0,
     }));
 
     // Favorites first, then most sold
@@ -64,12 +77,12 @@ export default function QuickSale({ user, isSubscribed = true, onViewPlans }: Qu
 
   const selectedProductsList = useMemo(() => {
     if (!products) return [];
-    return products.filter(p => selectedProductIds.includes(p.id!));
+    return products.filter((p) => selectedProductIds.includes(p.id!));
   }, [products, selectedProductIds]);
 
   const toggleSelectProduct = (productId: number) => {
     if (selectedProductIds.includes(productId)) {
-      setSelectedProductIds(selectedProductIds.filter(id => id !== productId));
+      setSelectedProductIds(selectedProductIds.filter((id) => id !== productId));
     } else {
       setSelectedProductIds([...selectedProductIds, productId]);
     }
@@ -91,13 +104,17 @@ export default function QuickSale({ user, isSubscribed = true, onViewPlans }: Qu
               setSelectedProductIds([]);
             }}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 cursor-pointer border active:scale-95 ${
-              isMultiSelectMode 
-                ? 'bg-[#F97316] text-white border-[#F97316] shadow-xs' 
-                : 'bg-orange-50/90 hover:bg-orange-100 text-[#F97316] border-orange-200/90 shadow-2xs'
+              isMultiSelectMode
+                ? "bg-[#F97316] text-white border-[#F97316] shadow-xs"
+                : "bg-orange-50/90 hover:bg-orange-100 text-[#F97316] border-orange-200/90 shadow-2xs"
             }`}
           >
-            {isMultiSelectMode ? <CheckSquare className="w-3.5 h-3.5" /> : <Square className="w-3.5 h-3.5" />}
-            <span>{isMultiSelectMode ? 'Modo Múltiplo Ativo' : 'Seleção Múltipla'}</span>
+            {isMultiSelectMode ? (
+              <CheckSquare className="w-3.5 h-3.5" />
+            ) : (
+              <Square className="w-3.5 h-3.5" />
+            )}
+            <span>{isMultiSelectMode ? "Modo Múltiplo Ativo" : "Seleção Múltipla"}</span>
           </button>
         )}
       </div>
@@ -105,20 +122,27 @@ export default function QuickSale({ user, isSubscribed = true, onViewPlans }: Qu
       {/* Loading Skeleton State */}
       {isLoading ? (
         <div className="grid grid-cols-2 min-[380px]:grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-8 gap-2.5 sm:gap-3">
-          {[1, 2, 3, 4, 5, 6].map(i => (
-            <div key={i} className="h-14 bg-neutral-100/80 rounded-xl animate-pulse border border-neutral-200/60" />
+          {[1, 2, 3, 4, 5, 6].map((i) => (
+            <div
+              key={i}
+              className="h-14 bg-neutral-100/80 rounded-xl animate-pulse border border-neutral-200/60"
+            />
           ))}
         </div>
       ) : quickProducts.length === 0 ? (
         /* Empty State Card (Guarantees layout frame persistence) */
         <div className="bg-white border border-dashed border-neutral-200 rounded-xl p-4 text-center">
-          <p className="text-xs font-bold text-neutral-700">Nenhum artigo disponível para venda rápida.</p>
-          <p className="text-[11px] text-neutral-400 mt-1">Cadastre produtos no estoque e marque favoritos para acesso direto aqui.</p>
+          <p className="text-xs font-bold text-neutral-700">
+            Nenhum artigo disponível para venda rápida.
+          </p>
+          <p className="text-[11px] text-neutral-400 mt-1">
+            Cadastre produtos no estoque e marque favoritos para acesso direto aqui.
+          </p>
         </div>
       ) : (
         /* Grid of Products (Responsive & Touch-Friendly) */
         <div className="grid grid-cols-2 min-[380px]:grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-8 gap-2.5 sm:gap-3">
-          {quickProducts.map(p => {
+          {quickProducts.map((p) => {
             const isSelected = selectedProductIds.includes(p.id!);
             const isOutOfStock = p.quantity <= 0;
 
@@ -136,9 +160,9 @@ export default function QuickSale({ user, isSubscribed = true, onViewPlans }: Qu
                 disabled={isOutOfStock && !isMultiSelectMode}
                 className={`flex flex-col text-left border rounded-xl p-2.5 shadow-2xs transition-all relative cursor-pointer active:scale-95 min-h-[58px] justify-between ${
                   isSelected
-                    ? 'border-2 border-[#F97316] bg-orange-50/90 ring-2 ring-[#F97316]/25 shadow-xs'
-                    : 'bg-orange-50/35 border-orange-200/90 hover:border-[#F97316] hover:bg-orange-50/80 hover:shadow-xs'
-                } ${isOutOfStock ? 'opacity-50' : ''}`}
+                    ? "border-2 border-[#F97316] bg-orange-50/90 ring-2 ring-[#F97316]/25 shadow-xs"
+                    : "bg-orange-50/35 border-orange-200/90 hover:border-[#F97316] hover:bg-orange-50/80 hover:shadow-xs"
+                } ${isOutOfStock ? "opacity-50" : ""}`}
               >
                 <div className="flex justify-between items-start w-full">
                   <span className="text-[11px] font-bold text-neutral-800 line-clamp-2 leading-tight pr-1">
@@ -179,7 +203,9 @@ export default function QuickSale({ user, isSubscribed = true, onViewPlans }: Qu
               {selectedProductIds.length}
             </span>
             <span className="text-xs font-bold">
-              {selectedProductIds.length === 1 ? '1 artigo selecionado' : `${selectedProductIds.length} artigos selecionados`}
+              {selectedProductIds.length === 1
+                ? "1 artigo selecionado"
+                : `${selectedProductIds.length} artigos selecionados`}
             </span>
           </div>
 
@@ -205,7 +231,9 @@ export default function QuickSale({ user, isSubscribed = true, onViewPlans }: Qu
 
       {/* Fast Sale Single Product Modal */}
       {isFastModalOpen && fastProduct && (
-        <FastSaleModal isSubscribed={effectiveQuickSubscribed} onViewPlans={onViewPlans} 
+        <FastSaleModal
+          isSubscribed={effectiveQuickSubscribed}
+          onViewPlans={onViewPlans}
           product={fastProduct}
           user={user}
           isOpen={isFastModalOpen}

@@ -25,7 +25,10 @@ function mapError(err: any): FirestoreError {
   if (code === "42501" || /row-level security|permission/i.test(msg)) {
     return new FirestoreError("permission-denied", `Missing or insufficient permissions. ${msg}`);
   }
-  if (/fetch|network|Load failed|offline/i.test(msg) || (typeof navigator !== "undefined" && !navigator.onLine)) {
+  if (
+    /fetch|network|Load failed|offline/i.test(msg) ||
+    (typeof navigator !== "undefined" && !navigator.onLine)
+  ) {
     return new FirestoreError("unavailable", `network unavailable: ${msg}`);
   }
   return new FirestoreError("internal", msg);
@@ -56,7 +59,9 @@ export class Timestamp {
     return this.seconds * 1000 + Math.floor(this.nanoseconds / 1e6);
   }
   isEqual(o: Timestamp) {
-    return o instanceof Timestamp && o.seconds === this.seconds && o.nanoseconds === this.nanoseconds;
+    return (
+      o instanceof Timestamp && o.seconds === this.seconds && o.nanoseconds === this.nanoseconds
+    );
   }
   valueOf() {
     return String(this.toMillis()).padStart(20, "0");
@@ -83,7 +88,13 @@ export const deleteField = (): any => ({ __sentinel: "delete" });
 export const increment = (n: number): any => ({ __sentinel: "increment", n });
 export const arrayUnion = (...items: any[]): any => ({ __sentinel: "arrayUnion", items });
 export const arrayRemove = (...items: any[]): any => ({ __sentinel: "arrayRemove", items });
-export const FieldValue = { serverTimestamp, delete: deleteField, increment, arrayUnion, arrayRemove };
+export const FieldValue = {
+  serverTimestamp,
+  delete: deleteField,
+  increment,
+  arrayUnion,
+  arrayRemove,
+};
 
 const TS_KEY = "__fs_ts";
 
@@ -111,7 +122,8 @@ function decode(v: any): any {
   if (Array.isArray(v)) return v.map(decode);
   const keys = Object.keys(v);
   if (keys.length === 1 && keys[0] === TS_KEY) return Timestamp.fromDate(new Date(v[TS_KEY]));
-  if (keys.length === 2 && "_seconds" in v && "_nanoseconds" in v) return new Timestamp(v._seconds, v._nanoseconds);
+  if (keys.length === 2 && "_seconds" in v && "_nanoseconds" in v)
+    return new Timestamp(v._seconds, v._nanoseconds);
   if (keys.length === 2 && "seconds" in v && "nanoseconds" in v && typeof v.seconds === "number")
     return new Timestamp(v.seconds, v.nanoseconds);
   if (keys.length === 1 && keys[0] === "__time__") return Timestamp.fromDate(new Date(v.__time__));
@@ -132,7 +144,8 @@ function resolveSentinel(current: any, s: Sentinel): any {
       return (typeof current === "number" ? current : 0) + s.n;
     case "arrayUnion": {
       const arr = Array.isArray(current) ? [...current] : [];
-      for (const it of s.items.map(encode)) if (!arr.some((x) => JSON.stringify(x) === JSON.stringify(it))) arr.push(it);
+      for (const it of s.items.map(encode))
+        if (!arr.some((x) => JSON.stringify(x) === JSON.stringify(it))) arr.push(it);
       return arr;
     }
     case "arrayRemove": {
@@ -177,7 +190,8 @@ function setPath(obj: any, fieldPath: string, value: any) {
   const parts = fieldPath.split(".");
   let cur = obj;
   for (let i = 0; i < parts.length - 1; i++) {
-    if (!cur[parts[i]] || typeof cur[parts[i]] !== "object" || Array.isArray(cur[parts[i]])) cur[parts[i]] = {};
+    if (!cur[parts[i]] || typeof cur[parts[i]] !== "object" || Array.isArray(cur[parts[i]]))
+      cur[parts[i]] = {};
     cur = cur[parts[i]];
   }
   const last = parts[parts.length - 1];
@@ -290,7 +304,10 @@ export type Unsubscribe = () => void;
 export type QueryConstraint = Constraint;
 
 export function collection(parent: any, ...segments: string[]): CollectionReference<any> {
-  const base = parent instanceof Firestore || parent?.type === "firestore" ? "" : parent.path ?? parent._path ?? "";
+  const base =
+    parent instanceof Firestore || parent?.type === "firestore"
+      ? ""
+      : (parent.path ?? parent._path ?? "");
   return new CollectionReference(joinPath(base, ...segments));
 }
 
@@ -298,7 +315,10 @@ export function doc(parent: any, ...segments: string[]): DocumentReference<any> 
   if (parent instanceof CollectionReference && segments.length === 0) {
     return new DocumentReference(joinPath(parent.path, autoId()));
   }
-  const base = parent instanceof Firestore || parent?.type === "firestore" ? "" : parent.path ?? parent._path ?? "";
+  const base =
+    parent instanceof Firestore || parent?.type === "firestore"
+      ? ""
+      : (parent.path ?? parent._path ?? "");
   return new DocumentReference(joinPath(base, ...segments));
 }
 
@@ -365,7 +385,8 @@ export class QuerySnapshot<T = DocumentData> {
   constructor(q: Query<T>, docs: QueryDocumentSnapshot<T>[], changes?: DocumentChange<T>[]) {
     this.query = q;
     this.docs = docs;
-    this._changes = changes ?? docs.map((d, i) => ({ type: "added", doc: d, oldIndex: -1, newIndex: i }));
+    this._changes =
+      changes ?? docs.map((d, i) => ({ type: "added", doc: d, oldIndex: -1, newIndex: i }));
   }
   get size() {
     return this.docs.length;
@@ -404,7 +425,8 @@ function eqVal(a: any, b: any) {
 
 function matches(row: { path: string; data: any }, c: Constraint & { kind: "where" }): boolean {
   const v = c.field === "__name__" ? row.path.split("/").pop() : getPath(row.data, c.field);
-  const target = c.field === "__name__" && c.value instanceof DocumentReference ? c.value.id : c.value;
+  const target =
+    c.field === "__name__" && c.value instanceof DocumentReference ? c.value.id : c.value;
   switch (c.op) {
     case "==":
       return eqVal(v, target);
@@ -425,7 +447,9 @@ function matches(row: { path: string; data: any }, c: Constraint & { kind: "wher
     case "array-contains":
       return Array.isArray(v) && v.some((x) => eqVal(x, target));
     case "array-contains-any":
-      return Array.isArray(v) && Array.isArray(target) && v.some((x) => target.some((t) => eqVal(x, t)));
+      return (
+        Array.isArray(v) && Array.isArray(target) && v.some((x) => target.some((t) => eqVal(x, t)))
+      );
     default:
       return true;
   }
@@ -439,10 +463,15 @@ function nestedObj(field: string, value: any) {
 
 function applyClientSide(rows: { path: string; data: any }[], cons: Constraint[]) {
   let out = rows.filter((r) => cons.every((c) => c.kind !== "where" || matches(r, c)));
-  const orders = cons.filter((c) => c.kind === "orderBy") as Extract<Constraint, { kind: "orderBy" }>[];
+  const orders = cons.filter((c) => c.kind === "orderBy") as Extract<
+    Constraint,
+    { kind: "orderBy" }
+  >[];
   if (orders.length) {
     // Firestore excludes docs missing the orderBy field
-    out = out.filter((r) => orders.every((o) => o.field === "__name__" || getPath(r.data, o.field) !== undefined));
+    out = out.filter((r) =>
+      orders.every((o) => o.field === "__name__" || getPath(r.data, o.field) !== undefined),
+    );
     out.sort((a, b) => {
       for (const o of orders) {
         const av = o.field === "__name__" ? a.path : getPath(a.data, o.field);
@@ -482,7 +511,10 @@ async function fetchRows(q: Query<any>): Promise<{ path: string; data: any }[]> 
     if (hasOrder && onlyServerFilters && lim) {
       for (const c of cons)
         if (c.kind === "orderBy" && c.field !== "__name__")
-          b = b.order(`data->${c.field.split(".").join("->")}`, { ascending: c.dir !== "desc", nullsFirst: false });
+          b = b.order(`data->${c.field.split(".").join("->")}`, {
+            ascending: c.dir !== "desc",
+            nullsFirst: false,
+          });
       b = b.limit(lim.n);
       const { data, error } = await b;
       if (error) throw mapError(error);
@@ -506,7 +538,11 @@ async function runQuery<T>(q: Query<T>): Promise<{ path: string; data: any }[]> 
   }
 }
 
-function toQuerySnapshot<T>(q: Query<T>, rows: { path: string; data: any }[], changes?: DocumentChange<T>[]) {
+function toQuerySnapshot<T>(
+  q: Query<T>,
+  rows: { path: string; data: any }[],
+  changes?: DocumentChange<T>[],
+) {
   return new QuerySnapshot<T>(
     q,
     rows.map((r) => new QueryDocumentSnapshot<T>(new DocumentReference<T>(r.path), r.data)),
@@ -544,12 +580,18 @@ export async function getCountFromServer(q: Query<any>) {
 
 // ---------------------------------------------------------------- writes
 async function writeRaw(path: string, data: any) {
-  const { error } = await supabase.from(TABLE).upsert({ path, data } as any, { onConflict: "path" });
+  const { error } = await supabase
+    .from(TABLE)
+    .upsert({ path, data } as any, { onConflict: "path" });
   if (error) throw mapError(error);
   notifyLocal(path, data);
 }
 
-export async function setDoc(ref: DocumentReference<any>, data: any, options?: { merge?: boolean; mergeFields?: string[] }) {
+export async function setDoc(
+  ref: DocumentReference<any>,
+  data: any,
+  options?: { merge?: boolean; mergeFields?: string[] },
+) {
   try {
     if (options?.merge || options?.mergeFields) {
       const existing = (await readRaw(ref.path)) ?? {};
@@ -576,9 +618,13 @@ function applyUpdate(existing: any, dataOrField: any, rest: any[]) {
 export async function updateDoc(ref: DocumentReference<any>, dataOrField: any, ...rest: any[]) {
   try {
     const existing = await readRaw(ref.path);
-    if (existing === undefined) throw new FirestoreError("not-found", `No document to update: ${ref.path}`);
+    if (existing === undefined)
+      throw new FirestoreError("not-found", `No document to update: ${ref.path}`);
     const next = applyUpdate(existing, dataOrField, rest);
-    const { error } = await supabase.from(TABLE).update({ data: next } as any).eq("path", ref.path);
+    const { error } = await supabase
+      .from(TABLE)
+      .update({ data: next } as any)
+      .eq("path", ref.path);
     if (error) throw mapError(error);
     notifyLocal(ref.path, next);
   } catch (e) {
@@ -615,7 +661,8 @@ export class WriteBatch {
   async commit() {
     const ops = this.ops;
     this.ops = [];
-    for (let i = 0; i < ops.length; i += 10) await Promise.all(ops.slice(i, i + 10).map((o) => o()));
+    for (let i = 0; i < ops.length; i += 10)
+      await Promise.all(ops.slice(i, i + 10).map((o) => o()));
   }
 }
 export function writeBatch(_db?: any) {
@@ -651,7 +698,10 @@ export async function runTransaction<R>(_db: any, fn: (t: Transaction) => Promis
 }
 
 // ---------------------------------------------------------------- realtime
-type Listener = { matchPath: (path: string) => boolean; onChange: (path: string, data: any | undefined) => void };
+type Listener = {
+  matchPath: (path: string) => boolean;
+  onChange: (path: string, data: any | undefined) => void;
+};
 const listeners = new Set<Listener>();
 
 function notifyLocal(path: string, data: any | undefined) {
@@ -672,21 +722,51 @@ function ensureChannel() {
     .subscribe();
   // Session changes alter what the database lets us see; listeners refetch.
   supabase.auth.onAuthStateChange((event) => {
-    if (event === "SIGNED_IN" || event === "SIGNED_OUT") for (const l of listeners) l.onChange("", undefined);
+    if (event === "SIGNED_IN" || event === "SIGNED_OUT")
+      for (const l of listeners) l.onChange("", undefined);
   });
 }
 
 type ErrCb = (e: FirestoreError) => void;
 type Obs<S> = { next?: (s: S) => void; error?: ErrCb; complete?: () => void };
-export function onSnapshot(ref: DocumentReference<any>, onNext: (s: DocumentSnapshot<any>) => void, onError?: ErrCb, onComplete?: () => void): Unsubscribe;
-export function onSnapshot(ref: DocumentReference<any>, options: { includeMetadataChanges?: boolean }, onNext: (s: DocumentSnapshot<any>) => void, onError?: ErrCb): Unsubscribe;
-export function onSnapshot(ref: DocumentReference<any>, observer: Obs<DocumentSnapshot<any>>): Unsubscribe;
-export function onSnapshot(q: Query<any>, onNext: (s: QuerySnapshot<any>) => void, onError?: ErrCb, onComplete?: () => void): Unsubscribe;
-export function onSnapshot(q: Query<any>, options: { includeMetadataChanges?: boolean }, onNext: (s: QuerySnapshot<any>) => void, onError?: ErrCb): Unsubscribe;
+export function onSnapshot(
+  ref: DocumentReference<any>,
+  onNext: (s: DocumentSnapshot<any>) => void,
+  onError?: ErrCb,
+  onComplete?: () => void,
+): Unsubscribe;
+export function onSnapshot(
+  ref: DocumentReference<any>,
+  options: { includeMetadataChanges?: boolean },
+  onNext: (s: DocumentSnapshot<any>) => void,
+  onError?: ErrCb,
+): Unsubscribe;
+export function onSnapshot(
+  ref: DocumentReference<any>,
+  observer: Obs<DocumentSnapshot<any>>,
+): Unsubscribe;
+export function onSnapshot(
+  q: Query<any>,
+  onNext: (s: QuerySnapshot<any>) => void,
+  onError?: ErrCb,
+  onComplete?: () => void,
+): Unsubscribe;
+export function onSnapshot(
+  q: Query<any>,
+  options: { includeMetadataChanges?: boolean },
+  onNext: (s: QuerySnapshot<any>) => void,
+  onError?: ErrCb,
+): Unsubscribe;
 export function onSnapshot(q: Query<any>, observer: Obs<QuerySnapshot<any>>): Unsubscribe;
 export function onSnapshot(target: any, ...args: any[]): Unsubscribe {
   let i = 0;
-  if (args[0] && typeof args[0] === "object" && !("next" in args[0]) && typeof args[0] !== "function") i = 1;
+  if (
+    args[0] &&
+    typeof args[0] === "object" &&
+    !("next" in args[0]) &&
+    typeof args[0] !== "function"
+  )
+    i = 1;
   let onNext: (s: any) => void;
   let onError: ((e: any) => void) | undefined;
   if (args[i] && typeof args[i] === "object") {

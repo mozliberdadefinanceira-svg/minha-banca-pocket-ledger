@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
-import { RefreshCw, Database, ArrowDownUp } from 'lucide-react';
-import { getSyncState, SyncStateDetail } from '../services/syncState';
-import { executeBidirectionalReconciliation } from '../services/reconciliationService';
-import { resetQuotaSuppression } from '../firebase';
-import { SyncDiagnosticModal } from './SyncDiagnosticModal';
+import React, { useState, useEffect } from "react";
+import { RefreshCw, Database, ArrowDownUp } from "lucide-react";
+import { getSyncState, SyncStateDetail } from "../services/syncState";
+import { executeBidirectionalReconciliation } from "../services/reconciliationService";
+import { resetQuotaSuppression } from "../firebase";
+import { SyncDiagnosticModal } from "./SyncDiagnosticModal";
 
 interface SyncStatusBadgeProps {
   user?: any;
@@ -19,30 +19,47 @@ export const SyncStatusBadge: React.FC<SyncStatusBadgeProps> = ({ user }) => {
   useEffect(() => {
     const handleStateChange = (e: any) => {
       if (e.detail) {
-        setSyncState(prev => {
+        setSyncState((prev) => {
           const detail = e.detail;
           return {
             ...prev,
             ...detail,
             listeners: detail.listeners ?? prev?.listeners ?? {},
-            upload: detail.upload ?? prev?.upload ?? { status: 'idle', pendingCount: 0, lastConfirmedWriteTime: null, lastWrittenDoc: null },
-            download: detail.download ?? prev?.download ?? { status: 'idle', lastServerSnapshotTime: null, lastCacheSnapshotTime: null, lastServerReadTime: null },
-            application: detail.application ?? prev?.application ?? { status: 'idle', lastAppliedTime: null, lastMetricsRecalculatedTime: null },
+            upload: detail.upload ??
+              prev?.upload ?? {
+                status: "idle",
+                pendingCount: 0,
+                lastConfirmedWriteTime: null,
+                lastWrittenDoc: null,
+              },
+            download: detail.download ??
+              prev?.download ?? {
+                status: "idle",
+                lastServerSnapshotTime: null,
+                lastCacheSnapshotTime: null,
+                lastServerReadTime: null,
+              },
+            application: detail.application ??
+              prev?.application ?? {
+                status: "idle",
+                lastAppliedTime: null,
+                lastMetricsRecalculatedTime: null,
+              },
           };
         });
       }
     };
-    window.addEventListener('minha_banca_sync_state_changed', handleStateChange);
-    window.addEventListener('minha_banca_data_reconciled', handleStateChange);
+    window.addEventListener("minha_banca_sync_state_changed", handleStateChange);
+    window.addEventListener("minha_banca_data_reconciled", handleStateChange);
     return () => {
-      window.removeEventListener('minha_banca_sync_state_changed', handleStateChange);
-      window.removeEventListener('minha_banca_data_reconciled', handleStateChange);
+      window.removeEventListener("minha_banca_sync_state_changed", handleStateChange);
+      window.removeEventListener("minha_banca_data_reconciled", handleStateChange);
     };
   }, []);
 
   const handleManualReconciliation = async () => {
     setIsSyncing(true);
-    setReconcileResult('A verificar dados atuais...');
+    setReconcileResult("A verificar dados atuais...");
     resetQuotaSuppression();
     try {
       const res = await executeBidirectionalReconciliation((msg) => {
@@ -58,36 +75,56 @@ export const SyncStatusBadge: React.FC<SyncStatusBadgeProps> = ({ user }) => {
 
   const getStatusColor = () => {
     switch (syncState.status) {
-      case 'connected': return 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20';
-      case 'connecting': return 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20';
-      case 'quota_blocked': return 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20';
-      case 'offline': return 'bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/20';
-      case 'error': return 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20';
-      default: return 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20';
+      case "connected":
+        return "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20";
+      case "connecting":
+        return "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20";
+      case "quota_blocked":
+        return "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20";
+      case "offline":
+        return "bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/20";
+      case "error":
+        return "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20";
+      default:
+        return "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20";
     }
   };
 
   const getStatusDot = () => {
     switch (syncState.status) {
-      case 'connected': return 'bg-emerald-500 animate-pulse';
-      case 'connecting': return 'bg-amber-500 animate-ping';
-      case 'quota_blocked': return 'bg-rose-500';
-      case 'offline': return 'bg-slate-400';
-      case 'error': return 'bg-rose-500';
-      default: return 'bg-blue-500';
+      case "connected":
+        return "bg-emerald-500 animate-pulse";
+      case "connecting":
+        return "bg-amber-500 animate-ping";
+      case "quota_blocked":
+        return "bg-rose-500";
+      case "offline":
+        return "bg-slate-400";
+      case "error":
+        return "bg-rose-500";
+      default:
+        return "bg-blue-500";
     }
   };
 
   const getStatusLabel = () => {
     switch (syncState.status) {
-      case 'connected': return 'Sync activo';
-      case 'connecting': return 'A ligar...';
-      case 'waiting_auth': return 'Aguardando auth';
-      case 'waiting_business': return 'Aguardando banca';
-      case 'quota_blocked': return 'Quota temporária';
-      case 'offline': return 'Offline';
-      case 'error': return 'Erro no sync';
-      default: return 'A inicializar';
+      case "connected":
+        return "Sync activo";
+      case "connecting":
+        return "A ligar...";
+      case "waiting_auth":
+        return "Aguardando auth";
+      case "waiting_business":
+        return "Aguardando banca";
+      case "quota_blocked":
+        return "Quota temporária";
+      case "offline":
+        return "Offline";
+      case "error":
+        return "Erro no sync";
+      default:
+        return "A inicializar";
     }
   };
 
@@ -101,7 +138,7 @@ export const SyncStatusBadge: React.FC<SyncStatusBadgeProps> = ({ user }) => {
         >
           <span className={`w-2 h-2 rounded-full ${getStatusDot()}`} />
           <span className="hidden sm:inline">{getStatusLabel()}</span>
-          <RefreshCw className={`w-3 h-3 ${isSyncing ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-3 h-3 ${isSyncing ? "animate-spin" : ""}`} />
         </button>
 
         {isDropdownOpen && (
@@ -126,17 +163,24 @@ export const SyncStatusBadge: React.FC<SyncStatusBadgeProps> = ({ user }) => {
               </div>
               <div className="flex justify-between items-center py-1 border-b border-slate-50 dark:border-slate-800/50">
                 <span className="text-slate-500">UID Canónico:</span>
-                <span className="font-mono text-[10px] text-emerald-600 dark:text-emerald-400 truncate max-w-[170px]" title={syncState.targetUid}>
-                  {syncState.targetUid || user?.firebaseUid || 'Nenhum'}
+                <span
+                  className="font-mono text-[10px] text-emerald-600 dark:text-emerald-400 truncate max-w-[170px]"
+                  title={syncState.targetUid}
+                >
+                  {syncState.targetUid || user?.firebaseUid || "Nenhum"}
                 </span>
               </div>
               <div className="flex justify-between items-center py-1 border-b border-slate-50 dark:border-slate-800/50">
                 <span className="text-slate-500">Listeners Ativos:</span>
-                <span className="font-bold text-slate-900 dark:text-white">{syncState.activeListenersCount} coleções</span>
+                <span className="font-bold text-slate-900 dark:text-white">
+                  {syncState.activeListenersCount} coleções
+                </span>
               </div>
               <div className="flex justify-between items-center py-1 border-b border-slate-50 dark:border-slate-800/50">
                 <span className="text-slate-500">Outbox Pendente:</span>
-                <span className="font-bold text-amber-600 dark:text-amber-400">{syncState.pendingOutboxCount} itens</span>
+                <span className="font-bold text-amber-600 dark:text-amber-400">
+                  {syncState.pendingOutboxCount} itens
+                </span>
               </div>
               {reconcileResult && (
                 <div className="py-1">
@@ -154,8 +198,10 @@ export const SyncStatusBadge: React.FC<SyncStatusBadgeProps> = ({ user }) => {
                 disabled={isSyncing}
                 className="w-full flex items-center justify-center gap-2 py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-semibold shadow transition-all active:scale-98 disabled:opacity-50"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-                <span>{isSyncing ? 'A Reconciliar...' : 'Forçar Sincronização / Reconciliação'}</span>
+                <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? "animate-spin" : ""}`} />
+                <span>
+                  {isSyncing ? "A Reconciliar..." : "Forçar Sincronização / Reconciliação"}
+                </span>
               </button>
 
               <button
@@ -174,11 +220,7 @@ export const SyncStatusBadge: React.FC<SyncStatusBadgeProps> = ({ user }) => {
       </div>
 
       {/* Full Diagnostic Modal */}
-      <SyncDiagnosticModal 
-        isOpen={isModalOpen} 
-        onClose={() => setIsModalOpen(false)} 
-        user={user}
-      />
+      <SyncDiagnosticModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} user={user} />
     </>
   );
 };

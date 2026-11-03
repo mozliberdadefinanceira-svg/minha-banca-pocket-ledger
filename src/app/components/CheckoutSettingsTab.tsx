@@ -1,21 +1,42 @@
-import { useState, useEffect } from 'react';
-import { getCheckoutConfig, updateCheckoutConfig, CheckoutConfig, PlanConfig, DEFAULT_CONFIGS } from '../services/checkoutConfigService';
-import { Save, Edit2, X, Landmark, CreditCard, QrCode, Copy, Check, Sparkles, Globe } from 'lucide-react';
-import { getCrossBorderPartnerConfig, saveCrossBorderPartnerConfig, DEFAULT_CROSS_BORDER_CONFIG } from '../services/partnerService';
-import { CrossBorderPartnerConfig } from '../types';
+import { useState, useEffect } from "react";
+import {
+  getCheckoutConfig,
+  updateCheckoutConfig,
+  CheckoutConfig,
+  PlanConfig,
+  DEFAULT_CONFIGS,
+} from "../services/checkoutConfigService";
+import {
+  Save,
+  Edit2,
+  X,
+  Landmark,
+  CreditCard,
+  QrCode,
+  Copy,
+  Check,
+  Sparkles,
+  Globe,
+} from "lucide-react";
+import {
+  getCrossBorderPartnerConfig,
+  saveCrossBorderPartnerConfig,
+  DEFAULT_CROSS_BORDER_CONFIG,
+} from "../services/partnerService";
+import { CrossBorderPartnerConfig } from "../types";
 
 const BR_CANONICAL_PLANS = [
-  { id: 'trimestral', label: 'Plano Trimestral' },
-  { id: 'semestral', label: 'Plano Semestral' },
-  { id: 'anual', label: 'Plano Anual' },
-  { id: 'bianual', label: 'Plano 2 Anos' },
+  { id: "trimestral", label: "Plano Trimestral" },
+  { id: "semestral", label: "Plano Semestral" },
+  { id: "anual", label: "Plano Anual" },
+  { id: "bianual", label: "Plano 2 Anos" },
 ] as const;
 
 const MZ_CANONICAL_PLANS = [
-  { id: 'trimestral', label: 'Plano Trimestral', defaultPrice: 270 },
-  { id: 'semestral', label: 'Plano Semestral', defaultPrice: 500 },
-  { id: 'anual', label: 'Plano Anual', defaultPrice: 900 },
-  { id: 'bianual', label: 'Plano 2 Anos', defaultPrice: 1500 },
+  { id: "trimestral", label: "Plano Trimestral", defaultPrice: 270 },
+  { id: "semestral", label: "Plano Semestral", defaultPrice: 500 },
+  { id: "anual", label: "Plano Anual", defaultPrice: 900 },
+  { id: "bianual", label: "Plano 2 Anos", defaultPrice: 1500 },
 ] as const;
 
 // Helper para comprimir e otimizar imagens de QR Code (garante < 40KB e alta legibilidade para scanners bancários)
@@ -39,19 +60,19 @@ const compressQrImage = (file: File): Promise<string> => {
             height = maxDim;
           }
         }
-        const canvas = document.createElement('canvas');
+        const canvas = document.createElement("canvas");
         canvas.width = width;
         canvas.height = height;
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas.getContext("2d");
         if (!ctx) {
           resolve(reader.result as string);
           return;
         }
         // Fundo branco sólido (essencial para QR code com transparência ser legível por apps de banco)
-        ctx.fillStyle = '#FFFFFF';
+        ctx.fillStyle = "#FFFFFF";
         ctx.fillRect(0, 0, width, height);
         ctx.drawImage(img, 0, 0, width, height);
-        const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        const compressedDataUrl = canvas.toDataURL("image/jpeg", 0.85);
         resolve(compressedDataUrl);
       };
       img.src = reader.result as string;
@@ -65,11 +86,13 @@ export default function CheckoutSettingsTab() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
-  const [activeCountry, setActiveCountry] = useState<'MZ' | 'BR'>('MZ');
+  const [activeCountry, setActiveCountry] = useState<"MZ" | "BR">("MZ");
   const [optimizingPlan, setOptimizingPlan] = useState<string | null>(null);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
 
-  const [crossBorderConfig, setCrossBorderConfig] = useState<CrossBorderPartnerConfig>(DEFAULT_CROSS_BORDER_CONFIG);
+  const [crossBorderConfig, setCrossBorderConfig] = useState<CrossBorderPartnerConfig>(
+    DEFAULT_CROSS_BORDER_CONFIG,
+  );
 
   useEffect(() => {
     loadConfig();
@@ -78,10 +101,7 @@ export default function CheckoutSettingsTab() {
   const loadConfig = async () => {
     setLoading(true);
     try {
-      const [cfg, cbCfg] = await Promise.all([
-        getCheckoutConfig(),
-        getCrossBorderPartnerConfig()
-      ]);
+      const [cfg, cbCfg] = await Promise.all([getCheckoutConfig(), getCrossBorderPartnerConfig()]);
       if (cbCfg) {
         setCrossBorderConfig(cbCfg);
       }
@@ -97,7 +117,7 @@ export default function CheckoutSettingsTab() {
             semestral: Object.assign({}, DEFAULT_CONFIGS.BR.semestral, cfg.BR?.semestral),
             anual: Object.assign({}, DEFAULT_CONFIGS.BR.anual, cfg.BR?.anual),
             bianual: Object.assign({}, DEFAULT_CONFIGS.BR.bianual, brTwoYear),
-            dois_anos: Object.assign({}, DEFAULT_CONFIGS.BR.dois_anos, brTwoYear)
+            dois_anos: Object.assign({}, DEFAULT_CONFIGS.BR.dois_anos, brTwoYear),
           },
           MZ: {
             mensal: Object.assign({}, DEFAULT_CONFIGS.MZ.mensal, cfg.MZ?.mensal),
@@ -106,7 +126,7 @@ export default function CheckoutSettingsTab() {
             anual: Object.assign({}, DEFAULT_CONFIGS.MZ.anual, cfg.MZ?.anual),
             bianual: Object.assign({}, DEFAULT_CONFIGS.MZ.bianual, mzTwoYear),
             dois_anos: Object.assign({}, DEFAULT_CONFIGS.MZ.dois_anos, mzTwoYear),
-            ...(cfg.MZ?.teste ? { teste: cfg.MZ.teste } : {})
+            ...(cfg.MZ?.teste ? { teste: cfg.MZ.teste } : {}),
           },
           testCode: cfg.testCode || DEFAULT_CONFIGS.testCode,
         });
@@ -114,7 +134,7 @@ export default function CheckoutSettingsTab() {
         setConfig(DEFAULT_CONFIGS);
       }
     } catch (e) {
-      console.error('Error in loadConfig:', e);
+      console.error("Error in loadConfig:", e);
       setConfig(DEFAULT_CONFIGS);
     } finally {
       setLoading(false);
@@ -134,26 +154,26 @@ export default function CheckoutSettingsTab() {
         BR: {
           ...config.BR,
           bianual: brBianual,
-          dois_anos: brBianual
+          dois_anos: brBianual,
         },
         MZ: {
           ...config.MZ,
           bianual: mzBianual,
-          dois_anos: mzBianual
-        }
+          dois_anos: mzBianual,
+        },
       };
 
       await Promise.all([
         updateCheckoutConfig(normalizedConfig),
-        saveCrossBorderPartnerConfig(crossBorderConfig)
+        saveCrossBorderPartnerConfig(crossBorderConfig),
       ]);
       setConfig(normalizedConfig);
       setIsEditing(false);
-      setSuccessNotice('Definições e dados de pagamento salvos com sucesso!');
+      setSuccessNotice("Definições e dados de pagamento salvos com sucesso!");
       setTimeout(() => setSuccessNotice(null), 5000);
     } catch (error: any) {
-      console.error('Error saving checkout configs:', error);
-      alert('Erro ao salvar as configurações: ' + (error?.message || 'Verifique sua conexão.'));
+      console.error("Error saving checkout configs:", error);
+      alert("Erro ao salvar as configurações: " + (error?.message || "Verifique sua conexão."));
     } finally {
       setSaving(false);
     }
@@ -170,15 +190,15 @@ export default function CheckoutSettingsTab() {
         [planKey]: {
           ...existingPlan,
           price: existingPlan.price ?? 0,
-          qrCode: optimizedBase64
-        }
+          qrCode: optimizedBase64,
+        },
       };
       // Se for bianual ou dois_anos, mantém ambos sincronizados
-      if (planKey === 'bianual' || planKey === 'dois_anos') {
+      if (planKey === "bianual" || planKey === "dois_anos") {
         const fullPlan: PlanConfig = {
           ...existingPlan,
           price: existingPlan.price ?? 0,
-          qrCode: optimizedBase64
+          qrCode: optimizedBase64,
         };
         updatedBR.bianual = fullPlan;
         updatedBR.dois_anos = fullPlan;
@@ -186,11 +206,11 @@ export default function CheckoutSettingsTab() {
 
       setConfig({
         ...config,
-        BR: updatedBR
+        BR: updatedBR,
       });
     } catch (e) {
-      console.error('Erro ao processar imagem de QR code:', e);
-      alert('Não foi possível processar esta imagem. Tente outro formato.');
+      console.error("Erro ao processar imagem de QR code:", e);
+      alert("Não foi possível processar esta imagem. Tente outro formato.");
     } finally {
       setOptimizingPlan(null);
     }
@@ -202,30 +222,32 @@ export default function CheckoutSettingsTab() {
     const sourcePlan = config.BR[sourcePlanKey];
     if (!sourcePlan) return;
 
-    const sourcePixKey = sourcePlan.pixKey || '';
-    const sourceQrCode = sourcePlan.qrCode || '';
+    const sourcePixKey = sourcePlan.pixKey || "";
+    const sourceQrCode = sourcePlan.qrCode || "";
 
     if (!sourcePixKey && !sourceQrCode) {
-      alert('Preencha a Chave Pix ou o QR Code deste plano antes de replicar para os demais.');
+      alert("Preencha a Chave Pix ou o QR Code deste plano antes de replicar para os demais.");
       return;
     }
 
     const updatedBR: any = { ...config.BR };
-    ['mensal', 'trimestral', 'semestral', 'anual', 'bianual', 'dois_anos'].forEach((key) => {
+    ["mensal", "trimestral", "semestral", "anual", "bianual", "dois_anos"].forEach((key) => {
       const current = updatedBR[key] || { price: 0 };
       updatedBR[key] = {
         ...current,
         pixKey: sourcePixKey || current.pixKey,
-        qrCode: sourceQrCode || current.qrCode
+        qrCode: sourceQrCode || current.qrCode,
       };
     });
 
     setConfig({
       ...config,
-      BR: updatedBR
+      BR: updatedBR,
     });
 
-    setSuccessNotice(`Chave Pix e QR Code do ${sourcePlanKey} replicados para todos os planos do Brasil!`);
+    setSuccessNotice(
+      `Chave Pix e QR Code do ${sourcePlanKey} replicados para todos os planos do Brasil!`,
+    );
     setTimeout(() => setSuccessNotice(null), 4000);
   };
 
@@ -236,7 +258,7 @@ export default function CheckoutSettingsTab() {
     if (!sourcePlan) return;
 
     const updatedMZ: any = { ...config.MZ };
-    ['mensal', 'trimestral', 'semestral', 'anual', 'bianual', 'dois_anos'].forEach((key) => {
+    ["mensal", "trimestral", "semestral", "anual", "bianual", "dois_anos"].forEach((key) => {
       const current = updatedMZ[key] || { price: 0 };
       updatedMZ[key] = {
         ...current,
@@ -251,15 +273,23 @@ export default function CheckoutSettingsTab() {
 
     setConfig({
       ...config,
-      MZ: updatedMZ
+      MZ: updatedMZ,
     });
 
-    setSuccessNotice(`Dados de M-Pesa, M-Mola e Banco replicados para todos os planos de Moçambique!`);
+    setSuccessNotice(
+      `Dados de M-Pesa, M-Mola e Banco replicados para todos os planos de Moçambique!`,
+    );
     setTimeout(() => setSuccessNotice(null), 4000);
   };
 
-  if (loading) return <div className="p-6 text-neutral-500 font-medium">Carregando configurações...</div>;
-  if (!config) return <div className="p-6 text-red-500 font-medium">Erro ao carregar configurações do checkout.</div>;
+  if (loading)
+    return <div className="p-6 text-neutral-500 font-medium">Carregando configurações...</div>;
+  if (!config)
+    return (
+      <div className="p-6 text-red-500 font-medium">
+        Erro ao carregar configurações do checkout.
+      </div>
+    );
 
   return (
     <div className="p-6 space-y-6">
@@ -274,49 +304,62 @@ export default function CheckoutSettingsTab() {
       {/* Header with Edit / Save Action */}
       <div className="flex justify-between items-center bg-white p-5 rounded-3xl border border-neutral-100 shadow-xs">
         <div>
-          <h2 className="text-lg font-black text-neutral-800">Definições de Checkout Autorizadas</h2>
-          <p className="text-xs text-neutral-400 mt-0.5">Gestão centralizada de preços e dados de pagamentos.</p>
+          <h2 className="text-lg font-black text-neutral-800">
+            Definições de Checkout Autorizadas
+          </h2>
+          <p className="text-xs text-neutral-400 mt-0.5">
+            Gestão centralizada de preços e dados de pagamentos.
+          </p>
         </div>
         {!isEditing ? (
-          <button 
-            onClick={() => setIsEditing(true)} 
+          <button
+            onClick={() => setIsEditing(true)}
             className="flex items-center gap-2 px-4 py-2 bg-[#F97316] text-white rounded-xl text-xs font-black uppercase hover:bg-[#EA580C] transition-all cursor-pointer shadow-sm"
           >
             <Edit2 className="w-3.5 h-3.5" /> Editar
           </button>
         ) : (
-          <div className='flex gap-2'>
-            <button 
-              onClick={() => { setIsEditing(false); loadConfig(); }} 
+          <div className="flex gap-2">
+            <button
+              onClick={() => {
+                setIsEditing(false);
+                loadConfig();
+              }}
               className="flex items-center gap-2 px-4 py-2 bg-neutral-100 text-neutral-700 rounded-xl text-xs font-black uppercase hover:bg-neutral-200 transition-all cursor-pointer"
             >
               <X className="w-3.5 h-3.5" /> Cancelar
             </button>
-            <button 
-              onClick={handleSave} 
-              disabled={saving} 
+            <button
+              onClick={handleSave}
+              disabled={saving}
               className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-xl text-xs font-black uppercase hover:bg-green-700 disabled:opacity-50 transition-all cursor-pointer shadow-sm"
             >
-              <Save className="w-3.5 h-3.5" /> {saving ? 'A guardar...' : 'Salvar Definições'}
+              <Save className="w-3.5 h-3.5" /> {saving ? "A guardar..." : "Salvar Definições"}
             </button>
           </div>
         )}
       </div>
-      
+
       {/* Test Coupons */}
       <div className="bg-white p-6 rounded-3xl border border-neutral-100 shadow-xs">
-        <h3 className="text-xs font-black text-neutral-700 uppercase tracking-wider mb-4">Cupão do Plano de Teste</h3>
+        <h3 className="text-xs font-black text-neutral-700 uppercase tracking-wider mb-4">
+          Cupão do Plano de Teste
+        </h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-[10px] font-black text-neutral-400 uppercase tracking-wider mb-1.5">Código Único</label>
-            <input 
+            <label className="block text-[10px] font-black text-neutral-400 uppercase tracking-wider mb-1.5">
+              Código Único
+            </label>
+            <input
               type="text"
               value={config.testCode}
               disabled={!isEditing}
-              onChange={(e) => setConfig({
-                ...config,
-                testCode: e.target.value
-              })}
+              onChange={(e) =>
+                setConfig({
+                  ...config,
+                  testCode: e.target.value,
+                })
+              }
               className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-mono text-neutral-800 disabled:opacity-70 focus:bg-white outline-none"
               placeholder="MB-7D-X8F4P2"
             />
@@ -327,21 +370,21 @@ export default function CheckoutSettingsTab() {
       {/* Country Selection Tab */}
       <div className="flex border-b border-neutral-100">
         <button
-          onClick={() => setActiveCountry('MZ')}
+          onClick={() => setActiveCountry("MZ")}
           className={`px-6 py-3 font-black text-xs uppercase tracking-wider border-b-2 transition-all cursor-pointer ${
-            activeCountry === 'MZ' 
-              ? 'border-[#F97316] text-[#F97316]' 
-              : 'border-transparent text-neutral-400 hover:text-neutral-600'
+            activeCountry === "MZ"
+              ? "border-[#F97316] text-[#F97316]"
+              : "border-transparent text-neutral-400 hover:text-neutral-600"
           }`}
         >
           Moçambique 🇲🇿
         </button>
         <button
-          onClick={() => setActiveCountry('BR')}
+          onClick={() => setActiveCountry("BR")}
           className={`px-6 py-3 font-black text-xs uppercase tracking-wider border-b-2 transition-all cursor-pointer ${
-            activeCountry === 'BR' 
-              ? 'border-[#F97316] text-[#F97316]' 
-              : 'border-transparent text-neutral-400 hover:text-neutral-600'
+            activeCountry === "BR"
+              ? "border-[#F97316] text-[#F97316]"
+              : "border-transparent text-neutral-400 hover:text-neutral-600"
           }`}
         >
           Brasil 🇧🇷
@@ -349,7 +392,7 @@ export default function CheckoutSettingsTab() {
       </div>
 
       {/* Moçambique Checkout Details Card */}
-      {activeCountry === 'MZ' && (
+      {activeCountry === "MZ" && (
         <div className="space-y-6">
           {/* Quick Setup Help Banner */}
           <div className="bg-orange-50/60 border border-orange-200/80 p-4 rounded-2xl flex items-start gap-3">
@@ -357,153 +400,176 @@ export default function CheckoutSettingsTab() {
             <div className="text-xs text-neutral-700 leading-relaxed">
               <p className="font-bold text-[#F97316]">Configuração Rápida de Moçambique:</p>
               <p className="text-neutral-500 mt-0.5">
-                Você pode preencher os números de M-Pesa, M-Mola e Conta Bancária no <strong>Plano Trimestral</strong> e clicar em <span className="font-semibold text-neutral-700">"Aplicar estes dados a todos os planos"</span> para preencher automaticamente os demais planos.
+                Você pode preencher os números de M-Pesa, M-Mola e Conta Bancária no{" "}
+                <strong>Plano Trimestral</strong> e clicar em{" "}
+                <span className="font-semibold text-neutral-700">
+                  "Aplicar estes dados a todos os planos"
+                </span>{" "}
+                para preencher automaticamente os demais planos.
               </p>
             </div>
           </div>
 
           {MZ_CANONICAL_PLANS.map(({ id: planId, label, defaultPrice }) => {
-            const planConfig: PlanConfig = (config?.MZ?.[planId] || 
-              (planId === 'bianual' ? config?.MZ?.dois_anos : null) || 
-              DEFAULT_CONFIGS.MZ[planId as keyof typeof DEFAULT_CONFIGS.MZ] || 
-              { price: defaultPrice }) as PlanConfig;
+            const planConfig: PlanConfig = (config?.MZ?.[planId] ||
+              (planId === "bianual" ? config?.MZ?.dois_anos : null) ||
+              DEFAULT_CONFIGS.MZ[planId as keyof typeof DEFAULT_CONFIGS.MZ] || {
+                price: defaultPrice,
+              }) as PlanConfig;
 
             return (
-              <div key={planId} className="bg-white p-6 rounded-3xl border border-neutral-100 shadow-xs">
+              <div
+                key={planId}
+                className="bg-white p-6 rounded-3xl border border-neutral-100 shadow-xs"
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                   <h4 className="font-black text-xs text-[#F97316] uppercase tracking-widest flex items-center space-x-1.5">
                     <span className="w-2 h-2 rounded-full bg-[#F97316]"></span>
                     <span>{label}</span>
                   </h4>
 
-                  {isEditing && (planConfig.mpesaPhone || planConfig.mmolaPhone || planConfig.bancoNumber) && (
-                    <button
-                      type="button"
-                      onClick={() => handleApplyToAllMzPlans(planId)}
-                      className="flex items-center gap-1 px-2.5 py-1.5 bg-orange-100 text-[#F97316] hover:bg-orange-200 rounded-lg text-[10px] font-bold transition-all cursor-pointer"
-                      title="Copiar dados M-Pesa, M-Mola e Banco deste plano para todos os outros planos de Moçambique"
-                    >
-                      <Copy className="w-3 h-3" />
-                      <span>Aplicar estes dados a todos os planos</span>
-                    </button>
-                  )}
+                  {isEditing &&
+                    (planConfig.mpesaPhone || planConfig.mmolaPhone || planConfig.bancoNumber) && (
+                      <button
+                        type="button"
+                        onClick={() => handleApplyToAllMzPlans(planId)}
+                        className="flex items-center gap-1 px-2.5 py-1.5 bg-orange-100 text-[#F97316] hover:bg-orange-200 rounded-lg text-[10px] font-bold transition-all cursor-pointer"
+                        title="Copiar dados M-Pesa, M-Mola e Banco deste plano para todos os outros planos de Moçambique"
+                      >
+                        <Copy className="w-3 h-3" />
+                        <span>Aplicar estes dados a todos os planos</span>
+                      </button>
+                    )}
                 </div>
-                
+
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                   <div className="md:col-span-2">
-                    <label className="block text-[10px] font-black text-neutral-400 uppercase mb-1.5">Preço Oficial do Plano (MZN)</label>
-                    <input 
-                      type="number" 
-                      value={planConfig.price ?? defaultPrice} 
+                    <label className="block text-[10px] font-black text-neutral-400 uppercase mb-1.5">
+                      Preço Oficial do Plano (MZN)
+                    </label>
+                    <input
+                      type="number"
+                      value={planConfig.price ?? defaultPrice}
                       disabled={true}
                       className="p-2.5 border border-neutral-200 rounded-xl w-full bg-neutral-100 text-neutral-600 font-bold outline-none cursor-not-allowed"
                     />
-                    <p className="text-[10px] text-neutral-400 mt-1">Preço oficial tabelado para Moçambique.</p>
+                    <p className="text-[10px] text-neutral-400 mt-1">
+                      Preço oficial tabelado para Moçambique.
+                    </p>
                   </div>
-                  
+
                   <div className="md:col-span-2 border-t border-neutral-100 pt-4 mt-2">
                     <h5 className="font-black text-[10px] text-neutral-400 uppercase tracking-widest mb-3 flex items-center gap-1.5">
-                      <CreditCard className="w-3.5 h-3.5 text-neutral-400" /> Carteiras Móveis (M-Pesa e M-Mola)
+                      <CreditCard className="w-3.5 h-3.5 text-neutral-400" /> Carteiras Móveis
+                      (M-Pesa e M-Mola)
                     </h5>
                   </div>
-                  
+
                   <div>
-                    <label className="block text-[10px] font-black text-neutral-400 uppercase mb-1">M-Pesa Nome Titular</label>
-                    <input 
-                      type="text" 
-                      value={planConfig.mpesaName || ''} 
-                      disabled={!isEditing} 
+                    <label className="block text-[10px] font-black text-neutral-400 uppercase mb-1">
+                      M-Pesa Nome Titular
+                    </label>
+                    <input
+                      type="text"
+                      value={planConfig.mpesaName || ""}
+                      disabled={!isEditing}
                       onChange={(e) => {
                         const updatedPlan = { ...planConfig, mpesaName: e.target.value };
                         const updatedMZ = {
-                          ...config.MZ, 
-                          [planId]: updatedPlan
+                          ...config.MZ,
+                          [planId]: updatedPlan,
                         };
-                        if (planId === 'bianual') {
+                        if (planId === "bianual") {
                           updatedMZ.bianual = updatedPlan;
                           updatedMZ.dois_anos = updatedPlan;
                         }
                         setConfig({
-                          ...config, 
-                          MZ: updatedMZ
+                          ...config,
+                          MZ: updatedMZ,
                         });
-                      }} 
+                      }}
                       className="p-2.5 border border-neutral-200 rounded-xl w-full bg-neutral-50 disabled:opacity-70 focus:bg-white outline-none"
                       placeholder="Ex: Alisma"
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-black text-neutral-400 uppercase mb-1">M-Pesa Número Celular</label>
-                    <input 
-                      type="text" 
-                      value={planConfig.mpesaPhone || ''} 
-                      disabled={!isEditing} 
+                    <label className="block text-[10px] font-black text-neutral-400 uppercase mb-1">
+                      M-Pesa Número Celular
+                    </label>
+                    <input
+                      type="text"
+                      value={planConfig.mpesaPhone || ""}
+                      disabled={!isEditing}
                       onChange={(e) => {
                         const updatedPlan = { ...planConfig, mpesaPhone: e.target.value };
                         const updatedMZ = {
-                          ...config.MZ, 
-                          [planId]: updatedPlan
+                          ...config.MZ,
+                          [planId]: updatedPlan,
                         };
-                        if (planId === 'bianual') {
+                        if (planId === "bianual") {
                           updatedMZ.bianual = updatedPlan;
                           updatedMZ.dois_anos = updatedPlan;
                         }
                         setConfig({
-                          ...config, 
-                          MZ: updatedMZ
+                          ...config,
+                          MZ: updatedMZ,
                         });
-                      }} 
+                      }}
                       className="p-2.5 border border-neutral-200 rounded-xl w-full bg-neutral-50 disabled:opacity-70 focus:bg-white outline-none"
                       placeholder="Ex: 852846653"
                     />
                   </div>
-                  
+
                   <div>
-                    <label className="block text-[10px] font-black text-neutral-400 uppercase mb-1">M-Mola Nome Titular</label>
-                    <input 
-                      type="text" 
-                      value={planConfig.mmolaName || ''} 
-                      disabled={!isEditing} 
+                    <label className="block text-[10px] font-black text-neutral-400 uppercase mb-1">
+                      M-Mola Nome Titular
+                    </label>
+                    <input
+                      type="text"
+                      value={planConfig.mmolaName || ""}
+                      disabled={!isEditing}
                       onChange={(e) => {
                         const updatedPlan = { ...planConfig, mmolaName: e.target.value };
                         const updatedMZ = {
-                          ...config.MZ, 
-                          [planId]: updatedPlan
+                          ...config.MZ,
+                          [planId]: updatedPlan,
                         };
-                        if (planId === 'bianual') {
+                        if (planId === "bianual") {
                           updatedMZ.bianual = updatedPlan;
                           updatedMZ.dois_anos = updatedPlan;
                         }
                         setConfig({
-                          ...config, 
-                          MZ: updatedMZ
+                          ...config,
+                          MZ: updatedMZ,
                         });
-                      }} 
+                      }}
                       className="p-2.5 border border-neutral-200 rounded-xl w-full bg-neutral-50 disabled:opacity-70 focus:bg-white outline-none"
                       placeholder="Ex: Ducerto Arlindo"
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-black text-neutral-400 uppercase mb-1">M-Mola Número Celular</label>
-                    <input 
-                      type="text" 
-                      value={planConfig.mmolaPhone || ''} 
-                      disabled={!isEditing} 
+                    <label className="block text-[10px] font-black text-neutral-400 uppercase mb-1">
+                      M-Mola Número Celular
+                    </label>
+                    <input
+                      type="text"
+                      value={planConfig.mmolaPhone || ""}
+                      disabled={!isEditing}
                       onChange={(e) => {
                         const updatedPlan = { ...planConfig, mmolaPhone: e.target.value };
                         const updatedMZ = {
-                          ...config.MZ, 
-                          [planId]: updatedPlan
+                          ...config.MZ,
+                          [planId]: updatedPlan,
                         };
-                        if (planId === 'bianual') {
+                        if (planId === "bianual") {
                           updatedMZ.bianual = updatedPlan;
                           updatedMZ.dois_anos = updatedPlan;
                         }
                         setConfig({
-                          ...config, 
-                          MZ: updatedMZ
+                          ...config,
+                          MZ: updatedMZ,
                         });
-                      }} 
+                      }}
                       className="p-2.5 border border-neutral-200 rounded-xl w-full bg-neutral-50 disabled:opacity-70 focus:bg-white outline-none"
                       placeholder="Ex: 878030656"
                     />
@@ -511,56 +577,61 @@ export default function CheckoutSettingsTab() {
 
                   <div className="md:col-span-2 border-t border-neutral-100 pt-4 mt-2">
                     <h5 className="font-black text-[10px] text-neutral-400 uppercase tracking-widest mb-3 flex items-center gap-1.5">
-                      <Landmark className="w-3.5 h-3.5 text-neutral-400" /> Dados de Conta Bancária (IBAN/NIB)
+                      <Landmark className="w-3.5 h-3.5 text-neutral-400" /> Dados de Conta Bancária
+                      (IBAN/NIB)
                     </h5>
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-black text-neutral-400 uppercase mb-1">Banco / Nome do Banco</label>
-                    <input 
-                      type="text" 
-                      value={planConfig.bancoName || ''} 
-                      disabled={!isEditing} 
+                    <label className="block text-[10px] font-black text-neutral-400 uppercase mb-1">
+                      Banco / Nome do Banco
+                    </label>
+                    <input
+                      type="text"
+                      value={planConfig.bancoName || ""}
+                      disabled={!isEditing}
                       onChange={(e) => {
                         const updatedPlan = { ...planConfig, bancoName: e.target.value };
                         const updatedMZ = {
-                          ...config.MZ, 
-                          [planId]: updatedPlan
+                          ...config.MZ,
+                          [planId]: updatedPlan,
                         };
-                        if (planId === 'bianual') {
+                        if (planId === "bianual") {
                           updatedMZ.bianual = updatedPlan;
                           updatedMZ.dois_anos = updatedPlan;
                         }
                         setConfig({
-                          ...config, 
-                          MZ: updatedMZ
+                          ...config,
+                          MZ: updatedMZ,
                         });
-                      }} 
+                      }}
                       className="p-2.5 border border-neutral-200 rounded-xl w-full bg-neutral-50 disabled:opacity-70 focus:bg-white outline-none"
                       placeholder="Ex: BCI / Millenium Bim"
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-black text-neutral-400 uppercase mb-1">NIB ou Número de Conta</label>
-                    <input 
-                      type="text" 
-                      value={planConfig.bancoNumber || ''} 
-                      disabled={!isEditing} 
+                    <label className="block text-[10px] font-black text-neutral-400 uppercase mb-1">
+                      NIB ou Número de Conta
+                    </label>
+                    <input
+                      type="text"
+                      value={planConfig.bancoNumber || ""}
+                      disabled={!isEditing}
                       onChange={(e) => {
                         const updatedPlan = { ...planConfig, bancoNumber: e.target.value };
                         const updatedMZ = {
-                          ...config.MZ, 
-                          [planId]: updatedPlan
+                          ...config.MZ,
+                          [planId]: updatedPlan,
                         };
-                        if (planId === 'bianual') {
+                        if (planId === "bianual") {
                           updatedMZ.bianual = updatedPlan;
                           updatedMZ.dois_anos = updatedPlan;
                         }
                         setConfig({
-                          ...config, 
-                          MZ: updatedMZ
+                          ...config,
+                          MZ: updatedMZ,
                         });
-                      }} 
+                      }}
                       className="p-2.5 border border-neutral-200 rounded-xl w-full bg-neutral-50 disabled:opacity-70 focus:bg-white outline-none"
                       placeholder="Ex: 00080000..."
                     />
@@ -573,7 +644,7 @@ export default function CheckoutSettingsTab() {
       )}
 
       {/* Brasil Checkout Details Card */}
-      {activeCountry === 'BR' && (
+      {activeCountry === "BR" && (
         <div className="space-y-6">
           {/* Quick Setup Help Banner */}
           <div className="bg-orange-50/60 border border-orange-200/80 p-4 rounded-2xl flex items-start gap-3">
@@ -581,17 +652,28 @@ export default function CheckoutSettingsTab() {
             <div className="text-xs text-neutral-700 leading-relaxed">
               <p className="font-bold text-[#F97316]">Configuração Rápida do Pix:</p>
               <p className="text-neutral-500 mt-0.5">
-                Você pode preencher o código Pix e a foto do QR Code no <strong>Plano Trimestral</strong> e clicar em <span className="font-semibold text-neutral-700">"Aplicar este Pix/QR a todos os planos"</span> para que todos os planos do Brasil usem o mesmo pagamento automaticamente, ou personalizar cada plano individualmente.
+                Você pode preencher o código Pix e a foto do QR Code no{" "}
+                <strong>Plano Trimestral</strong> e clicar em{" "}
+                <span className="font-semibold text-neutral-700">
+                  "Aplicar este Pix/QR a todos os planos"
+                </span>{" "}
+                para que todos os planos do Brasil usem o mesmo pagamento automaticamente, ou
+                personalizar cada plano individualmente.
               </p>
             </div>
           </div>
 
           {BR_CANONICAL_PLANS.map(({ id: planId, label }) => {
-            const planConfig = (config?.BR?.[planId] || (planId === 'bianual' ? config?.BR?.dois_anos : null) || DEFAULT_CONFIGS.BR[planId as keyof typeof DEFAULT_CONFIGS.BR] || { price: 0 }) as any;
+            const planConfig = (config?.BR?.[planId] ||
+              (planId === "bianual" ? config?.BR?.dois_anos : null) ||
+              DEFAULT_CONFIGS.BR[planId as keyof typeof DEFAULT_CONFIGS.BR] || { price: 0 }) as any;
             const isOptimizingThis = optimizingPlan === planId;
 
             return (
-              <div key={planId} className="bg-white p-6 rounded-3xl border border-neutral-100 shadow-xs">
+              <div
+                key={planId}
+                className="bg-white p-6 rounded-3xl border border-neutral-100 shadow-xs"
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                   <h4 className="font-black text-xs text-[#F97316] uppercase tracking-widest flex items-center space-x-1.5">
                     <span className="w-2 h-2 rounded-full bg-[#F97316]"></span>
@@ -612,57 +694,61 @@ export default function CheckoutSettingsTab() {
                     </button>
                   )}
                 </div>
-                
+
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                   <div>
-                    <label className="block text-[10px] font-black text-neutral-400 uppercase mb-1.5">Preço Exato do Plano (BRL)</label>
-                    <input 
-                      type="number" 
+                    <label className="block text-[10px] font-black text-neutral-400 uppercase mb-1.5">
+                      Preço Exato do Plano (BRL)
+                    </label>
+                    <input
+                      type="number"
                       step="0.01"
-                      value={planConfig.price ?? ''} 
-                      disabled={!isEditing} 
+                      value={planConfig.price ?? ""}
+                      disabled={!isEditing}
                       onChange={(e) => {
                         const newPrice = Number(e.target.value);
                         const updatedPlan = { ...planConfig, price: newPrice };
                         const updatedBR = {
-                          ...config.BR, 
-                          [planId]: updatedPlan
+                          ...config.BR,
+                          [planId]: updatedPlan,
                         };
-                        if (planId === 'bianual') {
+                        if (planId === "bianual") {
                           updatedBR.bianual = updatedPlan;
                           updatedBR.dois_anos = updatedPlan;
                         }
                         setConfig({
-                          ...config, 
-                          BR: updatedBR
+                          ...config,
+                          BR: updatedBR,
                         });
-                      }} 
+                      }}
                       className="p-2.5 border border-neutral-200 rounded-xl w-full bg-neutral-50 disabled:opacity-70 font-bold focus:bg-white outline-none"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-black text-neutral-400 uppercase mb-1.5">Código Pix Copia e Cola / Chave Pix</label>
-                    <input 
-                      type="text" 
-                      value={planConfig.pixKey || ''} 
-                      disabled={!isEditing} 
+                    <label className="block text-[10px] font-black text-neutral-400 uppercase mb-1.5">
+                      Código Pix Copia e Cola / Chave Pix
+                    </label>
+                    <input
+                      type="text"
+                      value={planConfig.pixKey || ""}
+                      disabled={!isEditing}
                       onChange={(e) => {
                         const newKey = e.target.value;
                         const updatedPlan = { ...planConfig, pixKey: newKey };
                         const updatedBR = {
-                          ...config.BR, 
-                          [planId]: updatedPlan
+                          ...config.BR,
+                          [planId]: updatedPlan,
                         };
-                        if (planId === 'bianual') {
+                        if (planId === "bianual") {
                           updatedBR.bianual = updatedPlan;
                           updatedBR.dois_anos = updatedPlan;
                         }
                         setConfig({
-                          ...config, 
-                          BR: updatedBR
+                          ...config,
+                          BR: updatedBR,
                         });
-                      }} 
+                      }}
                       className="p-2.5 border border-neutral-200 rounded-xl w-full bg-neutral-50 disabled:opacity-70 focus:bg-white outline-none font-mono text-[11px]"
                       placeholder="Ex: 00020126580014br.gov.bcb.pix... ou email/telefone"
                     />
@@ -672,27 +758,32 @@ export default function CheckoutSettingsTab() {
                     <h5 className="font-black text-[10px] text-neutral-400 uppercase tracking-widest mb-3 flex items-center gap-1.5">
                       <QrCode className="w-3.5 h-3.5 text-neutral-400" /> Imagem do QR Code Pix
                     </h5>
-                    
+
                     <div className="flex items-center space-x-4">
                       {planConfig.qrCode && (
                         <div className="relative group w-24 h-24 rounded-2xl overflow-hidden border border-neutral-200 flex-shrink-0 bg-white p-1 shadow-xs">
-                          <img src={planConfig.qrCode} alt="PIX QR" className="w-full h-full object-contain" referrerPolicy="no-referrer" />
+                          <img
+                            src={planConfig.qrCode}
+                            alt="PIX QR"
+                            className="w-full h-full object-contain"
+                            referrerPolicy="no-referrer"
+                          />
                           {isEditing && (
-                            <button 
+                            <button
                               type="button"
                               onClick={() => {
                                 const updatedPlan = { ...planConfig, qrCode: "" };
                                 const updatedBR = {
-                                  ...config.BR, 
-                                  [planId]: updatedPlan
+                                  ...config.BR,
+                                  [planId]: updatedPlan,
                                 };
-                                if (planId === 'bianual') {
+                                if (planId === "bianual") {
                                   updatedBR.bianual = updatedPlan;
                                   updatedBR.dois_anos = updatedPlan;
                                 }
                                 setConfig({
-                                  ...config, 
-                                  BR: updatedBR
+                                  ...config,
+                                  BR: updatedBR,
                                 });
                               }}
                               className="absolute inset-0 bg-black/60 text-white flex items-center justify-center text-[10px] font-bold opacity-0 group-hover:opacity-100 transition-all cursor-pointer rounded-2xl"
@@ -702,7 +793,7 @@ export default function CheckoutSettingsTab() {
                           )}
                         </div>
                       )}
-                      
+
                       {isEditing && (
                         <label className="flex-1 flex flex-col items-center justify-center border-2 border-dashed border-neutral-200 hover:border-[#F97316] hover:bg-orange-50/20 rounded-2xl p-4 cursor-pointer text-center transition-all bg-neutral-50/50">
                           {isOptimizingThis ? (
@@ -712,16 +803,20 @@ export default function CheckoutSettingsTab() {
                           ) : (
                             <>
                               <span className="text-[10px] font-black text-[#F97316] uppercase">
-                                {planConfig.qrCode ? 'Substituir Imagem do QR Code' : 'Selecionar Imagem do QR Code'}
+                                {planConfig.qrCode
+                                  ? "Substituir Imagem do QR Code"
+                                  : "Selecionar Imagem do QR Code"}
                               </span>
-                              <span className="text-[9px] text-neutral-400 mt-1">PNG, JPG ou JPEG (otimização automática para leitura bancária)</span>
+                              <span className="text-[9px] text-neutral-400 mt-1">
+                                PNG, JPG ou JPEG (otimização automática para leitura bancária)
+                              </span>
                             </>
                           )}
-                          <input 
-                            type="file" 
-                            accept="image/*" 
+                          <input
+                            type="file"
+                            accept="image/*"
                             disabled={isOptimizingThis}
-                            className="hidden" 
+                            className="hidden"
                             onChange={(e) => {
                               if (e.target.files && e.target.files[0]) {
                                 handleQrUpload(planId as any, e.target.files[0]);
@@ -757,7 +852,9 @@ export default function CheckoutSettingsTab() {
           </div>
 
           <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold bg-neutral-100 text-neutral-700 border border-neutral-200 self-start sm:self-auto">
-            {crossBorderConfig.crossBorderCommissionsEnabled ? 'Comissões Globais Ativas' : 'Comissões Internacionais Bloqueadas'}
+            {crossBorderConfig.crossBorderCommissionsEnabled
+              ? "Comissões Globais Ativas"
+              : "Comissões Internacionais Bloqueadas"}
           </span>
         </div>
 
@@ -775,7 +872,8 @@ export default function CheckoutSettingsTab() {
               </span>
             </div>
             <p className="text-[11px] text-neutral-500 leading-relaxed">
-              Convite registado normalmente com comissão padrão (50% na 1ª assinatura e 20% nas renovações em Meticais).
+              Convite registado normalmente com comissão padrão (50% na 1ª assinatura e 20% nas
+              renovações em Meticais).
             </p>
           </div>
 
@@ -791,7 +889,8 @@ export default function CheckoutSettingsTab() {
               </span>
             </div>
             <p className="text-[11px] text-neutral-500 leading-relaxed">
-              Convite registado normalmente com comissão padrão (50% na 1ª assinatura e 20% nas renovações em Reais).
+              Convite registado normalmente com comissão padrão (50% na 1ª assinatura e 20% nas
+              renovações em Reais).
             </p>
           </div>
 
@@ -807,7 +906,8 @@ export default function CheckoutSettingsTab() {
               </span>
             </div>
             <p className="text-[11px] text-neutral-500 leading-relaxed">
-              Convite é registado e visível no painel do parceiro moçambicano, com status <strong>"Sem comissão — país diferente"</strong> (sem conversão cambial).
+              Convite é registado e visível no painel do parceiro moçambicano, com status{" "}
+              <strong>"Sem comissão — país diferente"</strong> (sem conversão cambial).
             </p>
           </div>
 
@@ -823,7 +923,8 @@ export default function CheckoutSettingsTab() {
               </span>
             </div>
             <p className="text-[11px] text-neutral-500 leading-relaxed">
-              Convite é registado e visível no painel do parceiro brasileiro, com status <strong>"Sem comissão — país diferente"</strong> (sem conversão cambial).
+              Convite é registado e visível no painel do parceiro brasileiro, com status{" "}
+              <strong>"Sem comissão — país diferente"</strong> (sem conversão cambial).
             </p>
           </div>
         </div>
@@ -831,9 +932,12 @@ export default function CheckoutSettingsTab() {
         {/* Future readiness configuration */}
         <div className="pt-2 border-t border-neutral-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="text-xs text-neutral-600">
-            <span className="font-bold text-neutral-800 block">Configuração Administrativa Futura:</span>
+            <span className="font-bold text-neutral-800 block">
+              Configuração Administrativa Futura:
+            </span>
             <p className="text-[11px] text-neutral-500">
-              O motor de processamento está estruturado para permitir comissões internacionais no futuro caso o administrador queira ativá-las.
+              O motor de processamento está estruturado para permitir comissões internacionais no
+              futuro caso o administrador queira ativá-las.
             </p>
           </div>
 
@@ -843,10 +947,12 @@ export default function CheckoutSettingsTab() {
                 type="checkbox"
                 disabled={!isEditing}
                 checked={crossBorderConfig.crossBorderCommissionsEnabled}
-                onChange={(e) => setCrossBorderConfig({
-                  ...crossBorderConfig,
-                  crossBorderCommissionsEnabled: e.target.checked
-                })}
+                onChange={(e) =>
+                  setCrossBorderConfig({
+                    ...crossBorderConfig,
+                    crossBorderCommissionsEnabled: e.target.checked,
+                  })
+                }
                 className="w-4 h-4 rounded text-[#F97316] focus:ring-[#F97316] border-neutral-300 disabled:opacity-50"
               />
               <span>Ativar comissões entre países diferentes</span>

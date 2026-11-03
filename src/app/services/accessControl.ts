@@ -1,21 +1,21 @@
-import { User } from '../types';
-import { isAdmin } from './subscriptionService';
-import { getSubscriptionDetails } from './subscriptionUtils';
-import { triggerProcessing } from '../lib/processing';
+import { User } from "../types";
+import { isAdmin } from "./subscriptionService";
+import { getSubscriptionDetails } from "./subscriptionUtils";
+import { triggerProcessing } from "../lib/processing";
 
-export type FeatureType = 
-  | 'view_dashboard'
-  | 'view_partner_program'
-  | 'view_support'
-  | 'view_history'
-  | 'view_settings'
-  | 'switch_banca'
-  | 'create_sale'
-  | 'edit_stock'
-  | 'create_debt'
-  | 'create_expense'
-  | 'manage_team_paid'
-  | 'export_reports';
+export type FeatureType =
+  | "view_dashboard"
+  | "view_partner_program"
+  | "view_support"
+  | "view_history"
+  | "view_settings"
+  | "switch_banca"
+  | "create_sale"
+  | "edit_stock"
+  | "create_debt"
+  | "create_expense"
+  | "manage_team_paid"
+  | "export_reports";
 
 /**
  * Checks if the user has active commercial access (active subscription or admin).
@@ -25,7 +25,7 @@ export type FeatureType =
 export function hasCommercialAccess(
   user: User | null | undefined,
   isOwner = true,
-  bancaHasActivePlan = false
+  bancaHasActivePlan = false,
 ): boolean {
   if (!user) return false;
   if (user.blocked) return false;
@@ -58,21 +58,25 @@ export function getCancellationNotice(user: User | null | undefined): {
   cancelledBy: string | null;
 } {
   if (!user || isAdmin(user)) {
-    return { isCancelled: false, reason: '', cancelledAt: null, cancelledBy: null };
+    return { isCancelled: false, reason: "", cancelledAt: null, cancelledBy: null };
   }
-  const status = String(user.subscriptionStatus || '').trim().toLowerCase();
-  const isCancelled = 
-    status === 'cancelled' || 
-    status === 'canceled' || 
-    status === 'rejected' || 
-    status === 'rejeitado' || 
+  const status = String(user.subscriptionStatus || "")
+    .trim()
+    .toLowerCase();
+  const isCancelled =
+    status === "cancelled" ||
+    status === "canceled" ||
+    status === "rejected" ||
+    status === "rejeitado" ||
     Boolean(user.isCancelled) === true;
 
   return {
     isCancelled,
-    reason: isCancelled ? (user.lastCancellationReason || 'Cancelamento administrativo da assinatura.') : '',
-    cancelledAt: isCancelled ? (user.lastCancelledAt || null) : null,
-    cancelledBy: isCancelled ? (user.lastCancelledByAdmin || null) : null
+    reason: isCancelled
+      ? user.lastCancellationReason || "Cancelamento administrativo da assinatura."
+      : "",
+    cancelledAt: isCancelled ? user.lastCancelledAt || null : null,
+    cancelledBy: isCancelled ? user.lastCancelledByAdmin || null : null,
   };
 }
 
@@ -84,23 +88,27 @@ export function assertCommercialAccess(
   user: User | null | undefined,
   isOwner = true,
   bancaHasActivePlan = false,
-  operationName = 'Esta operação'
+  operationName = "Esta operação",
 ): void {
   if (!user) {
-    throw new Error('Sessão de utilizador não encontrada. Por favor inicie sessão.');
+    throw new Error("Sessão de utilizador não encontrada. Por favor inicie sessão.");
   }
   if (user.blocked) {
-    throw new Error(`Conta suspensa: ${user.blockedReason || 'Consulte o suporte para mais informações.'}`);
+    throw new Error(
+      `Conta suspensa: ${user.blockedReason || "Consulte o suporte para mais informações."}`,
+    );
   }
 
   const cancelNotice = getCancellationNotice(user);
   if (cancelNotice.isCancelled) {
-    throw new Error(`A sua assinatura foi cancelada pelo administrador. Motivo: ${cancelNotice.reason}. ${operationName} requer uma assinatura ativa.`);
+    throw new Error(
+      `A sua assinatura foi cancelada pelo administrador. Motivo: ${cancelNotice.reason}. ${operationName} requer uma assinatura ativa.`,
+    );
   }
 
   if (!hasCommercialAccess(user, isOwner, bancaHasActivePlan)) {
     const msg = !isOwner
-      ? 'O proprietário desta banca necessita de ter uma assinatura ativa para autorizar esta operação.'
+      ? "O proprietário desta banca necessita de ter uma assinatura ativa para autorizar esta operação."
       : `${operationName} requer um plano ativo no Minha Banca.`;
     throw new Error(msg);
   }
@@ -113,9 +121,9 @@ export function assertCommercialAccess(
 export function checkCommercialFeatureAccess(
   user: User | null | undefined,
   onViewPlans?: () => void,
-  customMessage = 'Ative um plano para utilizar esta função.',
+  customMessage = "Ative um plano para utilizar esta função.",
   isOwner = true,
-  bancaHasActivePlan = false
+  bancaHasActivePlan = false,
 ): boolean {
   if (hasCommercialAccess(user, isOwner, bancaHasActivePlan)) {
     return true;
@@ -127,10 +135,10 @@ export function checkCommercialFeatureAccess(
   if (cancelNotice.isCancelled) {
     msg = `A sua assinatura foi cancelada pelo administrador: ${cancelNotice.reason}. Ative um plano para continuar.`;
   } else if (!isOwner) {
-    msg = 'O proprietário desta banca precisa de ter um plano ativo para realizar esta operação.';
+    msg = "O proprietário desta banca precisa de ter um plano ativo para realizar esta operação.";
   }
 
-  triggerProcessing(msg, 4000, 'warning');
+  triggerProcessing(msg, 4000, "warning");
   if (isOwner && onViewPlans) {
     onViewPlans();
   }
@@ -142,12 +150,12 @@ export function checkCommercialFeatureAccess(
  */
 export function isFreeFeature(feature: FeatureType): boolean {
   switch (feature) {
-    case 'view_dashboard':
-    case 'view_partner_program':
-    case 'view_support':
-    case 'view_history':
-    case 'view_settings':
-    case 'switch_banca':
+    case "view_dashboard":
+    case "view_partner_program":
+    case "view_support":
+    case "view_history":
+    case "view_settings":
+    case "switch_banca":
       return true;
     default:
       return false;
@@ -160,7 +168,7 @@ export function isFreeFeature(feature: FeatureType): boolean {
 export function checkPlanHasActiveSubscription(
   user: User | null | undefined,
   bancaHasActivePlan = false,
-  isOwner = true
+  isOwner = true,
 ): boolean {
   if (!user) return false;
   if (isAdmin(user)) return true;
@@ -174,7 +182,7 @@ export function checkPlanHasActiveSubscription(
 
 export interface OperationValidationResult {
   allowed: boolean;
-  reason?: 'cancelled' | 'limit_reached' | 'unauthorized' | 'suspended';
+  reason?: "cancelled" | "limit_reached" | "unauthorized" | "suspended";
   message: string;
 }
 
@@ -184,88 +192,100 @@ export interface OperationValidationResult {
  */
 export function validateAccountOperation(
   user: User | null | undefined,
-  operation: 'create_product' | 'create_sale' | 'create_debt',
+  operation: "create_product" | "create_sale" | "create_debt",
   currentCount: number,
   isOwner = true,
   bancaHasActivePlan = false,
-  ownerCancellationReason?: string
+  ownerCancellationReason?: string,
 ): OperationValidationResult {
   if (!user) {
     return {
       allowed: false,
-      reason: 'unauthorized',
-      message: 'Sessão não encontrada. Por favor inicie sessão.'
+      reason: "unauthorized",
+      message: "Sessão não encontrada. Por favor inicie sessão.",
     };
   }
 
   if (user.blocked) {
     return {
       allowed: false,
-      reason: 'suspended',
-      message: `Conta suspensa: ${user.blockedReason || 'Consulte o suporte para regularizar a sua conta.'}`
+      reason: "suspended",
+      message: `Conta suspensa: ${user.blockedReason || "Consulte o suporte para regularizar a sua conta."}`,
     };
   }
 
   if (isAdmin(user)) {
-    return { allowed: true, message: 'Autorizado (Admin)' };
+    return { allowed: true, message: "Autorizado (Admin)" };
   }
 
-  const opLabel = operation === 'create_product'
-    ? 'cadastrar novos produtos'
-    : (operation === 'create_sale' ? 'realizar novas vendas' : 'registrar novas dívidas');
+  const opLabel =
+    operation === "create_product"
+      ? "cadastrar novos produtos"
+      : operation === "create_sale"
+        ? "realizar novas vendas"
+        : "registrar novas dívidas";
 
   const cancelNotice = getCancellationNotice(user);
   if (cancelNotice.isCancelled || Boolean(user.isCancelled)) {
     return {
       allowed: false,
-      reason: 'cancelled',
-      message: `A sua assinatura foi cancelada pelo administrador (Motivo: ${cancelNotice.reason}). É necessário regularizar ou ativar a sua conta para ${opLabel}.`
+      reason: "cancelled",
+      message: `A sua assinatura foi cancelada pelo administrador (Motivo: ${cancelNotice.reason}). É necessário regularizar ou ativar a sua conta para ${opLabel}.`,
     };
   }
 
   if (!isOwner && ownerCancellationReason) {
     return {
       allowed: false,
-      reason: 'cancelled',
-      message: `A assinatura do proprietário desta banca foi cancelada pelo administrador (Motivo: ${ownerCancellationReason}). É necessário que o proprietário regularize ou ative a conta para ${opLabel}.`
+      reason: "cancelled",
+      message: `A assinatura do proprietário desta banca foi cancelada pelo administrador (Motivo: ${ownerCancellationReason}). É necessário que o proprietário regularize ou ative a conta para ${opLabel}.`,
     };
   }
 
   const hasActivePlan = checkPlanHasActiveSubscription(user, bancaHasActivePlan, isOwner);
   if (!hasActivePlan) {
-    if (operation === 'create_product' && currentCount >= 2) {
+    if (operation === "create_product" && currentCount >= 2) {
       return {
         allowed: false,
-        reason: 'limit_reached',
-        message: 'Contas sem plano ativo só podem cadastrar no máximo 2 produtos. Ative um plano para cadastrar mais produtos.'
+        reason: "limit_reached",
+        message:
+          "Contas sem plano ativo só podem cadastrar no máximo 2 produtos. Ative um plano para cadastrar mais produtos.",
       };
     }
-    if (operation === 'create_sale' && currentCount >= 5) {
+    if (operation === "create_sale" && currentCount >= 5) {
       return {
         allowed: false,
-        reason: 'limit_reached',
-        message: 'Contas sem plano ativo só podem realizar no máximo 5 vendas. Ative um plano para continuar a vender.'
+        reason: "limit_reached",
+        message:
+          "Contas sem plano ativo só podem realizar no máximo 5 vendas. Ative um plano para continuar a vender.",
       };
     }
-    if (operation === 'create_debt' && currentCount >= 2) {
+    if (operation === "create_debt" && currentCount >= 2) {
       return {
         allowed: false,
-        reason: 'limit_reached',
-        message: 'Contas sem plano ativo só podem registrar no máximo 2 dívidas. Ative um plano para registrar mais dívidas.'
+        reason: "limit_reached",
+        message:
+          "Contas sem plano ativo só podem registrar no máximo 2 dívidas. Ative um plano para registrar mais dívidas.",
       };
     }
   }
 
-  return { allowed: true, message: 'Autorizado' };
+  return { allowed: true, message: "Autorizado" };
 }
 
 export function assertCanCreateProduct(
   user: User | null | undefined,
   currentCount: number,
   isOwner = true,
-  bancaHasActivePlan = false
+  bancaHasActivePlan = false,
 ): void {
-  const result = validateAccountOperation(user, 'create_product', currentCount, isOwner, bancaHasActivePlan);
+  const result = validateAccountOperation(
+    user,
+    "create_product",
+    currentCount,
+    isOwner,
+    bancaHasActivePlan,
+  );
   if (!result.allowed) {
     throw new Error(result.message);
   }
@@ -275,9 +295,15 @@ export function assertCanCreateSale(
   user: User | null | undefined,
   currentCount: number,
   isOwner = true,
-  bancaHasActivePlan = false
+  bancaHasActivePlan = false,
 ): void {
-  const result = validateAccountOperation(user, 'create_sale', currentCount, isOwner, bancaHasActivePlan);
+  const result = validateAccountOperation(
+    user,
+    "create_sale",
+    currentCount,
+    isOwner,
+    bancaHasActivePlan,
+  );
   if (!result.allowed) {
     throw new Error(result.message);
   }
@@ -287,11 +313,16 @@ export function assertCanCreateDebt(
   user: User | null | undefined,
   currentCount: number,
   isOwner = true,
-  bancaHasActivePlan = false
+  bancaHasActivePlan = false,
 ): void {
-  const result = validateAccountOperation(user, 'create_debt', currentCount, isOwner, bancaHasActivePlan);
+  const result = validateAccountOperation(
+    user,
+    "create_debt",
+    currentCount,
+    isOwner,
+    bancaHasActivePlan,
+  );
   if (!result.allowed) {
     throw new Error(result.message);
   }
 }
-

@@ -1,22 +1,22 @@
-import { User } from '../types';
-import { 
-  getSubscriptionDetails, 
-  getCountryPlans, 
-  getPlanDetails
-} from '../services/subscriptionUtils';
-import { isAdmin } from '../services/subscriptionService';
-import { getCancellationNotice } from '../services/accessControl';
-import { formatCurrencyWithSymbol } from '../lib/country';
-import { safeParseDate, safeFormatDate } from '../lib/dateUtils';
-import { 
-  CheckCircle, 
-  Clock, 
-  Store, 
-  Users, 
-  Sparkles, 
+import { User } from "../types";
+import {
+  getSubscriptionDetails,
+  getCountryPlans,
+  getPlanDetails,
+} from "../services/subscriptionUtils";
+import { isAdmin } from "../services/subscriptionService";
+import { getCancellationNotice } from "../services/accessControl";
+import { formatCurrencyWithSymbol } from "../lib/country";
+import { safeParseDate, safeFormatDate } from "../lib/dateUtils";
+import {
+  CheckCircle,
+  Clock,
+  Store,
+  Users,
+  Sparkles,
   ArrowRight,
-  AlertTriangle
-} from 'lucide-react';
+  AlertTriangle,
+} from "lucide-react";
 
 interface PlanSubscriptionSectionProps {
   user: User;
@@ -24,13 +24,18 @@ interface PlanSubscriptionSectionProps {
   compact?: boolean;
 }
 
-export default function PlanSubscriptionSection({ user, onSelectPlan }: PlanSubscriptionSectionProps) {
-  const country = user.country || 'MZ';
+export default function PlanSubscriptionSection({
+  user,
+  onSelectPlan,
+}: PlanSubscriptionSectionProps) {
+  const country = user.country || "MZ";
   const subDetails = getSubscriptionDetails(user);
   const isActive = subDetails.isActive;
   const expDate = safeParseDate(user.subscriptionExpiresAt);
   const startDate = safeParseDate(user.subscriptionStartedAt);
-  const daysRemaining = expDate ? Math.ceil((expDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24)) : 0;
+  const daysRemaining = expDate
+    ? Math.ceil((expDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+    : 0;
   const hasEverHadPlan = Boolean(user.subscriptionExpiresAt || user.subscriptionPlan);
 
   const availablePlans = getCountryPlans(country);
@@ -47,14 +52,18 @@ export default function PlanSubscriptionSection({ user, onSelectPlan }: PlanSubs
             </span>
             <div className="flex items-center space-x-2.5">
               <h3 className="text-lg font-black text-neutral-900">
-                {currentPlanId ? getPlanDetails(currentPlanId).name : (isAdmin(user) ? 'Administrador' : 'Nenhum Plano Ativo')}
+                {currentPlanId
+                  ? getPlanDetails(currentPlanId).name
+                  : isAdmin(user)
+                    ? "Administrador"
+                    : "Nenhum Plano Ativo"}
               </h3>
               {!isAdmin(user) && getCancellationNotice(user).isCancelled ? (
                 <span className="px-2.5 py-0.5 bg-red-100 text-red-800 text-[10px] font-black uppercase rounded-full border border-red-200 flex items-center gap-1 font-bold">
                   <span className="w-1.5 h-1.5 rounded-full bg-red-600"></span>
                   Cancelada
                 </span>
-              ) : (isActive || isAdmin(user)) ? (
+              ) : isActive || isAdmin(user) ? (
                 <span className="px-2.5 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase rounded-full border border-emerald-200 flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span>
                   Ativo
@@ -74,11 +83,11 @@ export default function PlanSubscriptionSection({ user, onSelectPlan }: PlanSubs
           <div className="flex items-center space-x-2">
             <button
               type="button"
-              onClick={() => onSelectPlan(currentPlanId || 'anual')}
+              onClick={() => onSelectPlan(currentPlanId || "anual")}
               className="px-4 py-2 bg-[#F97316] hover:bg-[#EA580C] text-white rounded-xl text-xs font-black uppercase transition-all shadow-sm shadow-orange-500/20 active:scale-95 flex items-center space-x-1.5 cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5 text-orange-200" />
-              <span>{isActive ? 'Renovar / Upgrade' : 'Ativar Plano Agora'}</span>
+              <span>{isActive ? "Renovar / Upgrade" : "Ativar Plano Agora"}</span>
             </button>
           </div>
         </div>
@@ -86,23 +95,41 @@ export default function PlanSubscriptionSection({ user, onSelectPlan }: PlanSubs
         {/* DETAILS GRID */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 text-xs">
           <div>
-            <span className="text-[10px] text-neutral-400 font-bold uppercase block mb-0.5">Início da Assinatura</span>
-            <span className="font-bold text-neutral-800">{safeFormatDate(startDate, 'pt-PT') || '--'}</span>
-          </div>
-          <div>
-            <span className="text-[10px] text-neutral-400 font-bold uppercase block mb-0.5">Data de Expiração</span>
-            <span className="font-bold text-neutral-800">{safeFormatDate(expDate, 'pt-PT') || '--'}</span>
-          </div>
-          <div>
-            <span className="text-[10px] text-neutral-400 font-bold uppercase block mb-0.5">Estado do Acesso</span>
-            <span className={`font-black ${isActive ? 'text-emerald-700' : 'text-neutral-500'}`}>
-              {isActive && expDate ? `Ativo até ${safeFormatDate(expDate, 'pt-PT')}` : hasEverHadPlan ? 'Acesso suspenso' : 'Sem plano ativo'}
+            <span className="text-[10px] text-neutral-400 font-bold uppercase block mb-0.5">
+              Início da Assinatura
+            </span>
+            <span className="font-bold text-neutral-800">
+              {safeFormatDate(startDate, "pt-PT") || "--"}
             </span>
           </div>
           <div>
-            <span className="text-[10px] text-neutral-400 font-bold uppercase block mb-0.5">Dias Restantes</span>
-            <span className={`font-black uppercase ${daysRemaining > 0 && daysRemaining <= 7 ? 'text-red-600' : daysRemaining > 7 ? 'text-orange-600' : 'text-neutral-400'}`}>
-              {daysRemaining > 0 ? `${daysRemaining} dia${daysRemaining !== 1 ? 's' : ''}` : '--'}
+            <span className="text-[10px] text-neutral-400 font-bold uppercase block mb-0.5">
+              Data de Expiração
+            </span>
+            <span className="font-bold text-neutral-800">
+              {safeFormatDate(expDate, "pt-PT") || "--"}
+            </span>
+          </div>
+          <div>
+            <span className="text-[10px] text-neutral-400 font-bold uppercase block mb-0.5">
+              Estado do Acesso
+            </span>
+            <span className={`font-black ${isActive ? "text-emerald-700" : "text-neutral-500"}`}>
+              {isActive && expDate
+                ? `Ativo até ${safeFormatDate(expDate, "pt-PT")}`
+                : hasEverHadPlan
+                  ? "Acesso suspenso"
+                  : "Sem plano ativo"}
+            </span>
+          </div>
+          <div>
+            <span className="text-[10px] text-neutral-400 font-bold uppercase block mb-0.5">
+              Dias Restantes
+            </span>
+            <span
+              className={`font-black uppercase ${daysRemaining > 0 && daysRemaining <= 7 ? "text-red-600" : daysRemaining > 7 ? "text-orange-600" : "text-neutral-400"}`}
+            >
+              {daysRemaining > 0 ? `${daysRemaining} dia${daysRemaining !== 1 ? "s" : ""}` : "--"}
             </span>
           </div>
         </div>
@@ -113,11 +140,12 @@ export default function PlanSubscriptionSection({ user, onSelectPlan }: PlanSubs
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
             <div className="flex-1">
               <p className="font-bold">
-                Seu plano termina em {daysRemaining} dia{daysRemaining !== 1 ? 's' : ''}. Renove agora para continuar a utilizar todas as funções sem interrupções.
+                Seu plano termina em {daysRemaining} dia{daysRemaining !== 1 ? "s" : ""}. Renove
+                agora para continuar a utilizar todas as funções sem interrupções.
               </p>
             </div>
             <button
-              onClick={() => onSelectPlan(currentPlanId || 'anual')}
+              onClick={() => onSelectPlan(currentPlanId || "anual")}
               className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-[10px] font-black uppercase cursor-pointer shrink-0"
             >
               Renovar
@@ -133,17 +161,23 @@ export default function PlanSubscriptionSection({ user, onSelectPlan }: PlanSubs
               <span>A sua assinatura foi cancelada pelo administrador.</span>
             </div>
             <div className="bg-white/90 p-3 rounded-xl border border-red-100 text-neutral-800 space-y-1">
-              <strong className="text-[10px] uppercase font-bold text-neutral-400 block">Motivo:</strong>
+              <strong className="text-[10px] uppercase font-bold text-neutral-400 block">
+                Motivo:
+              </strong>
               <p className="font-semibold text-xs leading-relaxed">
-                {getCancellationNotice(user).reason || user.lastCancellationReason || "Não foi possível confirmar o recebimento do pagamento correspondente a esta assinatura. Por esse motivo, a assinatura foi cancelada."}
+                {getCancellationNotice(user).reason ||
+                  user.lastCancellationReason ||
+                  "Não foi possível confirmar o recebimento do pagamento correspondente a esta assinatura. Por esse motivo, a assinatura foi cancelada."}
               </p>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-neutral-500">
               {user.lastCancelledAt && (
-                <span className="font-mono text-[10px]">Data: {safeFormatDate(user.lastCancelledAt, 'pt-PT')}</span>
+                <span className="font-mono text-[10px]">
+                  Data: {safeFormatDate(user.lastCancelledAt, "pt-PT")}
+                </span>
               )}
               <button
-                onClick={() => onSelectPlan(currentPlanId || 'anual')}
+                onClick={() => onSelectPlan(currentPlanId || "anual")}
                 className="px-4 py-2 bg-[#F97316] hover:bg-[#EA580C] text-white rounded-xl text-xs font-black uppercase tracking-wider cursor-pointer transition-all shadow-sm"
               >
                 Contratar Novo Plano
@@ -152,14 +186,18 @@ export default function PlanSubscriptionSection({ user, onSelectPlan }: PlanSubs
           </div>
         )}
 
-        {!isActive && !isAdmin(user) && !hasEverHadPlan && !getCancellationNotice(user).isCancelled && (
-          <div className="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-xl flex items-center space-x-3 text-blue-900 text-xs">
-            <Clock className="w-4 h-4 text-blue-600 shrink-0" />
-            <p className="font-medium">
-              Sua conta não possui plano activo. Active um plano para utilizar todas as funções comerciais e gerir as suas bancas.
-            </p>
-          </div>
-        )}
+        {!isActive &&
+          !isAdmin(user) &&
+          !hasEverHadPlan &&
+          !getCancellationNotice(user).isCancelled && (
+            <div className="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-xl flex items-center space-x-3 text-blue-900 text-xs">
+              <Clock className="w-4 h-4 text-blue-600 shrink-0" />
+              <p className="font-medium">
+                Sua conta não possui plano activo. Active um plano para utilizar todas as funções
+                comerciais e gerir as suas bancas.
+              </p>
+            </div>
+          )}
       </div>
 
       {/* 2. AVAILABLE PLANS AREA */}
@@ -167,10 +205,11 @@ export default function PlanSubscriptionSection({ user, onSelectPlan }: PlanSubs
         <div className="mb-4 flex items-center justify-between">
           <div>
             <h4 className="text-base font-black text-neutral-900">
-              Planos e Assinaturas Disponíveis ({country === 'BR' ? 'Brasil 🇧🇷' : 'Moçambique 🇲🇿'})
+              Planos e Assinaturas Disponíveis ({country === "BR" ? "Brasil 🇧🇷" : "Moçambique 🇲🇿"})
             </h4>
             <p className="text-xs text-neutral-500 mt-0.5">
-              Escolha a duração ideal para a sua banca. Todos os planos dão acesso completo ao sistema.
+              Escolha a duração ideal para a sua banca. Todos os planos dão acesso completo ao
+              sistema.
             </p>
           </div>
         </div>
@@ -184,15 +223,17 @@ export default function PlanSubscriptionSection({ user, onSelectPlan }: PlanSubs
               <div
                 key={plan.id}
                 className={`bg-white rounded-2xl p-5 border transition-all flex flex-col justify-between relative shadow-xs hover:shadow-md ${
-                  isHighlighted 
-                    ? 'border-2 border-[#F97316] ring-1 ring-[#F97316]/20' 
+                  isHighlighted
+                    ? "border-2 border-[#F97316] ring-1 ring-[#F97316]/20"
                     : isCurrent
-                      ? 'border-2 border-emerald-500 bg-emerald-50/20'
-                      : 'border-neutral-200 hover:border-neutral-300'
+                      ? "border-2 border-emerald-500 bg-emerald-50/20"
+                      : "border-neutral-200 hover:border-neutral-300"
                 }`}
               >
                 {plan.highlightBadge && (
-                  <div className={`absolute -top-3 right-4 ${plan.highlightBadgeClass || 'bg-[#F97316] text-white'} text-[9px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full shadow-xs`}>
+                  <div
+                    className={`absolute -top-3 right-4 ${plan.highlightBadgeClass || "bg-[#F97316] text-white"} text-[9px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full shadow-xs`}
+                  >
                     {plan.highlightBadge}
                   </div>
                 )}
@@ -228,11 +269,19 @@ export default function PlanSubscriptionSection({ user, onSelectPlan }: PlanSubs
                   <ul className="space-y-2 my-3 text-xs text-neutral-700">
                     <li className="flex items-center space-x-2 font-medium">
                       <Store className="w-3.5 h-3.5 text-[#F97316] shrink-0" />
-                      <span>{plan.maxBancas === 1 ? '1 Banca de Vendas' : `Até ${plan.maxBancas} Bancas de Vendas`}</span>
+                      <span>
+                        {plan.maxBancas === 1
+                          ? "1 Banca de Vendas"
+                          : `Até ${plan.maxBancas} Bancas de Vendas`}
+                      </span>
                     </li>
                     <li className="flex items-center space-x-2 font-medium">
                       <Users className="w-3.5 h-3.5 text-[#F97316] shrink-0" />
-                      <span>{plan.maxMembers === 0 ? 'Sem membros adicionais' : `Até ${plan.maxMembers} membros na equipe`}</span>
+                      <span>
+                        {plan.maxMembers === 0
+                          ? "Sem membros adicionais"
+                          : `Até ${plan.maxMembers} membros na equipe`}
+                      </span>
                     </li>
                     {plan.features.slice(2).map((feat, idx) => (
                       <li key={idx} className="flex items-center space-x-2 text-neutral-600">
@@ -249,13 +298,13 @@ export default function PlanSubscriptionSection({ user, onSelectPlan }: PlanSubs
                     onClick={() => onSelectPlan(plan.id)}
                     className={`w-full py-2.5 px-4 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center justify-center space-x-2 cursor-pointer active:scale-98 ${
                       isCurrent
-                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm'
+                        ? "bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm"
                         : isHighlighted
-                          ? 'bg-[#F97316] hover:bg-[#EA580C] text-white shadow-sm'
-                          : 'bg-neutral-900 hover:bg-neutral-800 text-white'
+                          ? "bg-[#F97316] hover:bg-[#EA580C] text-white shadow-sm"
+                          : "bg-neutral-900 hover:bg-neutral-800 text-white"
                     }`}
                   >
-                    <span>{isCurrent ? 'Continuar com este plano' : 'Escolher este plano'}</span>
+                    <span>{isCurrent ? "Continuar com este plano" : "Escolher este plano"}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>

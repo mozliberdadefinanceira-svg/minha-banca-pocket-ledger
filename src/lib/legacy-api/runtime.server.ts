@@ -34,7 +34,10 @@ export class LegacyResponse {
     return this.setHeader(k, v);
   }
   type(t: string) {
-    this.headers.set("content-type", t.includes("/") ? t : t === "text/plain" ? "text/plain" : `text/${t}`);
+    this.headers.set(
+      "content-type",
+      t.includes("/") ? t : t === "text/plain" ? "text/plain" : `text/${t}`,
+    );
     return this;
   }
   json(data: unknown) {
@@ -147,7 +150,12 @@ export function makeAuth(sb: SupabaseClient<any>) {
         sb.from("legacy_uid_map").select("legacy_uid").eq("auth_id", u.id).maybeSingle(),
         sb.from("user_roles").select("role").eq("user_id", u.id).eq("role", "admin").maybeSingle(),
       ]);
-      return { uid: (map as any)?.legacy_uid ?? u.id, email: u.email, admin: !!role, phone_number: u.phone };
+      return {
+        uid: (map as any)?.legacy_uid ?? u.id,
+        email: u.email,
+        admin: !!role,
+        phone_number: u.phone,
+      };
     },
   });
 }
@@ -162,7 +170,8 @@ export const webpush = {
   async sendNotification(subscription: any, payload: string) {
     const publicKey = process.env.VAPID_PUBLIC_KEY;
     const privateKey = process.env.VAPID_PRIVATE_KEY;
-    if (!publicKey || !privateKey) throw Object.assign(new Error("Push keys not configured"), { statusCode: 0 });
+    if (!publicKey || !privateKey)
+      throw Object.assign(new Error("Push keys not configured"), { statusCode: 0 });
     const req = await buildPushPayload(
       { data: payload, options: { ttl: 60 * 60 * 24 } },
       subscription,
@@ -189,10 +198,15 @@ export class GoogleGenAI {
     async generateContent(req: { model?: string; contents: any; config?: any }) {
       const key = process.env.LOVABLE_API_KEY;
       if (!key) throw new Error("AI not configured");
-      const parts: any[] = Array.isArray(req.contents?.parts) ? req.contents.parts : [{ text: String(req.contents) }];
+      const parts: any[] = Array.isArray(req.contents?.parts)
+        ? req.contents.parts
+        : [{ text: String(req.contents) }];
       const content = parts.map((p) =>
         p.inlineData
-          ? { type: "image_url", image_url: { url: `data:${p.inlineData.mimeType};base64,${p.inlineData.data}` } }
+          ? {
+              type: "image_url",
+              image_url: { url: `data:${p.inlineData.mimeType};base64,${p.inlineData.data}` },
+            }
           : { type: "text", text: p.text ?? "" },
       );
       const body: any = {

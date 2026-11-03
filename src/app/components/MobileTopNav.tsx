@@ -1,34 +1,34 @@
-import { useState } from 'react';
-import { 
-  LayoutDashboard, 
-  PlusCircle, 
-  Package, 
-  Receipt, 
-  History, 
+import { useState } from "react";
+import {
+  LayoutDashboard,
+  PlusCircle,
+  Package,
+  Receipt,
+  History,
   SlidersHorizontal,
-  Gift, 
-  FileText, 
-  MessageSquare, 
-  User as UserIcon, 
-  Settings, 
-  Shield, 
-  Plus, 
-  X, 
+  Gift,
+  FileText,
+  MessageSquare,
+  User as UserIcon,
+  Settings,
+  Shield,
+  Plus,
+  X,
   ChevronRight,
   Store,
   Check,
   LogOut,
-  Sparkles
-} from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
-import { User } from '../types';
-import { useActiveBanca } from '../hooks/useActiveBanca';
-import { triggerProcessing } from '../lib/processing';
-import { getPlanLimits } from '../services/subscriptionUtils';
-import PortalModal from './PortalModal';
-import CreateBancaModal from './CreateBancaModal';
-import SyncStatusBadge from './SyncStatusBadge';
-import { LilasOverviewModal } from './LilasOverviewModal';
+  Sparkles,
+} from "lucide-react";
+import { motion, AnimatePresence } from "motion/react";
+import { User } from "../types";
+import { useActiveBanca } from "../hooks/useActiveBanca";
+import { triggerProcessing } from "../lib/processing";
+import { getPlanLimits } from "../services/subscriptionUtils";
+import PortalModal from "./PortalModal";
+import CreateBancaModal from "./CreateBancaModal";
+import SyncStatusBadge from "./SyncStatusBadge";
+import { LilasOverviewModal } from "./LilasOverviewModal";
 
 interface MobileTopNavProps {
   activeTab: string;
@@ -53,32 +53,31 @@ export default function MobileTopNav({
   user,
   onViewPlans,
   isDemoMode,
-  onExitDemo
+  onExitDemo,
 }: MobileTopNavProps) {
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
   const [isLilasOverviewOpen, setIsLilasOverviewOpen] = useState(false);
   const [isCreateBancaOpen, setIsCreateBancaOpen] = useState(false);
   const [isBancaSwitcherExpanded, setIsBancaSwitcherExpanded] = useState(false);
 
-  const { 
-    activeBanca, 
-    allBancas, 
-    isPrincipal, 
-    isOwner, 
-    currentMembership, 
-    switchBanca 
-  } = useActiveBanca(user);
+  const { activeBanca, allBancas, isPrincipal, isOwner, currentMembership, switchBanca } =
+    useActiveBanca(user);
 
   const limits = getPlanLimits(user);
-  const ownedBancas = allBancas.filter(b => b.type === 'principal' || b.type === 'additional');
+  const ownedBancas = allBancas.filter((b) => b.type === "principal" || b.type === "additional");
 
-  const activeBancaLogo = activeBanca?.logoUrl || currentMembership?.bancaLogoUrl || (isOwner ? user?.avatarPhoto : undefined);
+  const activeBancaLogo =
+    activeBanca?.logoUrl ||
+    currentMembership?.bancaLogoUrl ||
+    (isOwner ? user?.avatarPhoto : undefined);
 
-  const roleBadge = isPrincipal 
-    ? 'Principal' 
-    : isOwner 
-      ? 'Proprietário' 
-      : (currentMembership?.role === 'manager' ? 'Gerente' : 'Funcionário');
+  const roleBadge = isPrincipal
+    ? "Principal"
+    : isOwner
+      ? "Proprietário"
+      : currentMembership?.role === "manager"
+        ? "Gerente"
+        : "Funcionário";
 
   const handleSelectBanca = (targetId: string) => {
     if (targetId === activeBanca?.id) {
@@ -86,90 +85,100 @@ export default function MobileTopNav({
       return;
     }
 
-    const selected = allBancas.find(b => b.id === targetId);
-    if (selected && (selected.type === 'principal' || selected.type === 'additional')) {
-      const ownedIndex = ownedBancas.findIndex(b => b.id === targetId);
+    const selected = allBancas.find((b) => b.id === targetId);
+    if (selected && (selected.type === "principal" || selected.type === "additional")) {
+      const ownedIndex = ownedBancas.findIndex((b) => b.id === targetId);
       if (ownedIndex >= limits.maxBancas) {
-        triggerProcessing(`Banca bloqueada pelo limite do seu plano (${limits.maxBancas} banca).`, 3000, 'warning');
+        triggerProcessing(
+          `Banca bloqueada pelo limite do seu plano (${limits.maxBancas} banca).`,
+          3000,
+          "warning",
+        );
         return;
       }
     }
 
     switchBanca(targetId);
     setIsBancaSwitcherExpanded(false);
-    triggerProcessing('Banca alternada com sucesso!', 1500, 'success');
+    triggerProcessing("Banca alternada com sucesso!", 1500, "success");
   };
 
   // The 6 Top Tabs with distinct section colors for both inactive and active states
   const navTabs = [
     {
-      id: 'painel',
-      label: 'Início',
+      id: "painel",
+      label: "Início",
       icon: LayoutDashboard,
-      isActive: activeTab === 'painel',
-      action: () => onTabChange('painel'),
-      inactiveClass: 'bg-orange-50/90 text-[#F97316] border border-orange-200/90 hover:bg-orange-100',
-      activeClass: 'bg-[#F97316] text-white border-2 border-[#F97316] shadow-sm',
-      iconInactive: 'text-[#F97316] stroke-[2.2]',
-      iconActive: 'text-white stroke-[2.5]',
+      isActive: activeTab === "painel",
+      action: () => onTabChange("painel"),
+      inactiveClass:
+        "bg-orange-50/90 text-[#F97316] border border-orange-200/90 hover:bg-orange-100",
+      activeClass: "bg-[#F97316] text-white border-2 border-[#F97316] shadow-sm",
+      iconInactive: "text-[#F97316] stroke-[2.2]",
+      iconActive: "text-white stroke-[2.5]",
     },
     {
-      id: 'nova_venda',
-      label: 'Nova Venda',
+      id: "nova_venda",
+      label: "Nova Venda",
       icon: PlusCircle,
       isActive: false,
       action: () => onNewSaleClick(),
       isHighlight: true,
-      inactiveClass: 'bg-gradient-to-b from-[#F97316] to-[#EA580C] text-white border border-orange-400/50 shadow-xs hover:brightness-105',
-      activeClass: 'bg-gradient-to-b from-[#F97316] to-[#EA580C] text-white border border-orange-400/50 shadow-sm',
-      iconInactive: 'text-white stroke-[2.5]',
-      iconActive: 'text-white stroke-[2.5]',
+      inactiveClass:
+        "bg-gradient-to-b from-[#F97316] to-[#EA580C] text-white border border-orange-400/50 shadow-xs hover:brightness-105",
+      activeClass:
+        "bg-gradient-to-b from-[#F97316] to-[#EA580C] text-white border border-orange-400/50 shadow-sm",
+      iconInactive: "text-white stroke-[2.5]",
+      iconActive: "text-white stroke-[2.5]",
     },
     {
-      id: 'estoque',
-      label: 'Estoque',
+      id: "estoque",
+      label: "Estoque",
       icon: Package,
-      isActive: activeTab === 'estoque',
-      action: () => onTabChange('estoque'),
-      inactiveClass: 'bg-amber-50/95 text-amber-800 border border-amber-300/90 hover:bg-amber-100',
-      activeClass: 'bg-amber-500 text-white border-2 border-[#F97316] shadow-sm',
-      iconInactive: 'text-amber-700 stroke-[2.2]',
-      iconActive: 'text-white stroke-[2.5]',
+      isActive: activeTab === "estoque",
+      action: () => onTabChange("estoque"),
+      inactiveClass: "bg-amber-50/95 text-amber-800 border border-amber-300/90 hover:bg-amber-100",
+      activeClass: "bg-amber-500 text-white border-2 border-[#F97316] shadow-sm",
+      iconInactive: "text-amber-700 stroke-[2.2]",
+      iconActive: "text-white stroke-[2.5]",
     },
     {
-      id: 'dividas',
-      label: 'Dívida',
+      id: "dividas",
+      label: "Dívida",
       icon: Receipt,
-      isActive: activeTab === 'dividas',
-      action: () => onTabChange('dividas'),
-      inactiveClass: 'bg-rose-50/95 text-rose-700 border border-rose-300/90 hover:bg-rose-100',
-      activeClass: 'bg-rose-600 text-white border-2 border-[#F97316] shadow-sm',
-      iconInactive: 'text-rose-600 stroke-[2.2]',
-      iconActive: 'text-white stroke-[2.5]',
+      isActive: activeTab === "dividas",
+      action: () => onTabChange("dividas"),
+      inactiveClass: "bg-rose-50/95 text-rose-700 border border-rose-300/90 hover:bg-rose-100",
+      activeClass: "bg-rose-600 text-white border-2 border-[#F97316] shadow-sm",
+      iconInactive: "text-rose-600 stroke-[2.2]",
+      iconActive: "text-white stroke-[2.5]",
     },
     {
-      id: 'historico',
-      label: 'Histórico',
+      id: "historico",
+      label: "Histórico",
       icon: History,
-      isActive: activeTab === 'historico',
-      action: () => onTabChange('historico'),
-      inactiveClass: 'bg-blue-50/95 text-blue-700 border border-blue-300/90 hover:bg-blue-100',
-      activeClass: 'bg-blue-600 text-white border-2 border-[#F97316] shadow-sm',
-      iconInactive: 'text-blue-600 stroke-[2.2]',
-      iconActive: 'text-white stroke-[2.5]',
+      isActive: activeTab === "historico",
+      action: () => onTabChange("historico"),
+      inactiveClass: "bg-blue-50/95 text-blue-700 border border-blue-300/90 hover:bg-blue-100",
+      activeClass: "bg-blue-600 text-white border-2 border-[#F97316] shadow-sm",
+      iconInactive: "text-blue-600 stroke-[2.2]",
+      iconActive: "text-white stroke-[2.5]",
     },
     {
-      id: 'opcoes',
-      label: 'Opções',
+      id: "opcoes",
+      label: "Opções",
       icon: SlidersHorizontal,
-      isActive: isOptionsOpen || ['parceiros', 'documentos', 'perfil', 'configuracoes', 'administracao'].includes(activeTab),
+      isActive:
+        isOptionsOpen ||
+        ["parceiros", "documentos", "perfil", "configuracoes", "administracao"].includes(activeTab),
       action: () => setIsOptionsOpen(true),
       hasBadge: supportUnreadCount > 0,
-      inactiveClass: 'bg-indigo-50/95 text-indigo-700 border border-indigo-300/90 hover:bg-indigo-100',
-      activeClass: 'bg-[#F97316] text-white border-2 border-[#F97316] shadow-sm',
-      iconInactive: 'text-indigo-600 stroke-[2.2]',
-      iconActive: 'text-white stroke-[2.5]',
-    }
+      inactiveClass:
+        "bg-indigo-50/95 text-indigo-700 border border-indigo-300/90 hover:bg-indigo-100",
+      activeClass: "bg-[#F97316] text-white border-2 border-[#F97316] shadow-sm",
+      iconInactive: "text-indigo-600 stroke-[2.2]",
+      iconActive: "text-white stroke-[2.5]",
+    },
   ];
 
   return (
@@ -194,10 +203,10 @@ export default function MobileTopNav({
               >
                 {/* ÍCONE (CENTRALIZADO EM CIMA) */}
                 <div className="relative flex items-center justify-center mb-0.5">
-                  <Icon 
+                  <Icon
                     className={`w-4.5 h-4.5 transition-transform ${
                       tab.isActive ? `${tab.iconActive} scale-105` : tab.iconInactive
-                    }`} 
+                    }`}
                   />
                   {tab.hasBadge && (
                     <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white animate-pulse" />
@@ -205,9 +214,11 @@ export default function MobileTopNav({
                 </div>
 
                 {/* NOME (CENTRALIZADO POR BAIXO DO ÍCONE) */}
-                <span className={`text-[9px] min-[360px]:text-[9.5px] min-[390px]:text-[10px] tracking-tight leading-tight text-center truncate max-w-full ${
-                  tab.isActive || tab.isHighlight ? 'font-black' : 'font-bold'
-                }`}>
+                <span
+                  className={`text-[9px] min-[360px]:text-[9.5px] min-[390px]:text-[10px] tracking-tight leading-tight text-center truncate max-w-full ${
+                    tab.isActive || tab.isHighlight ? "font-black" : "font-bold"
+                  }`}
+                >
                   {tab.label}
                 </span>
 
@@ -233,10 +244,10 @@ export default function MobileTopNav({
               className="fixed inset-0 bg-neutral-950/60 backdrop-blur-xs z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
             >
               <motion.div
-                initial={{ y: '100%' }}
+                initial={{ y: "100%" }}
                 animate={{ y: 0 }}
-                exit={{ y: '100%' }}
-                transition={{ type: 'spring', damping: 25, stiffness: 280 }}
+                exit={{ y: "100%" }}
+                transition={{ type: "spring", damping: 25, stiffness: 280 }}
                 onClick={(e) => e.stopPropagation()}
                 className="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl border-2 border-orange-200 border-t-4 border-t-[#F97316] overflow-hidden max-h-[90vh] flex flex-col pb-[calc(1rem+env(safe-area-inset-bottom,0px))]"
               >
@@ -276,18 +287,25 @@ export default function MobileTopNav({
                       {/* PRIMEIRO: FOTO REAL DO PERFIL */}
                       <div className="relative shrink-0">
                         {user?.avatarPhoto || activeBancaLogo ? (
-                          <img 
-                            src={user?.avatarPhoto || activeBancaLogo} 
-                            alt={activeBanca?.name || 'Perfil'} 
+                          <img
+                            src={user?.avatarPhoto || activeBancaLogo}
+                            alt={activeBanca?.name || "Perfil"}
                             referrerPolicy="no-referrer"
-                            className="w-12 h-12 rounded-full object-cover border-2 border-[#F97316] shadow-2xs" 
+                            className="w-12 h-12 rounded-full object-cover border-2 border-[#F97316] shadow-2xs"
                           />
                         ) : (
                           <div className="w-12 h-12 rounded-full bg-gradient-to-tr from-amber-600 to-[#F97316] text-white flex items-center justify-center font-black text-base border-2 border-orange-400 shadow-2xs uppercase">
-                            {user?.fullName ? user.fullName.charAt(0) : (activeBanca?.name ? activeBanca.name.charAt(0) : 'B')}
+                            {user?.fullName
+                              ? user.fullName.charAt(0)
+                              : activeBanca?.name
+                                ? activeBanca.name.charAt(0)
+                                : "B"}
                           </div>
                         )}
-                        <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-emerald-500 border-2 border-neutral-900" title="Ativa" />
+                        <span
+                          className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-emerald-500 border-2 border-neutral-900"
+                          title="Ativa"
+                        />
                       </div>
 
                       {/* SEGUNDO E TERCEIRO: NOME DA BANCA ATIVA & PROPRIETÁRIO DA CONTA */}
@@ -295,7 +313,7 @@ export default function MobileTopNav({
                         {/* SEGUNDO: NOME DA BANCA ATIVA */}
                         <div className="flex items-center space-x-1.5 leading-tight">
                           <h4 className="text-sm font-black text-white truncate tracking-tight">
-                            {activeBanca?.name || 'Minha Banca Principal'}
+                            {activeBanca?.name || "Minha Banca Principal"}
                           </h4>
                           <span className="text-[9px] font-black uppercase px-1.5 py-0.2 rounded-full bg-[#F97316] text-white shrink-0">
                             {roleBadge}
@@ -304,7 +322,10 @@ export default function MobileTopNav({
 
                         {/* TERCEIRO: NOME COMPLETO DO PROPRIETÁRIO DA CONTA */}
                         <p className="text-xs font-medium text-neutral-300 truncate mt-1">
-                          {user?.fullName || user?.ownerName || activeBanca?.ownerName || 'Proprietário da Conta'}
+                          {user?.fullName ||
+                            user?.ownerName ||
+                            activeBanca?.ownerName ||
+                            "Proprietário da Conta"}
                         </p>
                       </div>
 
@@ -315,7 +336,7 @@ export default function MobileTopNav({
                           onClick={() => setIsBancaSwitcherExpanded(!isBancaSwitcherExpanded)}
                           className="px-2.5 py-1 text-[11px] font-bold text-white bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl shrink-0 transition-colors cursor-pointer active:scale-95"
                         >
-                          {isBancaSwitcherExpanded ? 'Fechar' : 'Trocar'}
+                          {isBancaSwitcherExpanded ? "Fechar" : "Trocar"}
                         </button>
                       )}
                     </div>
@@ -326,7 +347,7 @@ export default function MobileTopNav({
                         <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider block">
                           Suas Bancas Registadas:
                         </span>
-                        {allBancas.map(b => {
+                        {allBancas.map((b) => {
                           const isSelected = b.id === activeBanca?.id;
                           return (
                             <button
@@ -334,18 +355,24 @@ export default function MobileTopNav({
                               type="button"
                               onClick={() => handleSelectBanca(b.id)}
                               className={`w-full flex items-center justify-between p-2.5 rounded-xl text-left transition-all ${
-                                isSelected 
-                                  ? 'bg-[#F97316] text-white font-bold shadow-2xs' 
-                                  : 'bg-neutral-800/90 text-neutral-200 border border-neutral-700/70 hover:bg-neutral-700/80'
+                                isSelected
+                                  ? "bg-[#F97316] text-white font-bold shadow-2xs"
+                                  : "bg-neutral-800/90 text-neutral-200 border border-neutral-700/70 hover:bg-neutral-700/80"
                               }`}
                             >
                               <div className="flex items-center space-x-2 truncate">
-                                <Store className={`w-4 h-4 ${isSelected ? 'text-white' : 'text-neutral-400'}`} />
-                                <span className={`text-xs ${isSelected ? 'font-black text-white' : 'font-semibold text-neutral-200'} truncate`}>
+                                <Store
+                                  className={`w-4 h-4 ${isSelected ? "text-white" : "text-neutral-400"}`}
+                                />
+                                <span
+                                  className={`text-xs ${isSelected ? "font-black text-white" : "font-semibold text-neutral-200"} truncate`}
+                                >
                                   {b.name}
                                 </span>
                               </div>
-                              {isSelected && <Check className="w-4 h-4 text-white shrink-0 stroke-[3]" />}
+                              {isSelected && (
+                                <Check className="w-4 h-4 text-white shrink-0 stroke-[3]" />
+                              )}
                             </button>
                           );
                         })}
@@ -365,8 +392,8 @@ export default function MobileTopNav({
                       }}
                       className={`w-full flex items-center justify-between p-3 rounded-2xl border shadow-2xs transition-all active:scale-98 cursor-pointer group text-left ${
                         isLilasOverviewOpen
-                          ? 'bg-purple-100/90 border-2 border-purple-600'
-                          : 'bg-purple-50/70 hover:bg-purple-100/70 border-purple-200/90'
+                          ? "bg-purple-100/90 border-2 border-purple-600"
+                          : "bg-purple-50/70 hover:bg-purple-100/70 border-purple-200/90"
                       }`}
                     >
                       <div className="flex items-center space-x-3">
@@ -376,16 +403,16 @@ export default function MobileTopNav({
                         <div>
                           <div className="flex items-center space-x-1.5">
                             <h4 className="text-xs font-black text-purple-950">
-                              {isAdminUser ? 'Administração de Lilas' : 'Lilas (Créditos DUCMA)'}
+                              {isAdminUser ? "Administração de Lilas" : "Lilas (Créditos DUCMA)"}
                             </h4>
                             <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-purple-200 text-purple-900">
-                              {isAdminUser ? 'Administração' : 'Gestão & Compra'}
+                              {isAdminUser ? "Administração" : "Gestão & Compra"}
                             </span>
                           </div>
                           <p className="text-[10px] text-purple-800/80 font-medium">
                             {isAdminUser
-                              ? 'Gestão global de contas, atribuição direta e comprovativos'
-                              : 'Consultar saldo, comprar, transferir e taxas'}
+                              ? "Gestão global de contas, atribuição direta e comprovativos"
+                              : "Consultar saldo, comprar, transferir e taxas"}
                           </p>
                         </div>
                       </div>
@@ -398,12 +425,12 @@ export default function MobileTopNav({
                       id="opt-parceiros"
                       onClick={() => {
                         setIsOptionsOpen(false);
-                        onTabChange('parceiros');
+                        onTabChange("parceiros");
                       }}
                       className={`w-full flex items-center justify-between p-3 rounded-2xl border shadow-2xs transition-all active:scale-98 cursor-pointer group text-left ${
-                        activeTab === 'parceiros'
-                          ? 'bg-amber-100/90 border-2 border-[#F97316]'
-                          : 'bg-amber-50/60 hover:bg-amber-50 border-amber-200/90'
+                        activeTab === "parceiros"
+                          ? "bg-amber-100/90 border-2 border-[#F97316]"
+                          : "bg-amber-50/60 hover:bg-amber-50 border-amber-200/90"
                       }`}
                     >
                       <div className="flex items-center space-x-3">
@@ -428,12 +455,12 @@ export default function MobileTopNav({
                       id="opt-documentos"
                       onClick={() => {
                         setIsOptionsOpen(false);
-                        onTabChange('documentos');
+                        onTabChange("documentos");
                       }}
                       className={`w-full flex items-center justify-between p-3 rounded-2xl border shadow-2xs transition-all active:scale-98 cursor-pointer group text-left ${
-                        activeTab === 'documentos'
-                          ? 'bg-indigo-100/90 border-2 border-[#F97316]'
-                          : 'bg-indigo-50/60 hover:bg-indigo-50 border-indigo-200/90'
+                        activeTab === "documentos"
+                          ? "bg-indigo-100/90 border-2 border-[#F97316]"
+                          : "bg-indigo-50/60 hover:bg-indigo-50 border-indigo-200/90"
                       }`}
                     >
                       <div className="flex items-center space-x-3">
@@ -468,9 +495,7 @@ export default function MobileTopNav({
                         </div>
                         <div>
                           <div className="flex items-center space-x-1.5">
-                            <h4 className="text-xs font-black text-emerald-950">
-                              Suporte
-                            </h4>
+                            <h4 className="text-xs font-black text-emerald-950">Suporte</h4>
                             <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-200/80 text-emerald-800">
                               Em tempo real
                             </span>
@@ -483,7 +508,7 @@ export default function MobileTopNav({
                       <div className="flex items-center space-x-1.5">
                         {supportUnreadCount > 0 && (
                           <span className="bg-red-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full animate-pulse">
-                            {supportUnreadCount > 9 ? '9+' : supportUnreadCount}
+                            {supportUnreadCount > 9 ? "9+" : supportUnreadCount}
                           </span>
                         )}
                         <ChevronRight className="w-4 h-4 text-emerald-600 group-hover:text-emerald-800 transition-colors" />
@@ -496,12 +521,12 @@ export default function MobileTopNav({
                       id="opt-perfil"
                       onClick={() => {
                         setIsOptionsOpen(false);
-                        onTabChange('perfil');
+                        onTabChange("perfil");
                       }}
                       className={`w-full flex items-center justify-between p-3 rounded-2xl border shadow-2xs transition-all active:scale-98 cursor-pointer group text-left ${
-                        activeTab === 'perfil'
-                          ? 'bg-orange-100/80 border-2 border-[#F97316]'
-                          : 'bg-orange-50/60 hover:bg-orange-50 border-orange-200/90'
+                        activeTab === "perfil"
+                          ? "bg-orange-100/80 border-2 border-[#F97316]"
+                          : "bg-orange-50/60 hover:bg-orange-50 border-orange-200/90"
                       }`}
                     >
                       <div className="flex items-center space-x-3">
@@ -526,12 +551,12 @@ export default function MobileTopNav({
                       id="opt-configuracoes-banca"
                       onClick={() => {
                         setIsOptionsOpen(false);
-                        onTabChange('configuracoes');
+                        onTabChange("configuracoes");
                       }}
                       className={`w-full flex items-center justify-between p-3 rounded-2xl border shadow-2xs transition-all active:scale-98 cursor-pointer group text-left ${
-                        activeTab === 'configuracoes'
-                          ? 'bg-orange-100/80 border-2 border-[#F97316]'
-                          : 'bg-orange-50/60 hover:bg-orange-50 border-orange-200/90'
+                        activeTab === "configuracoes"
+                          ? "bg-orange-100/80 border-2 border-[#F97316]"
+                          : "bg-orange-50/60 hover:bg-orange-50 border-orange-200/90"
                       }`}
                     >
                       <div className="flex items-center space-x-3">
@@ -557,12 +582,12 @@ export default function MobileTopNav({
                         id="opt-admin"
                         onClick={() => {
                           setIsOptionsOpen(false);
-                          onTabChange('administracao');
+                          onTabChange("administracao");
                         }}
                         className={`w-full flex items-center justify-between p-3 rounded-2xl border shadow-2xs transition-all active:scale-98 cursor-pointer group text-left ${
-                          activeTab === 'administracao'
-                            ? 'bg-purple-100/90 border-2 border-[#F97316]'
-                            : 'bg-purple-50/80 hover:bg-purple-100/60 border-purple-300'
+                          activeTab === "administracao"
+                            ? "bg-purple-100/90 border-2 border-[#F97316]"
+                            : "bg-purple-50/80 hover:bg-purple-100/60 border-purple-300"
                         }`}
                       >
                         <div className="flex items-center space-x-3">
@@ -602,9 +627,7 @@ export default function MobileTopNav({
                           <Plus className="w-5 h-5 stroke-[2.5]" />
                         </div>
                         <div>
-                          <h4 className="text-xs font-black text-white">
-                            Nova Banca
-                          </h4>
+                          <h4 className="text-xs font-black text-white">Nova Banca</h4>
                           <p className="text-[10px] text-white/85 font-medium">
                             Cadastrar novo ponto de venda ou filial isolada
                           </p>

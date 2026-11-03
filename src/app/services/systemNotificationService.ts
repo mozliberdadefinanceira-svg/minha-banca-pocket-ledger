@@ -1,26 +1,26 @@
-import { User, Debt, Product, RewardItem } from '../types';
-import { safeLocalStorage } from '../lib/safeStorage';
-import { db as dexieDb } from '../db/db';
-import { safeParseDate, safeToISOString } from '../lib/dateUtils';
-import { 
-  doc, 
-  collection, 
-  setDoc, 
-  getDoc, 
-  query, 
-  where, 
+import { User, Debt, Product, RewardItem } from "../types";
+import { safeLocalStorage } from "../lib/safeStorage";
+import { db as dexieDb } from "../db/db";
+import { safeParseDate, safeToISOString } from "../lib/dateUtils";
+import {
+  doc,
+  collection,
+  setDoc,
+  getDoc,
+  query,
+  where,
   updateDoc,
   onSnapshot,
   writeBatch,
   QueryDocumentSnapshot,
   arrayUnion,
-  Unsubscribe
-} from '@/app/shims/firestore';
-import { db as firestoreDb, getDocsWithTimeout } from '../firebase';
-import { formatPartnerCurrency, normalizeCurrencyCode } from './partnerService';
+  Unsubscribe,
+} from "@/app/shims/firestore";
+import { db as firestoreDb, getDocsWithTimeout } from "../firebase";
+import { formatPartnerCurrency, normalizeCurrencyCode } from "./partnerService";
 
-const NOTIFIED_TAGS_KEY = 'minha_banca_notified_system_tags_v2';
-const READ_NOTIFS_KEY = 'minha_banca_read_notifications_v2';
+const NOTIFIED_TAGS_KEY = "minha_banca_notified_system_tags_v2";
+const READ_NOTIFS_KEY = "minha_banca_read_notifications_v2";
 
 export interface SystemNotificationItem {
   id: string;
@@ -29,7 +29,8 @@ export interface SystemNotificationItem {
   title: string;
   body: string;
   type: string;
-  category: 'vendas' | 'dividas' | 'pagamentos' | 'lilas' | 'comissoes' | 'saques' | 'estoque' | 'sistema';
+  category:
+    "vendas" | "dividas" | "pagamentos" | "lilas" | "comissoes" | "saques" | "estoque" | "sistema";
   tag?: string;
   read: boolean;
   readAt?: string | null;
@@ -46,7 +47,15 @@ export interface SystemNotificationItem {
   currency?: string;
   userName?: string;
   userPhone?: string;
-  actionTab?: 'dividas' | 'estoque' | 'historico' | 'vendas' | 'configuracoes' | 'parceiros' | 'lilas' | 'administracao';
+  actionTab?:
+    | "dividas"
+    | "estoque"
+    | "historico"
+    | "vendas"
+    | "configuracoes"
+    | "parceiros"
+    | "lilas"
+    | "administracao";
   [key: string]: any;
 }
 
@@ -54,11 +63,18 @@ export interface SystemNotificationItem {
 // Stable Deterministic ID Generator (Idempotency Key)
 // ----------------------------------------------------------------------------
 export function getStableNotificationId(prefix: string, entityId: any, extra?: any): string {
-  const p = String(prefix || '').toLowerCase().replace(/[^a-z0-9_]/g, '_');
-  const e = String(entityId || '').toLowerCase().replace(/[^a-z0-9_]/g, '_');
-  const ex = extra !== undefined && extra !== null && String(extra).trim() !== '' 
-    ? `_${String(extra).toLowerCase().replace(/[^a-z0-9_]/g, '_')}` 
-    : '';
+  const p = String(prefix || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, "_");
+  const e = String(entityId || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, "_");
+  const ex =
+    extra !== undefined && extra !== null && String(extra).trim() !== ""
+      ? `_${String(extra)
+          .toLowerCase()
+          .replace(/[^a-z0-9_]/g, "_")}`
+      : "";
   return `notif_${p}_${e}${ex}`;
 }
 
@@ -71,7 +87,11 @@ export function getReadNotificationIds(userUid?: string): Set<string> {
     const raw = safeLocalStorage.getItem(key);
     if (!raw) {
       // Fallback to legacy key if exists
-      const legacyRaw = safeLocalStorage.getItem(userUid ? `minha_banca_read_notifications_v1_${userUid}` : 'minha_banca_read_notifications_v1');
+      const legacyRaw = safeLocalStorage.getItem(
+        userUid
+          ? `minha_banca_read_notifications_v1_${userUid}`
+          : "minha_banca_read_notifications_v1",
+      );
       if (legacyRaw) {
         const parsed = JSON.parse(legacyRaw);
         return new Set<string>(Array.isArray(parsed) ? parsed : []);
@@ -90,20 +110,27 @@ export function saveReadNotificationIds(idsSet: Set<string>, userUid?: string): 
     const arr = Array.from(idsSet);
     const key = userUid ? `${READ_NOTIFS_KEY}_${userUid}` : READ_NOTIFS_KEY;
     safeLocalStorage.setItem(key, JSON.stringify(arr));
-    
-    // Also save to Dexie local cache
-    dexieDb.users.toArray().then(users => {
-      const targetUser = userUid ? users.find(u => u.firebaseUid === userUid) : users[0];
-      if (targetUser && targetUser.id) {
-        dexieDb.users.update(targetUser.id, { readNotifications: arr, updatedAt: Date.now() });
-      }
-    }).catch(e => console.warn('[SystemNotification] Failed to save readNotifications to dexie', e));
 
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('minha_banca_notifications_read_updated', { detail: arr }));
+    // Also save to Dexie local cache
+    dexieDb.users
+      .toArray()
+      .then((users) => {
+        const targetUser = userUid ? users.find((u) => u.firebaseUid === userUid) : users[0];
+        if (targetUser && targetUser.id) {
+          dexieDb.users.update(targetUser.id, { readNotifications: arr, updatedAt: Date.now() });
+        }
+      })
+      .catch((e) =>
+        console.warn("[SystemNotification] Failed to save readNotifications to dexie", e),
+      );
+
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("minha_banca_notifications_read_updated", { detail: arr }),
+      );
     }
   } catch (e) {
-    console.error('[SystemNotification] Failed to save read notification IDs', e);
+    console.error("[SystemNotification] Failed to save read notification IDs", e);
   }
 }
 
@@ -112,14 +139,14 @@ export function saveReadNotificationIds(idsSet: Set<string>, userUid?: string): 
 // ----------------------------------------------------------------------------
 export async function markNotificationsAsReadInFirebase(
   notificationIds: string[],
-  userUid?: string
+  userUid?: string,
 ): Promise<void> {
   if (!notificationIds || notificationIds.length === 0) return;
 
   const nowISO = new Date().toISOString();
   const currentSet = getReadNotificationIds(userUid);
-  notificationIds.forEach(id => currentSet.add(id));
-  
+  notificationIds.forEach((id) => currentSet.add(id));
+
   // 1. Immediate local cache update
   saveReadNotificationIds(currentSet, userUid);
 
@@ -129,10 +156,10 @@ export async function markNotificationsAsReadInFirebase(
     let count = 0;
     for (const id of notificationIds) {
       if (!id) continue;
-      const notifRef = doc(firestoreDb, 'system_notifications', id);
+      const notifRef = doc(firestoreDb, "system_notifications", id);
       batch.update(notifRef, {
         read: true,
-        readAt: nowISO
+        readAt: nowISO,
       });
       count++;
       if (count >= 400) break; // Firestore limit per batch is 500
@@ -141,15 +168,15 @@ export async function markNotificationsAsReadInFirebase(
       await batch.commit();
     }
   } catch (err) {
-    console.warn('[SystemNotification] Batch update in Firestore non-fatal issue:', err);
+    console.warn("[SystemNotification] Batch update in Firestore non-fatal issue:", err);
   }
 
   // 3. Persist to User document in Firestore if userUid is provided
-  if (userUid && userUid !== 'ADMIN') {
+  if (userUid && userUid !== "ADMIN") {
     try {
-      const userRef = doc(firestoreDb, 'users', userUid);
+      const userRef = doc(firestoreDb, "users", userUid);
       await updateDoc(userRef, {
-        readNotifications: arrayUnion(...notificationIds)
+        readNotifications: arrayUnion(...notificationIds),
       });
     } catch (uErr) {
       // Non-fatal if user doc doesn't exist yet or offline
@@ -160,13 +187,15 @@ export async function markNotificationsAsReadInFirebase(
 export async function deleteUserSystemNotifications(userUid: string): Promise<void> {
   if (!userUid) return;
   const snapshot = await getDocsWithTimeout(
-    query(collection(firestoreDb, 'system_notifications'), where('targetUserUid', '==', userUid)),
-    10000
+    query(collection(firestoreDb, "system_notifications"), where("targetUserUid", "==", userUid)),
+    10000,
   );
   if (!snapshot || snapshot.empty) return;
 
   const batch = writeBatch(firestoreDb);
-  snapshot.docs.forEach((notificationDoc: QueryDocumentSnapshot) => batch.delete(notificationDoc.ref));
+  snapshot.docs.forEach((notificationDoc: QueryDocumentSnapshot) =>
+    batch.delete(notificationDoc.ref),
+  );
   await batch.commit();
 
   saveReadNotificationIds(new Set(), userUid);
@@ -184,7 +213,7 @@ export function markNotificationAsRead(id: string, userUid?: string): Set<string
 export function markAllNotificationsAsRead(allIds: string[], userUid?: string): Set<string> {
   markNotificationsAsReadInFirebase(allIds, userUid).catch(() => {});
   const current = getReadNotificationIds(userUid);
-  allIds.forEach(id => current.add(id));
+  allIds.forEach((id) => current.add(id));
   return current;
 }
 
@@ -206,7 +235,7 @@ function saveNotifiedTag(tag: string) {
     tags[tag] = Date.now();
     safeLocalStorage.setItem(NOTIFIED_TAGS_KEY, JSON.stringify(tags));
   } catch (e) {
-    console.error('[SystemNotification] Failed to save notification tag:', e);
+    console.error("[SystemNotification] Failed to save notification tag:", e);
   }
 }
 
@@ -218,13 +247,13 @@ export function hasBeenNotifiedRecently(tag: string, cooldownMs = 12 * 60 * 60 *
 }
 
 export async function requestNotificationPermission(): Promise<NotificationPermission> {
-  if (typeof window === 'undefined' || !('Notification' in window)) {
-    return 'denied';
+  if (typeof window === "undefined" || !("Notification" in window)) {
+    return "denied";
   }
-  if (Notification.permission === 'granted') {
-    return 'granted';
+  if (Notification.permission === "granted") {
+    return "granted";
   }
-  if (Notification.permission !== 'denied') {
+  if (Notification.permission !== "denied") {
     const res = await Notification.requestPermission();
     return res;
   }
@@ -238,7 +267,11 @@ export async function sendSystemNotification(options: {
   icon?: string;
   url?: string;
 }): Promise<boolean> {
-  if (typeof window === 'undefined' || !('Notification' in window) || Notification.permission !== 'granted') {
+  if (
+    typeof window === "undefined" ||
+    !("Notification" in window) ||
+    Notification.permission !== "granted"
+  ) {
     return false;
   }
 
@@ -246,17 +279,17 @@ export async function sendSystemNotification(options: {
     return false;
   }
 
-  const iconUrl = options.icon || '/icons/icon-192.png';
+  const iconUrl = options.icon || "/icons/icon-192.png";
   const notificationOptions: NotificationOptions = {
     body: options.body,
     icon: iconUrl,
-    badge: '/favicon-32x32.png',
+    badge: "/favicon-32x32.png",
     tag: options.tag,
-    data: { url: options.url || '/' }
+    data: { url: options.url || "/" },
   };
 
   try {
-    if ('serviceWorker' in navigator) {
+    if ("serviceWorker" in navigator) {
       try {
         const reg = await navigator.serviceWorker.ready;
         if (reg && reg.showNotification) {
@@ -265,7 +298,7 @@ export async function sendSystemNotification(options: {
           return true;
         }
       } catch (err) {
-        console.warn('[SystemNotification] SW ready failed, falling back:', err);
+        console.warn("[SystemNotification] SW ready failed, falling back:", err);
       }
     }
 
@@ -278,7 +311,7 @@ export async function sendSystemNotification(options: {
     saveNotifiedTag(options.tag);
     return true;
   } catch (err) {
-    console.warn('[SystemNotification] System notification trigger error:', err);
+    console.warn("[SystemNotification] System notification trigger error:", err);
     return false;
   }
 }
@@ -292,7 +325,8 @@ export async function createOrUpdateSystemNotification(params: {
   title: string;
   body: string;
   type: string;
-  category?: 'vendas' | 'dividas' | 'pagamentos' | 'lilas' | 'comissoes' | 'saques' | 'estoque' | 'sistema';
+  category?:
+    "vendas" | "dividas" | "pagamentos" | "lilas" | "comissoes" | "saques" | "estoque" | "sistema";
   tag?: string;
   targetRole?: string;
   receiptId?: string;
@@ -305,12 +339,20 @@ export async function createOrUpdateSystemNotification(params: {
   userName?: string;
   userPhone?: string;
   actionUrl?: string;
-  actionTab?: 'dividas' | 'estoque' | 'historico' | 'vendas' | 'configuracoes' | 'parceiros' | 'lilas' | 'administracao';
+  actionTab?:
+    | "dividas"
+    | "estoque"
+    | "historico"
+    | "vendas"
+    | "configuracoes"
+    | "parceiros"
+    | "lilas"
+    | "administracao";
   metadata?: Record<string, any>;
 }): Promise<void> {
   if (!params.id || !params.targetUserUid) return;
 
-  const notifRef = doc(firestoreDb, 'system_notifications', params.id);
+  const notifRef = doc(firestoreDb, "system_notifications", params.id);
   try {
     const existingSnap = await getDoc(notifRef);
     if (existingSnap.exists()) {
@@ -332,11 +374,11 @@ export async function createOrUpdateSystemNotification(params: {
     const newDoc: SystemNotificationItem = {
       id: params.id,
       targetUserUid: params.targetUserUid,
-      targetRole: params.targetRole || (params.targetUserUid === 'ADMIN' ? 'admin' : 'user'),
+      targetRole: params.targetRole || (params.targetUserUid === "ADMIN" ? "admin" : "user"),
       title: params.title,
       body: params.body,
       type: params.type,
-      category: params.category || 'sistema',
+      category: params.category || "sistema",
       tag: params.tag || params.id,
       read: false,
       readAt: null,
@@ -355,14 +397,16 @@ export async function createOrUpdateSystemNotification(params: {
       ...(params.userPhone ? { userPhone: params.userPhone } : {}),
       ...(params.actionUrl ? { actionUrl: params.actionUrl } : {}),
       ...(params.actionTab ? { actionTab: params.actionTab } : {}),
-      ...(params.metadata || {})
+      ...(params.metadata || {}),
     };
 
     await setDoc(notifRef, newDoc);
 
     // Notify local in-memory listeners
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('minha_banca_system_notification_added', { detail: newDoc }));
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("minha_banca_system_notification_added", { detail: newDoc }),
+      );
     }
   } catch (err) {
     console.warn(`[SystemNotification] Could not create notification ${params.id}:`, err);
@@ -376,12 +420,12 @@ type NotificationsCallback = (items: SystemNotificationItem[]) => void;
 const subscribers = new Set<NotificationsCallback>();
 let cachedNotifications: SystemNotificationItem[] = [];
 let activeListenerUnsub: Unsubscribe | null = null;
-let activeListenerKey = '';
+let activeListenerKey = "";
 
 export function subscribeToSystemNotifications(
   userUid: string,
   isAdminUser: boolean,
-  callback: NotificationsCallback
+  callback: NotificationsCallback,
 ): () => void {
   subscribers.add(callback);
   // Emit current cache immediately
@@ -418,99 +462,112 @@ export function startSystemNotificationRealtimeSync(userUid: string, isAdminUser
 
   try {
     // Listen for notifications targeted at userUid OR all ADMINs
-    const targetUids = isAdminUser ? [userUid, 'ADMIN', 'admin'] : [userUid, 'all'];
+    const targetUids = isAdminUser ? [userUid, "ADMIN", "admin"] : [userUid, "all"];
     const qUserNotifs = query(
-      collection(firestoreDb, 'system_notifications'),
-      where('targetUserUid', 'in', targetUids)
+      collection(firestoreDb, "system_notifications"),
+      where("targetUserUid", "in", targetUids),
     );
 
-    activeListenerUnsub = onSnapshot(qUserNotifs, (snapshot) => {
-      const items: SystemNotificationItem[] = [];
-      const userReadSet = getReadNotificationIds(userUid);
+    activeListenerUnsub = onSnapshot(
+      qUserNotifs,
+      (snapshot) => {
+        const items: SystemNotificationItem[] = [];
+        const userReadSet = getReadNotificationIds(userUid);
 
-      snapshot.forEach((docSnap) => {
-        const raw = docSnap.data() as any;
-        const id = docSnap.id || raw.id;
-        const isRead = raw.read === true || userReadSet.has(id);
+        snapshot.forEach((docSnap) => {
+          const raw = docSnap.data() as any;
+          const id = docSnap.id || raw.id;
+          const isRead = raw.read === true || userReadSet.has(id);
 
-        items.push({
-          id,
-          targetUserUid: raw.targetUserUid || raw.targetUserId || userUid,
-          targetRole: raw.targetRole,
-          title: raw.title || 'Notificação',
-          body: raw.body || raw.message || '',
-          type: raw.type || 'info',
-          category: raw.category || 'sistema',
-          tag: raw.tag || id,
-          read: isRead,
-          readAt: raw.readAt || (isRead ? raw.createdAt : null),
-          delivered: raw.delivered ?? true,
-          osNotified: raw.osNotified ?? true,
-          osNotifiedAt: raw.osNotifiedAt || null,
-          createdAt: raw.createdAt || new Date().toISOString(),
-          receiptId: raw.receiptId,
-          withdrawalId: raw.withdrawalId,
-          rewardId: raw.rewardId,
-          debtId: raw.debtId,
-          productId: raw.productId,
-          amount: raw.amount,
-          currency: raw.currency,
-          userName: raw.userName,
-          userPhone: raw.userPhone,
-          actionUrl: raw.actionUrl,
-          actionTab: raw.actionTab
+          items.push({
+            id,
+            targetUserUid: raw.targetUserUid || raw.targetUserId || userUid,
+            targetRole: raw.targetRole,
+            title: raw.title || "Notificação",
+            body: raw.body || raw.message || "",
+            type: raw.type || "info",
+            category: raw.category || "sistema",
+            tag: raw.tag || id,
+            read: isRead,
+            readAt: raw.readAt || (isRead ? raw.createdAt : null),
+            delivered: raw.delivered ?? true,
+            osNotified: raw.osNotified ?? true,
+            osNotifiedAt: raw.osNotifiedAt || null,
+            createdAt: raw.createdAt || new Date().toISOString(),
+            receiptId: raw.receiptId,
+            withdrawalId: raw.withdrawalId,
+            rewardId: raw.rewardId,
+            debtId: raw.debtId,
+            productId: raw.productId,
+            amount: raw.amount,
+            currency: raw.currency,
+            userName: raw.userName,
+            userPhone: raw.userPhone,
+            actionUrl: raw.actionUrl,
+            actionTab: raw.actionTab,
+          });
         });
-      });
 
-      // Sort newest first
-      items.sort((a, b) => {
-        const timeA = new Date(a.createdAt).getTime() || 0;
-        const timeB = new Date(b.createdAt).getTime() || 0;
-        return timeB - timeA;
-      });
+        // Sort newest first
+        items.sort((a, b) => {
+          const timeA = new Date(a.createdAt).getTime() || 0;
+          const timeB = new Date(b.createdAt).getTime() || 0;
+          return timeB - timeA;
+        });
 
-      cachedNotifications = items;
-      subscribers.forEach(cb => {
-        try { cb(items); } catch (e) { console.warn('[SystemNotification] Subscriber error:', e); }
-      });
-
-      // Handle OS bar notification only for genuine new additions during active session!
-      if (!isInitialSnapshot) {
-        snapshot.docChanges().forEach((change) => {
-          if (change.type === 'added') {
-            const notif = change.doc.data() as any;
-            const notifId = change.doc.id;
-            const tag = notif.tag || `sys-notif-${notifId}`;
-            const createdTime = new Date(notif.createdAt).getTime() || 0;
-            const isVeryRecent = Date.now() - createdTime < 5 * 60 * 1000;
-
-            // Only fire OS push/banner if unread, not already notified to OS, and recent!
-            if (!notif.read && !notif.osNotified && isVeryRecent && !hasBeenNotifiedRecently(tag)) {
-              sendSystemNotification({
-                title: notif.title || 'Minha Banca',
-                body: notif.body || notif.message || 'Nova notificação',
-                tag,
-                url: notif.actionUrl || '/'
-              }).then((sent) => {
-                if (sent) {
-                  // Mark osNotified in Firestore so it's never re-sent across reloads/reinstalls!
-                  updateDoc(doc(firestoreDb, 'system_notifications', notifId), {
-                    osNotified: true,
-                    osNotifiedAt: new Date().toISOString()
-                  }).catch(() => {});
-                }
-              });
-            }
+        cachedNotifications = items;
+        subscribers.forEach((cb) => {
+          try {
+            cb(items);
+          } catch (e) {
+            console.warn("[SystemNotification] Subscriber error:", e);
           }
         });
-      }
 
-      isInitialSnapshot = false;
-    }, (err) => {
-      console.warn('[SystemNotification] Listener issue:', err);
-    });
+        // Handle OS bar notification only for genuine new additions during active session!
+        if (!isInitialSnapshot) {
+          snapshot.docChanges().forEach((change) => {
+            if (change.type === "added") {
+              const notif = change.doc.data() as any;
+              const notifId = change.doc.id;
+              const tag = notif.tag || `sys-notif-${notifId}`;
+              const createdTime = new Date(notif.createdAt).getTime() || 0;
+              const isVeryRecent = Date.now() - createdTime < 5 * 60 * 1000;
+
+              // Only fire OS push/banner if unread, not already notified to OS, and recent!
+              if (
+                !notif.read &&
+                !notif.osNotified &&
+                isVeryRecent &&
+                !hasBeenNotifiedRecently(tag)
+              ) {
+                sendSystemNotification({
+                  title: notif.title || "Minha Banca",
+                  body: notif.body || notif.message || "Nova notificação",
+                  tag,
+                  url: notif.actionUrl || "/",
+                }).then((sent) => {
+                  if (sent) {
+                    // Mark osNotified in Firestore so it's never re-sent across reloads/reinstalls!
+                    updateDoc(doc(firestoreDb, "system_notifications", notifId), {
+                      osNotified: true,
+                      osNotifiedAt: new Date().toISOString(),
+                    }).catch(() => {});
+                  }
+                });
+              }
+            }
+          });
+        }
+
+        isInitialSnapshot = false;
+      },
+      (err) => {
+        console.warn("[SystemNotification] Listener issue:", err);
+      },
+    );
   } catch (err) {
-    console.warn('[SystemNotification] Failed to start listener:', err);
+    console.warn("[SystemNotification] Failed to start listener:", err);
   }
 }
 
@@ -520,11 +577,11 @@ export function startSystemNotificationRealtimeSync(userUid: string, isAdminUser
 export async function checkAndTriggerSystemNotifications(
   debts: Debt[],
   products: Product[],
-  user?: User
+  user?: User,
 ) {
   if (!user?.firebaseUid) return;
   const userUid = user.firebaseUid;
-  const currencySymbol = user.country === 'BR' ? 'R$' : 'MT';
+  const currencySymbol = user.country === "BR" ? "R$" : "MT";
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -536,7 +593,7 @@ export async function checkAndTriggerSystemNotifications(
   // 1. Check Debts
   if (debts && debts.length > 0) {
     for (const d of debts) {
-      if (!d.dueDate || d.status === 'paid' || (d as any).deleted) continue;
+      if (!d.dueDate || d.status === "paid" || (d as any).deleted) continue;
       const remaining = Math.max(0, d.totalAmount - d.amountPaid);
       if (remaining <= 0) continue;
 
@@ -544,50 +601,50 @@ export async function checkAndTriggerSystemNotifications(
       if (!dDate) continue;
       dDate.setHours(0, 0, 0, 0);
 
-      const formattedAmount = `${remaining.toLocaleString('pt-MZ')} ${currencySymbol}`;
+      const formattedAmount = `${remaining.toLocaleString("pt-MZ")} ${currencySymbol}`;
 
       if (dDate < today) {
         const daysOverdue = Math.floor((today.getTime() - dDate.getTime()) / (1000 * 60 * 60 * 24));
-        const stableId = getStableNotificationId('debt_overdue', d.id ?? 0, todayStr);
+        const stableId = getStableNotificationId("debt_overdue", d.id ?? 0, todayStr);
         await createOrUpdateSystemNotification({
           id: stableId,
           targetUserUid: userUid,
-          title: '🚨 Dívida Vencida (Atraso)!',
+          title: "🚨 Dívida Vencida (Atraso)!",
           body: `O fiado de ${d.customerName} (${formattedAmount}) está em atraso há ${daysOverdue} dia(s).`,
-          type: 'debt_overdue',
-          category: 'dividas',
+          type: "debt_overdue",
+          category: "dividas",
           tag: stableId,
           debtId: d.id,
           amount: remaining,
-          actionTab: 'dividas'
+          actionTab: "dividas",
         });
       } else if (dDate.getTime() === today.getTime()) {
-        const stableId = getStableNotificationId('debt_today', d.id ?? 0, todayStr);
+        const stableId = getStableNotificationId("debt_today", d.id ?? 0, todayStr);
         await createOrUpdateSystemNotification({
           id: stableId,
           targetUserUid: userUid,
-          title: '⏰ Dívida Vence Hoje!',
+          title: "⏰ Dívida Vence Hoje!",
           body: `Lembrete: O fiado de ${d.customerName} (${formattedAmount}) vence HOJE.`,
-          type: 'debt_due_today',
-          category: 'dividas',
+          type: "debt_due_today",
+          category: "dividas",
           tag: stableId,
           debtId: d.id,
           amount: remaining,
-          actionTab: 'dividas'
+          actionTab: "dividas",
         });
       } else if (dDate.getTime() === tomorrow.getTime()) {
-        const stableId = getStableNotificationId('debt_tomorrow', d.id ?? 0, todayStr);
+        const stableId = getStableNotificationId("debt_tomorrow", d.id ?? 0, todayStr);
         await createOrUpdateSystemNotification({
           id: stableId,
           targetUserUid: userUid,
-          title: '📅 Dívida Vence Amanhã',
+          title: "📅 Dívida Vence Amanhã",
           body: `Atenção: O fiado de ${d.customerName} (${formattedAmount}) vence amanhã.`,
-          type: 'debt_due_tomorrow',
-          category: 'dividas',
+          type: "debt_due_tomorrow",
+          category: "dividas",
           tag: stableId,
           debtId: d.id,
           amount: remaining,
-          actionTab: 'dividas'
+          actionTab: "dividas",
         });
       }
     }
@@ -600,30 +657,30 @@ export async function checkAndTriggerSystemNotifications(
       const threshold = p.minStock !== undefined && p.minStock !== null ? p.minStock : 5;
 
       if (p.quantity <= 0) {
-        const stableId = getStableNotificationId('stock_out', p.id ?? 0, String(p.quantity));
+        const stableId = getStableNotificationId("stock_out", p.id ?? 0, String(p.quantity));
         await createOrUpdateSystemNotification({
           id: stableId,
           targetUserUid: userUid,
-          title: '⚠️ Produto Esgotado!',
+          title: "⚠️ Produto Esgotado!",
           body: `O produto "${p.name}" ficou sem estoque! Reponha imediatamente.`,
-          type: 'product_out_of_stock',
-          category: 'estoque',
+          type: "product_out_of_stock",
+          category: "estoque",
           tag: stableId,
           productId: p.id,
-          actionTab: 'estoque'
+          actionTab: "estoque",
         });
       } else if (p.quantity <= threshold) {
-        const stableId = getStableNotificationId('stock_low', p.id ?? 0, String(p.quantity));
+        const stableId = getStableNotificationId("stock_low", p.id ?? 0, String(p.quantity));
         await createOrUpdateSystemNotification({
           id: stableId,
           targetUserUid: userUid,
-          title: '📦 Nível de Estoque Baixo',
+          title: "📦 Nível de Estoque Baixo",
           body: `"${p.name}" tem apenas ${p.quantity} ${p.unit}(s) restante(s).`,
-          type: 'product_low_stock',
-          category: 'estoque',
+          type: "product_low_stock",
+          category: "estoque",
           tag: stableId,
           productId: p.id,
-          actionTab: 'estoque'
+          actionTab: "estoque",
         });
       }
     }
@@ -636,22 +693,22 @@ export async function checkAndTriggerSystemNotifications(
 
 export async function notifyAdminNewUserRegistered(newUser: Partial<User>) {
   if (!newUser) return;
-  const userUid = newUser.firebaseUid || newUser.id || newUser.phone || 'novoutilizador';
-  const stableId = getStableNotificationId('new_user', userUid);
-  
-  const name = newUser.fullName || newUser.shopName || 'Novo utilizador';
-  const countryLabel = newUser.country === 'BR' ? 'Brasil 🇧🇷' : 'Moçambique 🇲🇿';
+  const userUid = newUser.firebaseUid || newUser.id || newUser.phone || "novoutilizador";
+  const stableId = getStableNotificationId("new_user", userUid);
+
+  const name = newUser.fullName || newUser.shopName || "Novo utilizador";
+  const countryLabel = newUser.country === "BR" ? "Brasil 🇧🇷" : "Moçambique 🇲🇿";
   const bodyText = `Nova conta criada! ${name} acabou de se registar no Minha Banca (${countryLabel}).`;
 
   await createOrUpdateSystemNotification({
     id: stableId,
-    targetUserUid: 'ADMIN',
-    targetRole: 'admin',
-    title: '👤 Nova Conta Criada!',
+    targetUserUid: "ADMIN",
+    targetRole: "admin",
+    title: "👤 Nova Conta Criada!",
     body: bodyText,
-    type: 'new_user',
-    category: 'sistema',
-    tag: stableId
+    type: "new_user",
+    category: "sistema",
+    tag: stableId,
   });
 }
 
@@ -663,24 +720,24 @@ export async function notifyAdminNewReceiptUploaded(receipt: {
   currency?: string;
   planName?: string;
 }) {
-  const stableId = getStableNotificationId('receipt_new', receipt.id);
-  const curr = receipt.currency || 'MT';
-  const bodyText = `Novo comprovativo recebido. Um pagamento de ${receipt.amount} ${curr} enviado por ${receipt.userName || receipt.userPhone || 'Cliente'} aguarda verificação.`;
+  const stableId = getStableNotificationId("receipt_new", receipt.id);
+  const curr = receipt.currency || "MT";
+  const bodyText = `Novo comprovativo recebido. Um pagamento de ${receipt.amount} ${curr} enviado por ${receipt.userName || receipt.userPhone || "Cliente"} aguarda verificação.`;
 
   await createOrUpdateSystemNotification({
     id: stableId,
-    targetUserUid: 'ADMIN',
-    targetRole: 'admin',
-    title: '💳 Novo Comprovativo Recebido',
+    targetUserUid: "ADMIN",
+    targetRole: "admin",
+    title: "💳 Novo Comprovativo Recebido",
     body: bodyText,
-    type: 'new_receipt',
-    category: 'pagamentos',
+    type: "new_receipt",
+    category: "pagamentos",
     tag: stableId,
     receiptId: receipt.id,
     amount: receipt.amount,
     currency: curr,
     userName: receipt.userName,
-    userPhone: receipt.userPhone
+    userPhone: receipt.userPhone,
   });
 }
 
@@ -692,75 +749,78 @@ export async function notifyAdminIaApprovedReceipt(receipt: {
   currency?: string;
   autoActivated?: boolean;
 }) {
-  const stableId = getStableNotificationId('receipt_ia_approved', receipt.id);
-  const curr = receipt.currency || 'MT';
-  const actionStatus = receipt.autoActivated 
-    ? 'A conta foi ativada automaticamente.' 
-    : 'Ainda é necessária uma validação final do administrador.';
-  
-  const bodyText = `Comprovativo aprovado pela IA. O pagamento de ${receipt.amount} ${curr} de ${receipt.userName || 'Cliente'} foi validado. ${actionStatus}`;
+  const stableId = getStableNotificationId("receipt_ia_approved", receipt.id);
+  const curr = receipt.currency || "MT";
+  const actionStatus = receipt.autoActivated
+    ? "A conta foi ativada automaticamente."
+    : "Ainda é necessária uma validação final do administrador.";
+
+  const bodyText = `Comprovativo aprovado pela IA. O pagamento de ${receipt.amount} ${curr} de ${receipt.userName || "Cliente"} foi validado. ${actionStatus}`;
 
   await createOrUpdateSystemNotification({
     id: stableId,
-    targetUserUid: 'ADMIN',
-    targetRole: 'admin',
-    title: '🤖 Comprovativo Aprovado pela IA',
+    targetUserUid: "ADMIN",
+    targetRole: "admin",
+    title: "🤖 Comprovativo Aprovado pela IA",
     body: bodyText,
-    type: 'ia_approved',
-    category: 'pagamentos',
+    type: "ia_approved",
+    category: "pagamentos",
     tag: stableId,
     receiptId: receipt.id,
     amount: receipt.amount,
     currency: curr,
     userName: receipt.userName,
-    userPhone: receipt.userPhone
+    userPhone: receipt.userPhone,
   });
 }
 
-export async function notifyAdminIaRejectedReceipt(receipt: {
-  id: string;
-  userName?: string;
-  userPhone?: string;
-  amount?: number;
-  currency?: string;
-}, realReason: string) {
-  const stableId = getStableNotificationId('receipt_ia_rejected', receipt.id);
-  const reasonText = realReason ? realReason.trim() : 'Não atende aos critérios exigidos do plano.';
+export async function notifyAdminIaRejectedReceipt(
+  receipt: {
+    id: string;
+    userName?: string;
+    userPhone?: string;
+    amount?: number;
+    currency?: string;
+  },
+  realReason: string,
+) {
+  const stableId = getStableNotificationId("receipt_ia_rejected", receipt.id);
+  const reasonText = realReason ? realReason.trim() : "Não atende aos critérios exigidos do plano.";
   const bodyText = `Comprovativo rejeitado pela IA. Motivo: ${reasonText}`;
 
   await createOrUpdateSystemNotification({
     id: stableId,
-    targetUserUid: 'ADMIN',
-    targetRole: 'admin',
-    title: '⚠️ Comprovativo Rejeitado pela IA',
+    targetUserUid: "ADMIN",
+    targetRole: "admin",
+    title: "⚠️ Comprovativo Rejeitado pela IA",
     body: bodyText,
-    type: 'ia_rejected',
-    category: 'pagamentos',
+    type: "ia_rejected",
+    category: "pagamentos",
     tag: stableId,
     receiptId: receipt.id,
     userName: receipt.userName,
-    userPhone: receipt.userPhone
+    userPhone: receipt.userPhone,
   });
 }
 
 export async function notifyAdminPaymentConfirmedAndActivated(
   receiptId: string,
-  user: Partial<User>
+  user: Partial<User>,
 ) {
-  const stableId = getStableNotificationId('payment_confirmed', receiptId);
-  const userName = user.fullName || user.shopName || user.phone || 'Cliente';
+  const stableId = getStableNotificationId("payment_confirmed", receiptId);
+  const userName = user.fullName || user.shopName || user.phone || "Cliente";
   const bodyText = `Pagamento confirmado! A conta de ${userName} foi ativada com sucesso.`;
 
   await createOrUpdateSystemNotification({
     id: stableId,
-    targetUserUid: 'ADMIN',
-    targetRole: 'admin',
-    title: '✅ Pagamento Confirmado e Conta Ativada',
+    targetUserUid: "ADMIN",
+    targetRole: "admin",
+    title: "✅ Pagamento Confirmado e Conta Ativada",
     body: bodyText,
-    type: 'payment_confirmed',
-    category: 'pagamentos',
+    type: "payment_confirmed",
+    category: "pagamentos",
     tag: stableId,
-    receiptId
+    receiptId,
   });
 }
 
@@ -768,23 +828,26 @@ export async function notifyAdminPaymentConfirmedAndActivated(
 // 2. PARTNER / REFERRER NOTIFICATION DISPATCHERS
 // ============================================================================
 
-export async function notifyReferrerInviteeSignedUp(partnerUid: string, inviteeUser: Partial<User>) {
+export async function notifyReferrerInviteeSignedUp(
+  partnerUid: string,
+  inviteeUser: Partial<User>,
+) {
   if (!partnerUid) return;
-  const inviteeUid = inviteeUser.firebaseUid || inviteeUser.id || inviteeUser.phone || 'convidado';
-  const stableId = getStableNotificationId('referral_signup', partnerUid, inviteeUid);
+  const inviteeUid = inviteeUser.firebaseUid || inviteeUser.id || inviteeUser.phone || "convidado";
+  const stableId = getStableNotificationId("referral_signup", partnerUid, inviteeUid);
 
-  const inviteeName = inviteeUser.fullName || inviteeUser.shopName || 'Convidado';
+  const inviteeName = inviteeUser.fullName || inviteeUser.shopName || "Convidado";
   const bodyText = `Boa notícia! O seu convidado ${inviteeName} criou uma conta no Minha Banca com sucesso.`;
 
   await createOrUpdateSystemNotification({
     id: stableId,
     targetUserUid: partnerUid,
-    title: '🎉 Novo Convidado Registado!',
+    title: "🎉 Novo Convidado Registado!",
     body: bodyText,
-    type: 'referral_signup',
-    category: 'comissoes',
+    type: "referral_signup",
+    category: "comissoes",
     tag: stableId,
-    actionTab: 'parceiros'
+    actionTab: "parceiros",
   });
 }
 
@@ -794,11 +857,14 @@ export async function notifyPartnerFirstPaymentApproved(
   paymentAmount: number,
   rewardAmount: number,
   currencyCode: string,
-  rewardId?: string
+  rewardId?: string,
 ) {
   if (!partnerUid) return;
-  const stableId = getStableNotificationId('reward_first', rewardId || `${partnerUid}_${inviteeName}_${paymentAmount}`);
-  
+  const stableId = getStableNotificationId(
+    "reward_first",
+    rewardId || `${partnerUid}_${inviteeName}_${paymentAmount}`,
+  );
+
   const paymentFormatted = formatPartnerCurrency(paymentAmount, currencyCode);
   const rewardFormatted = formatPartnerCurrency(rewardAmount, currencyCode);
 
@@ -807,15 +873,15 @@ export async function notifyPartnerFirstPaymentApproved(
   await createOrUpdateSystemNotification({
     id: stableId,
     targetUserUid: partnerUid,
-    title: '🎉 Parabéns! Comissão Gerada',
+    title: "🎉 Parabéns! Comissão Gerada",
     body: bodyText,
-    type: 'partner_reward',
-    category: 'comissoes',
+    type: "partner_reward",
+    category: "comissoes",
     tag: stableId,
     rewardId,
     amount: rewardAmount,
     currency: currencyCode,
-    actionTab: 'parceiros'
+    actionTab: "parceiros",
   });
 }
 
@@ -825,10 +891,13 @@ export async function notifyPartnerRenewalPaymentApproved(
   paymentAmount: number,
   rewardAmount: number,
   currencyCode: string,
-  rewardId?: string
+  rewardId?: string,
 ) {
   if (!partnerUid) return;
-  const stableId = getStableNotificationId('reward_renewal', rewardId || `${partnerUid}_${inviteeName}_${paymentAmount}`);
+  const stableId = getStableNotificationId(
+    "reward_renewal",
+    rewardId || `${partnerUid}_${inviteeName}_${paymentAmount}`,
+  );
 
   const paymentFormatted = formatPartnerCurrency(paymentAmount, currencyCode);
   const rewardFormatted = formatPartnerCurrency(rewardAmount, currencyCode);
@@ -838,15 +907,15 @@ export async function notifyPartnerRenewalPaymentApproved(
   await createOrUpdateSystemNotification({
     id: stableId,
     targetUserUid: partnerUid,
-    title: '🔄 Comissão de Renovação Gerada',
+    title: "🔄 Comissão de Renovação Gerada",
     body: bodyText,
-    type: 'partner_reward',
-    category: 'comissoes',
+    type: "partner_reward",
+    category: "comissoes",
     tag: stableId,
     rewardId,
     amount: rewardAmount,
     currency: currencyCode,
-    actionTab: 'parceiros'
+    actionTab: "parceiros",
   });
 }
 
@@ -859,25 +928,32 @@ export async function notifyAdminWithdrawalRequested(
   amount: number,
   currencyCode: string,
   withdrawalId: string,
-  paymentMethod?: string
+  paymentMethod?: string,
 ) {
-  const stableId = getStableNotificationId('wd_req', withdrawalId);
+  const stableId = getStableNotificationId("wd_req", withdrawalId);
   const amountFormatted = formatPartnerCurrency(amount, currencyCode);
-  const methodLabel = paymentMethod === 'pix' ? ' via Pix' : (paymentMethod === 'mpesa' ? ' via M-Pesa' : (paymentMethod === 'emola' ? ' via e-Mola' : ''));
+  const methodLabel =
+    paymentMethod === "pix"
+      ? " via Pix"
+      : paymentMethod === "mpesa"
+        ? " via M-Pesa"
+        : paymentMethod === "emola"
+          ? " via e-Mola"
+          : "";
   const bodyText = `${partnerName} solicitou um saque de ${amountFormatted}${methodLabel}. O saque está pendente de pagamento.`;
 
   await createOrUpdateSystemNotification({
     id: stableId,
-    targetUserUid: 'ADMIN',
-    targetRole: 'admin',
-    title: '💸 Nova Solicitação de Saque',
+    targetUserUid: "ADMIN",
+    targetRole: "admin",
+    title: "💸 Nova Solicitação de Saque",
     body: bodyText,
-    type: 'withdrawal_request',
-    category: 'saques',
+    type: "withdrawal_request",
+    category: "saques",
     withdrawalId,
     tag: stableId,
     amount,
-    currency: currencyCode
+    currency: currencyCode,
   });
 }
 
@@ -885,25 +961,25 @@ export async function notifyPartnerWithdrawalApproved(
   partnerUid: string,
   amount: number,
   currencyCode: string,
-  withdrawalId: string
+  withdrawalId: string,
 ) {
   if (!partnerUid) return;
-  const stableId = getStableNotificationId('wd_appr', withdrawalId);
+  const stableId = getStableNotificationId("wd_appr", withdrawalId);
   const amountFormatted = formatPartnerCurrency(amount, currencyCode);
   const bodyText = `Seu saque de ${amountFormatted} foi pago com sucesso.`;
 
   await createOrUpdateSystemNotification({
     id: stableId,
     targetUserUid: partnerUid,
-    title: '✅ Saque Pago',
+    title: "✅ Saque Pago",
     body: bodyText,
-    type: 'withdrawal_approved',
-    category: 'saques',
+    type: "withdrawal_approved",
+    category: "saques",
     withdrawalId,
     tag: stableId,
     amount,
     currency: currencyCode,
-    actionTab: 'parceiros'
+    actionTab: "parceiros",
   });
 }
 
@@ -912,26 +988,26 @@ export async function notifyPartnerWithdrawalRejected(
   amount: number,
   currencyCode: string,
   reason: string,
-  withdrawalId: string
+  withdrawalId: string,
 ) {
   if (!partnerUid) return;
-  const stableId = getStableNotificationId('wd_rej', withdrawalId);
+  const stableId = getStableNotificationId("wd_rej", withdrawalId);
   const amountFormatted = formatPartnerCurrency(amount, currencyCode);
-  const reasonText = reason ? reason.trim() : 'Dados de pagamento inconsistentes';
+  const reasonText = reason ? reason.trim() : "Dados de pagamento inconsistentes";
   const bodyText = `Seu saque de ${amountFormatted} foi rejeitado. Motivo: ${reasonText}. O valor retornou ao seu saldo disponível.`;
 
   await createOrUpdateSystemNotification({
     id: stableId,
     targetUserUid: partnerUid,
-    title: '⚠️ Solicitação de Saque Rejeitada',
+    title: "⚠️ Solicitação de Saque Rejeitada",
     body: bodyText,
-    type: 'withdrawal_rejected',
-    category: 'saques',
+    type: "withdrawal_rejected",
+    category: "saques",
     withdrawalId,
     tag: stableId,
     amount,
     currency: currencyCode,
-    actionTab: 'parceiros'
+    actionTab: "parceiros",
   });
 }
 
@@ -944,10 +1020,7 @@ export async function checkAndReleasePendingCommissions(): Promise<number> {
   let releasedCount = 0;
 
   try {
-    const qPending = query(
-      collection(firestoreDb, 'rewards'),
-      where('status', '==', 'pendente')
-    );
+    const qPending = query(collection(firestoreDb, "rewards"), where("status", "==", "pendente"));
     const snap = await getDocsWithTimeout(qPending, 6000);
     if (!snap || snap.empty) return 0;
 
@@ -955,9 +1028,9 @@ export async function checkAndReleasePendingCommissions(): Promise<number> {
       const reward = { id: docSnap.id, ...docSnap.data() } as RewardItem;
       if (reward.unlockAt && reward.unlockAt <= nowISO) {
         // Transition reward status to 'disponivel'
-        await updateDoc(doc(firestoreDb, 'rewards', reward.id), {
-          status: 'disponivel',
-          unlockedAt: nowISO
+        await updateDoc(doc(firestoreDb, "rewards", reward.id), {
+          status: "disponivel",
+          unlockedAt: nowISO,
         });
 
         releasedCount++;
@@ -967,27 +1040,27 @@ export async function checkAndReleasePendingCommissions(): Promise<number> {
         if (partnerUid) {
           const currCode = normalizeCurrencyCode(reward.currencyCode || reward.currency);
           const amountFormatted = formatPartnerCurrency(reward.rewardAmount, currCode);
-          const stableId = getStableNotificationId('reward_unlocked', reward.id);
+          const stableId = getStableNotificationId("reward_unlocked", reward.id);
           const bodyText = `Boa notícia! Os seus ${amountFormatted} de comissão já estão disponíveis para saque.`;
 
           await createOrUpdateSystemNotification({
             id: stableId,
             targetUserUid: partnerUid,
-            title: '💰 Comissão Disponível para Saque! 🎉',
+            title: "💰 Comissão Disponível para Saque! 🎉",
             body: bodyText,
-            type: 'reward_unlocked',
-            category: 'comissoes',
+            type: "reward_unlocked",
+            category: "comissoes",
             rewardId: reward.id,
             tag: stableId,
             amount: reward.rewardAmount,
             currency: currCode,
-            actionTab: 'parceiros'
+            actionTab: "parceiros",
           });
         }
       }
     }
   } catch (err) {
-    console.warn('[SystemNotification] Error in checkAndReleasePendingCommissions:', err);
+    console.warn("[SystemNotification] Error in checkAndReleasePendingCommissions:", err);
   }
 
   return releasedCount;

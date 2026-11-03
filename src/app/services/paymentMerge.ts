@@ -1,4 +1,4 @@
-import { parseDateSafe } from '../firebase';
+import { parseDateSafe } from "../firebase";
 
 /**
  * Pure helper to merge cloud and local payment histories without losing records or duplicating.
@@ -26,14 +26,14 @@ export function mergePaymentHistories(cloudPayments: any[] = [], localPayments: 
         id: idKey,
         timestamp: ts,
         amountPaid: amt,
-        remaining: p.remaining !== undefined ? Number(p.remaining) : undefined
+        remaining: p.remaining !== undefined ? Number(p.remaining) : undefined,
       });
       return;
     }
 
     // 2. Fuzzy match by amount & timestamp within 10000ms window to absorb serialization/clock differences
     const pTime = ts.getTime();
-    const isDuplicate = paymentsList.some(existing => {
+    const isDuplicate = paymentsList.some((existing) => {
       if (Math.abs(Number(existing.amountPaid) - amt) > 0.01) return false;
       const exTime = parseDateSafe(existing.timestamp).getTime();
       return Math.abs(exTime - pTime) <= 10000;
@@ -47,7 +47,7 @@ export function mergePaymentHistories(cloudPayments: any[] = [], localPayments: 
         id: generatedId,
         timestamp: ts,
         amountPaid: amt,
-        remaining: p.remaining !== undefined ? Number(p.remaining) : undefined
+        remaining: p.remaining !== undefined ? Number(p.remaining) : undefined,
       });
     }
   };
@@ -55,5 +55,7 @@ export function mergePaymentHistories(cloudPayments: any[] = [], localPayments: 
   cloudPayments.forEach(addPayment);
   localPayments.forEach(addPayment);
 
-  return paymentsList.sort((a, b) => parseDateSafe(a.timestamp).getTime() - parseDateSafe(b.timestamp).getTime());
+  return paymentsList.sort(
+    (a, b) => parseDateSafe(a.timestamp).getTime() - parseDateSafe(b.timestamp).getTime(),
+  );
 }

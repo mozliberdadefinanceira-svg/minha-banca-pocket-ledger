@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { forceUnlockScroll } from './scrollLock';
+import { useState, useEffect } from "react";
+import { forceUnlockScroll } from "./scrollLock";
 
 interface PrintState {
   isOpen: boolean;
@@ -15,7 +15,7 @@ const listeners = new Set<(state: PrintState) => void>();
 
 function setState(next: Partial<PrintState>) {
   state = { ...state, ...next };
-  listeners.forEach(listener => listener(state));
+  listeners.forEach((listener) => listener(state));
 }
 
 export const printActions = {

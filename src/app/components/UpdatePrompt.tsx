@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { RefreshCw, X, Sparkles } from 'lucide-react';
-import { recordAppUpdate } from '../config/version';
+import { useState, useEffect } from "react";
+import { motion, AnimatePresence } from "motion/react";
+import { RefreshCw, X, Sparkles } from "lucide-react";
+import { recordAppUpdate } from "../config/version";
 
 export default function UpdatePrompt() {
   const [isVisible, setIsVisible] = useState(false);
@@ -9,18 +9,18 @@ export default function UpdatePrompt() {
 
   useEffect(() => {
     const handleUpdateAvailable = (e: any) => {
-      console.log('Detected PWA service worker update is ready.');
+      console.log("Detected PWA service worker update is ready.");
       setSwRegistration(e.detail);
       setIsVisible(true);
     };
 
-    window.addEventListener('sw-update-available', handleUpdateAvailable);
+    window.addEventListener("sw-update-available", handleUpdateAvailable);
 
     // Also poll/check if a service worker is already waiting on mount
-    if ('serviceWorker' in navigator) {
+    if ("serviceWorker" in navigator) {
       navigator.serviceWorker.getRegistration().then((reg) => {
         if (reg && reg.waiting) {
-          console.log('Service Worker is already in waiting state on mount.');
+          console.log("Service Worker is already in waiting state on mount.");
           setSwRegistration(reg);
           setIsVisible(true);
         }
@@ -28,7 +28,7 @@ export default function UpdatePrompt() {
     }
 
     return () => {
-      window.removeEventListener('sw-update-available', handleUpdateAvailable);
+      window.removeEventListener("sw-update-available", handleUpdateAvailable);
     };
   }, []);
 
@@ -37,9 +37,9 @@ export default function UpdatePrompt() {
 
     if (swRegistration && swRegistration.waiting) {
       // Send skip waiting message
-      swRegistration.waiting.postMessage({ type: 'SKIP_WAITING' });
+      swRegistration.waiting.postMessage({ type: "SKIP_WAITING" });
     }
-    
+
     // Fallback or secondary: hard reload to fetch fresh code
     setTimeout(() => {
       window.location.reload();
@@ -70,7 +70,7 @@ export default function UpdatePrompt() {
                 </p>
               </div>
             </div>
-            <button 
+            <button
               onClick={() => setIsVisible(false)}
               className="p-1 rounded-full hover:bg-neutral-800 text-neutral-500 hover:text-white transition-colors cursor-pointer"
               title="Dispensar"

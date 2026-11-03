@@ -1,14 +1,14 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { 
-  Sparkles, 
-  Coins, 
-  CheckCircle2, 
-  XCircle, 
-  AlertTriangle, 
-  Search, 
-  ArrowUpRight, 
-  ArrowDownLeft, 
-  Clock, 
+import React, { useState, useEffect, useMemo } from "react";
+import {
+  Sparkles,
+  Coins,
+  CheckCircle2,
+  XCircle,
+  AlertTriangle,
+  Search,
+  ArrowUpRight,
+  ArrowDownLeft,
+  Clock,
   User as UserIcon,
   X,
   Undo2,
@@ -16,11 +16,11 @@ import {
   ShieldCheck,
   Eye,
   Send,
-  RefreshCw
-} from 'lucide-react';
-import { User, LilasMovement, LilasPurchaseReceipt } from '../types';
-import { 
-  formatLilas, 
+  RefreshCw,
+} from "lucide-react";
+import { User, LilasMovement, LilasPurchaseReceipt } from "../types";
+import {
+  formatLilas,
   getUserLilasBalance,
   getUserLilasDebt,
   getUserEligibleOpsCount,
@@ -29,14 +29,14 @@ import {
   rejectLilasPurchaseReceipt,
   getUserLilasMovements,
   adminAssignLilasToUser,
-  AdminAssignLilasResult
-} from '../services/lilasService';
-import { triggerProcessing } from '../lib/processing';
-import { safeFormatDateTime } from '../lib/dateUtils';
-import { deduplicateUsers } from '../lib/stringUtils';
-import PortalModal from './PortalModal';
-import { collection, onSnapshot, query, where, orderBy, limit } from '@/app/shims/firestore';
-import { db as firestoreDb, auth, getAllUsersFromCloud } from '../firebase';
+  AdminAssignLilasResult,
+} from "../services/lilasService";
+import { triggerProcessing } from "../lib/processing";
+import { safeFormatDateTime } from "../lib/dateUtils";
+import { deduplicateUsers } from "../lib/stringUtils";
+import PortalModal from "./PortalModal";
+import { collection, onSnapshot, query, where, orderBy, limit } from "@/app/shims/firestore";
+import { db as firestoreDb, auth, getAllUsersFromCloud } from "../firebase";
 
 export interface AdminLilasManagementProps {
   users?: User[];
@@ -49,13 +49,15 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
   users: propUsers,
   currentAdminUid: propAdminUid,
   onClose,
-  isModalMode = false
+  isModalMode = false,
 }) => {
-  const [activeTab, setActiveTab] = useState<'users' | 'receipts' | 'movements'>('users');
-  const [receiptFilter, setReceiptFilter] = useState<'all' | 'pending' | 'ai_approved' | 'confirmed' | 'rejected'>('all');
-  const [countryFilter, setCountryFilter] = useState<'all' | 'MZ' | 'BR'>('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  
+  const [activeTab, setActiveTab] = useState<"users" | "receipts" | "movements">("users");
+  const [receiptFilter, setReceiptFilter] = useState<
+    "all" | "pending" | "ai_approved" | "confirmed" | "rejected"
+  >("all");
+  const [countryFilter, setCountryFilter] = useState<"all" | "MZ" | "BR">("all");
+  const [searchQuery, setSearchQuery] = useState("");
+
   // Real-time user accounts loaded directly from Firebase
   const [cloudUsers, setCloudUsers] = useState<User[]>([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
@@ -67,7 +69,7 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
 
   // Modals for actions
   const [rejectModalReceipt, setRejectModalReceipt] = useState<LilasPurchaseReceipt | null>(null);
-  const [rejectReason, setRejectReason] = useState('');
+  const [rejectReason, setRejectReason] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
 
   // Image preview modal (zoom receipt)
@@ -79,14 +81,20 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
   const [loadingUserMovements, setLoadingUserMovements] = useState(false);
 
   // Predefined reasons required by specification
-  const ASSIGN_REASONS = ['Bonificação', 'Compensação', 'Suporte', 'Oferta Comercial', 'Ajuste Administrativo'] as const;
+  const ASSIGN_REASONS = [
+    "Bonificação",
+    "Compensação",
+    "Suporte",
+    "Oferta Comercial",
+    "Ajuste Administrativo",
+  ] as const;
 
   // --- ATRIBUIÇÃO DIRETA DE LILAS (SECTIONS 3, 4 e 5) ---
   const [assignModalUser, setAssignModalUser] = useState<User | null>(null);
-  const [assignStep, setAssignStep] = useState<'input' | 'confirm'>('input');
-  const [assignAmountInput, setAssignAmountInput] = useState<string>('10');
-  const [assignReasonCategory, setAssignReasonCategory] = useState<string>('Bonificação');
-  const [assignNotesInput, setAssignNotesInput] = useState<string>('');
+  const [assignStep, setAssignStep] = useState<"input" | "confirm">("input");
+  const [assignAmountInput, setAssignAmountInput] = useState<string>("10");
+  const [assignReasonCategory, setAssignReasonCategory] = useState<string>("Bonificação");
+  const [assignNotesInput, setAssignNotesInput] = useState<string>("");
   const [isAssigning, setIsAssigning] = useState<boolean>(false);
   const [isQuickSelectUserModalOpen, setIsQuickSelectUserModalOpen] = useState(false);
 
@@ -106,51 +114,62 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
     setUsersError(null);
 
     // Initial load from cloud
-    getAllUsersFromCloud().then((usersList) => {
-      if (usersList && usersList.length > 0) {
-        setCloudUsers(deduplicateUsers(usersList));
-      }
-    }).catch(err => {
-      console.warn('[AdminLilas] getAllUsersFromCloud fallback notice:', err);
-    }).finally(() => {
-      setLoadingUsers(false);
-    });
+    getAllUsersFromCloud()
+      .then((usersList) => {
+        if (usersList && usersList.length > 0) {
+          setCloudUsers(deduplicateUsers(usersList));
+        }
+      })
+      .catch((err) => {
+        console.warn("[AdminLilas] getAllUsersFromCloud fallback notice:", err);
+      })
+      .finally(() => {
+        setLoadingUsers(false);
+      });
 
     // Real-time subscription to users collection
-    const unsub = onSnapshot(collection(firestoreDb, 'users'), (snap) => {
-      const list: User[] = [];
-      snap.forEach(d => {
-        const docData = d.data() as User;
-        list.push({
-          ...docData,
-          firebaseUid: d.id,
-          id: typeof docData.id === 'number' ? docData.id : undefined
+    const unsub = onSnapshot(
+      collection(firestoreDb, "users"),
+      (snap) => {
+        const list: User[] = [];
+        snap.forEach((d) => {
+          const docData = d.data() as User;
+          list.push({
+            ...docData,
+            firebaseUid: d.id,
+            id: typeof docData.id === "number" ? docData.id : undefined,
+          });
         });
-      });
-      if (list.length > 0) {
-        setCloudUsers(deduplicateUsers(list));
-      }
-      setUsersError(null);
-      setLoadingUsers(false);
-    }, (err) => {
-      console.warn('[AdminLilas] Erro no listener de utilizadores:', err);
-      setUsersError(err.message || 'Falha ao sincronizar contas de utilizadores com o Firebase.');
-      setLoadingUsers(false);
-    });
+        if (list.length > 0) {
+          setCloudUsers(deduplicateUsers(list));
+        }
+        setUsersError(null);
+        setLoadingUsers(false);
+      },
+      (err) => {
+        console.warn("[AdminLilas] Erro no listener de utilizadores:", err);
+        setUsersError(err.message || "Falha ao sincronizar contas de utilizadores com o Firebase.");
+        setLoadingUsers(false);
+      },
+    );
 
     // Real-time subscription to bancas collection to populate real bank names
-    const unsubBancas = onSnapshot(collection(firestoreDb, 'bancas'), (snap) => {
-      const map: Record<string, string> = {};
-      snap.forEach(d => {
-        const data = d.data() as any;
-        if (data.ownerUid && data.name) {
-          map[data.ownerUid] = data.name;
-        }
-      });
-      setBancasMap(map);
-    }, (bErr) => {
-      console.warn('[AdminLilas] Aviso ao escutar coleção bancas:', bErr);
-    });
+    const unsubBancas = onSnapshot(
+      collection(firestoreDb, "bancas"),
+      (snap) => {
+        const map: Record<string, string> = {};
+        snap.forEach((d) => {
+          const data = d.data() as any;
+          if (data.ownerUid && data.name) {
+            map[data.ownerUid] = data.name;
+          }
+        });
+        setBancasMap(map);
+      },
+      (bErr) => {
+        console.warn("[AdminLilas] Aviso ao escutar coleção bancas:", bErr);
+      },
+    );
 
     return () => {
       unsub();
@@ -161,11 +180,11 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
   // Merge propUsers and cloudUsers
   const mergedUsers = useMemo(() => {
     const map = new Map<string, User>();
-    (propUsers || []).forEach(u => {
+    (propUsers || []).forEach((u) => {
       const key = u.firebaseUid || String(u.id);
       if (key) map.set(key, u);
     });
-    cloudUsers.forEach(u => {
+    cloudUsers.forEach((u) => {
       const key = u.firebaseUid || String(u.id);
       if (key) map.set(key, u);
     });
@@ -175,7 +194,11 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
   // Current Admin User
   const adminAccount = useMemo(() => {
     if (!currentAdminUid) return mergedUsers[0] || null;
-    return mergedUsers.find(u => u.firebaseUid === currentAdminUid || String(u.id) === currentAdminUid) || null;
+    return (
+      mergedUsers.find(
+        (u) => u.firebaseUid === currentAdminUid || String(u.id) === currentAdminUid,
+      ) || null
+    );
   }, [mergedUsers, currentAdminUid]);
 
   const adminBalance = useMemo(() => {
@@ -188,27 +211,31 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
     setReceiptsError(null);
     // Use flexible query to prevent composite index crashes
     const q = query(
-      collection(firestoreDb, 'receipts'),
-      where('type', '==', 'lilas_purchase'),
-      limit(250)
+      collection(firestoreDb, "receipts"),
+      where("type", "==", "lilas_purchase"),
+      limit(250),
     );
 
-    const unsub = onSnapshot(q, (snap) => {
-      const list: LilasPurchaseReceipt[] = [];
-      snap.forEach(d => {
-        const item = d.data() as LilasPurchaseReceipt;
-        list.push({ ...item, id: d.id || item.id });
-      });
-      // Sort in memory by timestamp descending
-      list.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-      setLilasReceipts(list);
-      setReceiptsError(null);
-      setLoadingReceipts(false);
-    }, (err) => {
-      console.warn('[AdminLilas] Aviso no listener de recibos:', err);
-      setReceiptsError(err.message || 'Falha ao carregar comprovativos de compras do Firebase.');
-      setLoadingReceipts(false);
-    });
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list: LilasPurchaseReceipt[] = [];
+        snap.forEach((d) => {
+          const item = d.data() as LilasPurchaseReceipt;
+          list.push({ ...item, id: d.id || item.id });
+        });
+        // Sort in memory by timestamp descending
+        list.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+        setLilasReceipts(list);
+        setReceiptsError(null);
+        setLoadingReceipts(false);
+      },
+      (err) => {
+        console.warn("[AdminLilas] Aviso no listener de recibos:", err);
+        setReceiptsError(err.message || "Falha ao carregar comprovativos de compras do Firebase.");
+        setLoadingReceipts(false);
+      },
+    );
 
     return () => unsub();
   }, []);
@@ -217,77 +244,88 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
   useEffect(() => {
     setMovementsError(null);
     const q = query(
-      collection(firestoreDb, 'lilas_movements'),
-      orderBy('timestamp', 'desc'),
-      limit(250)
+      collection(firestoreDb, "lilas_movements"),
+      orderBy("timestamp", "desc"),
+      limit(250),
     );
 
-    const unsub = onSnapshot(q, (snap) => {
-      const list: LilasMovement[] = [];
-      snap.forEach(d => list.push(d.data() as LilasMovement));
-      setAllMovements(list);
-      setMovementsError(null);
-    }, (err) => {
-      console.warn('[AdminLilas] Aviso no listener de movimentações:', err);
-      setMovementsError(err.message || 'Falha ao carregar histórico de movimentações.');
-    });
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list: LilasMovement[] = [];
+        snap.forEach((d) => list.push(d.data() as LilasMovement));
+        setAllMovements(list);
+        setMovementsError(null);
+      },
+      (err) => {
+        console.warn("[AdminLilas] Aviso no listener de movimentações:", err);
+        setMovementsError(err.message || "Falha ao carregar histórico de movimentações.");
+      },
+    );
 
     return () => unsub();
   }, []);
 
   // Filtered Users List (Never hides users with 0 balance!)
   const filteredUsers = useMemo(() => {
-    return mergedUsers.filter(u => {
-      // 1. Country filter
-      if (countryFilter !== 'all') {
-        const isBR = u.country === 'BR' || (u.phone && u.phone.startsWith('+55'));
-        if (countryFilter === 'BR' && !isBR) return false;
-        if (countryFilter === 'MZ' && isBR) return false;
-      }
+    return mergedUsers
+      .filter((u) => {
+        // 1. Country filter
+        if (countryFilter !== "all") {
+          const isBR = u.country === "BR" || (u.phone && u.phone.startsWith("+55"));
+          if (countryFilter === "BR" && !isBR) return false;
+          if (countryFilter === "MZ" && isBR) return false;
+        }
 
-      // 2. Search query (name, phone, DUCMA code, ID)
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase().trim();
-        const matchesName = (u.fullName || u.shopName || u.ownerName || '').toLowerCase().includes(q);
-        const matchesPhone = (u.phone || '').toLowerCase().includes(q);
-        const matchesDucma = (u.ducmaCode || '').toLowerCase().includes(q);
-        const matchesId = (u.firebaseUid || String(u.id) || '').toLowerCase().includes(q);
-        return matchesName || matchesPhone || matchesDucma || matchesId;
-      }
+        // 2. Search query (name, phone, DUCMA code, ID)
+        if (searchQuery.trim()) {
+          const q = searchQuery.toLowerCase().trim();
+          const matchesName = (u.fullName || u.shopName || u.ownerName || "")
+            .toLowerCase()
+            .includes(q);
+          const matchesPhone = (u.phone || "").toLowerCase().includes(q);
+          const matchesDucma = (u.ducmaCode || "").toLowerCase().includes(q);
+          const matchesId = (u.firebaseUid || String(u.id) || "").toLowerCase().includes(q);
+          return matchesName || matchesPhone || matchesDucma || matchesId;
+        }
 
-      return true;
-    }).sort((a, b) => {
-      // Prioritize negative balance (debts), then highest balance
-      const balA = getUserLilasBalance(a);
-      const balB = getUserLilasBalance(b);
-      const debtA = getUserLilasDebt(a);
-      const debtB = getUserLilasDebt(b);
+        return true;
+      })
+      .sort((a, b) => {
+        // Prioritize negative balance (debts), then highest balance
+        const balA = getUserLilasBalance(a);
+        const balB = getUserLilasBalance(b);
+        const debtA = getUserLilasDebt(a);
+        const debtB = getUserLilasDebt(b);
 
-      if (debtA > 0 && debtB === 0) return -1;
-      if (debtB > 0 && debtA === 0) return 1;
-      return balB - balA;
-    });
+        if (debtA > 0 && debtB === 0) return -1;
+        if (debtB > 0 && debtA === 0) return 1;
+        return balB - balA;
+      });
   }, [mergedUsers, countryFilter, searchQuery]);
 
   // Filtered Receipts
   const filteredReceipts = useMemo(() => {
-    return lilasReceipts.filter(r => {
+    return lilasReceipts.filter((r) => {
       // 1. Country filter
-      if (countryFilter !== 'all') {
-        const isBR = r.userCountry === 'BR' || r.currency === 'R$' || (r.userPhone && r.userPhone.startsWith('+55'));
-        if (countryFilter === 'BR' && !isBR) return false;
-        if (countryFilter === 'MZ' && isBR) return false;
+      if (countryFilter !== "all") {
+        const isBR =
+          r.userCountry === "BR" ||
+          r.currency === "R$" ||
+          (r.userPhone && r.userPhone.startsWith("+55"));
+        if (countryFilter === "BR" && !isBR) return false;
+        if (countryFilter === "MZ" && isBR) return false;
       }
 
       // 2. Status filter
-      if (receiptFilter === 'pending') {
-        if (r.status !== 'pending') return false;
-      } else if (receiptFilter === 'ai_approved') {
-        if (!r.aiVerified || r.status !== 'confirmed') return false;
-      } else if (receiptFilter === 'confirmed') {
-        if (r.status !== 'confirmed') return false;
-      } else if (receiptFilter === 'rejected') {
-        if (r.status !== 'rejected' && r.status !== 'cancelled') return false;
+      if (receiptFilter === "pending") {
+        if (r.status !== "pending") return false;
+      } else if (receiptFilter === "ai_approved") {
+        if (!r.aiVerified || r.status !== "confirmed") return false;
+      } else if (receiptFilter === "confirmed") {
+        if (r.status !== "confirmed") return false;
+      } else if (receiptFilter === "rejected") {
+        if (r.status !== "rejected" && r.status !== "cancelled") return false;
       }
 
       // 3. Search query
@@ -306,7 +344,7 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
 
   // Filtered Movements
   const filteredMovements = useMemo(() => {
-    return allMovements.filter(m => {
+    return allMovements.filter((m) => {
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const matchesDesc = m.description?.toLowerCase().includes(q);
@@ -326,12 +364,15 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
     let pendingCount = 0;
     let aiApprovedReviewCount = 0;
 
-    lilasReceipts.forEach(r => {
-      const isBR = r.userCountry === 'BR' || r.currency === 'R$' || (r.userPhone && r.userPhone.startsWith('+55'));
-      if (countryFilter === 'BR' && !isBR) return;
-      if (countryFilter === 'MZ' && isBR) return;
+    lilasReceipts.forEach((r) => {
+      const isBR =
+        r.userCountry === "BR" ||
+        r.currency === "R$" ||
+        (r.userPhone && r.userPhone.startsWith("+55"));
+      if (countryFilter === "BR" && !isBR) return;
+      if (countryFilter === "MZ" && isBR) return;
 
-      if (r.status === 'confirmed') {
+      if (r.status === "confirmed") {
         totalPurchasedLilas += r.lilasAmount || 0;
         if (isBR) {
           totalPurchasedAmountBR += r.amount || 0;
@@ -341,7 +382,7 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
         if (r.aiVerified && !r.adminConfirmed) {
           aiApprovedReviewCount++;
         }
-      } else if (r.status === 'pending') {
+      } else if (r.status === "pending") {
         pendingCount++;
       }
     });
@@ -353,10 +394,10 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
     let negativeBalanceUsersCount = 0;
     let totalDebtLilas = 0;
 
-    mergedUsers.forEach(u => {
-      const isBR = u.country === 'BR' || (u.phone && u.phone.startsWith('+55'));
-      if (countryFilter === 'BR' && !isBR) return;
-      if (countryFilter === 'MZ' && isBR) return;
+    mergedUsers.forEach((u) => {
+      const isBR = u.country === "BR" || (u.phone && u.phone.startsWith("+55"));
+      if (countryFilter === "BR" && !isBR) return;
+      if (countryFilter === "MZ" && isBR) return;
 
       const bal = getUserLilasBalance(u);
       const debt = getUserLilasDebt(u);
@@ -386,7 +427,7 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
       negativeBalanceUsersCount,
       totalDebtLilas: Number(totalDebtLilas.toFixed(4)),
       pendingCount,
-      aiApprovedReviewCount
+      aiApprovedReviewCount,
     };
   }, [lilasReceipts, mergedUsers, countryFilter]);
 
@@ -397,10 +438,14 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
     setActionLoading(true);
     try {
       const res = await approveLilasPurchaseReceipt(receipt.id, currentAdminUid);
-      triggerProcessing(`Compra de ${formatLilas(res.creditedAmount)} aprovada! Saldo do cliente: ${formatLilas(res.newBalance)}.`, 3500, 'success');
+      triggerProcessing(
+        `Compra de ${formatLilas(res.creditedAmount)} aprovada! Saldo do cliente: ${formatLilas(res.newBalance)}.`,
+        3500,
+        "success",
+      );
     } catch (err: any) {
       console.error(err);
-      triggerProcessing(err.message || 'Erro ao aprovar comprovativo de Lilas.', 4000, 'warning');
+      triggerProcessing(err.message || "Erro ao aprovar comprovativo de Lilas.", 4000, "warning");
     } finally {
       setActionLoading(false);
     }
@@ -411,10 +456,14 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
     setActionLoading(true);
     try {
       await confirmLilasPurchaseReceipt(receipt.id, currentAdminUid);
-      triggerProcessing('Compra validada e confirmada manualmente pelo administrador. Sem duplicação de saldo.', 3500, 'success');
+      triggerProcessing(
+        "Compra validada e confirmada manualmente pelo administrador. Sem duplicação de saldo.",
+        3500,
+        "success",
+      );
     } catch (err: any) {
       console.error(err);
-      triggerProcessing(err.message || 'Erro ao confirmar compra.', 4000, 'warning');
+      triggerProcessing(err.message || "Erro ao confirmar compra.", 4000, "warning");
     } finally {
       setActionLoading(false);
     }
@@ -424,23 +473,31 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
   const handleExecuteReject = async () => {
     if (!rejectModalReceipt) return;
     if (!rejectReason.trim()) {
-      triggerProcessing('Indique o motivo da rejeição.', 3000, 'warning');
+      triggerProcessing("Indique o motivo da rejeição.", 3000, "warning");
       return;
     }
 
     setActionLoading(true);
     try {
-      const res = await rejectLilasPurchaseReceipt(rejectModalReceipt.id, rejectReason.trim(), currentAdminUid);
+      const res = await rejectLilasPurchaseReceipt(
+        rejectModalReceipt.id,
+        rejectReason.trim(),
+        currentAdminUid,
+      );
       if (res.revertedAmount > 0) {
-        triggerProcessing(`Compra rejeitada! ${formatLilas(res.revertedAmount)} Lilas revertidas.${res.debtCreated > 0 ? ` Dívida criada: ${formatLilas(res.debtCreated)} Lilas.` : ''} Saldo atual: ${formatLilas(res.newBalance)}.`, 4500, 'warning');
+        triggerProcessing(
+          `Compra rejeitada! ${formatLilas(res.revertedAmount)} Lilas revertidas.${res.debtCreated > 0 ? ` Dívida criada: ${formatLilas(res.debtCreated)} Lilas.` : ""} Saldo atual: ${formatLilas(res.newBalance)}.`,
+          4500,
+          "warning",
+        );
       } else {
-        triggerProcessing('Comprovativo de Lilas rejeitado.', 3000, 'info');
+        triggerProcessing("Comprovativo de Lilas rejeitado.", 3000, "info");
       }
       setRejectModalReceipt(null);
-      setRejectReason('');
+      setRejectReason("");
     } catch (err: any) {
       console.error(err);
-      triggerProcessing(err.message || 'Erro ao rejeitar comprovativo.', 4000, 'warning');
+      triggerProcessing(err.message || "Erro ao rejeitar comprovativo.", 4000, "warning");
     } finally {
       setActionLoading(false);
     }
@@ -461,17 +518,19 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
   // Handle Open Direct Assign Modal
   const handleOpenAssignModal = (u: User) => {
     setAssignModalUser(u);
-    setAssignStep('input');
-    setAssignAmountInput('10');
-    setAssignReasonCategory('Bonificação');
-    setAssignNotesInput('');
+    setAssignStep("input");
+    setAssignAmountInput("10");
+    setAssignReasonCategory("Bonificação");
+    setAssignNotesInput("");
   };
 
   // Calculations for Direct Assign Modal
   const assignDetails = useMemo(() => {
     if (!assignModalUser) return null;
-    const isBR = assignModalUser.country === 'BR' || (assignModalUser.phone && assignModalUser.phone.startsWith('+55'));
-    const currency: 'MT' | 'R$' = isBR ? 'R$' : 'MT';
+    const isBR =
+      assignModalUser.country === "BR" ||
+      (assignModalUser.phone && assignModalUser.phone.startsWith("+55"));
+    const currency: "MT" | "R$" = isBR ? "R$" : "MT";
     const ratePerLila = isBR ? 10 : 50;
 
     const numLilas = parseFloat(assignAmountInput) || 0;
@@ -503,7 +562,7 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
       netAvailableAdded,
       remainingDebt,
       projectedBalance,
-      isBR
+      isBR,
     };
   }, [assignModalUser, assignAmountInput]);
 
@@ -512,12 +571,16 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
     if (!assignModalUser || !assignDetails) return;
     const targetUid = assignModalUser.firebaseUid || String(assignModalUser.id);
     if (!targetUid) {
-      triggerProcessing('Conta de utilizador sem identificador.', 3000, 'warning');
+      triggerProcessing("Conta de utilizador sem identificador.", 3000, "warning");
       return;
     }
 
     if (assignDetails.numLilas <= 0) {
-      triggerProcessing('Informe uma quantidade de Lilas válida (maior que zero).', 3000, 'warning');
+      triggerProcessing(
+        "Informe uma quantidade de Lilas válida (maior que zero).",
+        3000,
+        "warning",
+      );
       return;
     }
 
@@ -529,27 +592,31 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
         reason: assignReasonCategory,
         adminNotes: assignNotesInput.trim(),
         adminUid: currentAdminUid,
-        adminName: adminAccount?.fullName || adminAccount?.shopName || 'Administrador'
+        adminName: adminAccount?.fullName || adminAccount?.shopName || "Administrador",
       });
 
       triggerProcessing(
-        `Atribuição de ${formatLilas(res.assignedAmount)} Lilas confirmada com sucesso! ${res.debtCompensated > 0 ? `(${formatLilas(res.debtCompensated)} amortizadas de dívida). ` : ''}Novo saldo: ${formatLilas(res.balanceAfter)}.`,
+        `Atribuição de ${formatLilas(res.assignedAmount)} Lilas confirmada com sucesso! ${res.debtCompensated > 0 ? `(${formatLilas(res.debtCompensated)} amortizadas de dívida). ` : ""}Novo saldo: ${formatLilas(res.balanceAfter)}.`,
         4500,
-        'success'
+        "success",
       );
 
       setAssignModalUser(null);
-      setAssignStep('input');
+      setAssignStep("input");
     } catch (err: any) {
       console.error(err);
-      triggerProcessing(err.message || 'Erro ao executar atribuição administrativa.', 4000, 'warning');
+      triggerProcessing(
+        err.message || "Erro ao executar atribuição administrativa.",
+        4000,
+        "warning",
+      );
     } finally {
       setIsAssigning(false);
     }
   };
 
   return (
-    <div className={`space-y-5 ${isModalMode ? 'p-1' : ''}`}>
+    <div className={`space-y-5 ${isModalMode ? "p-1" : ""}`}>
       {/* 1. Header & Admin Identity Bar */}
       <div className="bg-gradient-to-r from-purple-900 via-indigo-900 to-purple-950 text-white rounded-3xl p-5 sm:p-6 shadow-xl relative overflow-hidden">
         {/* Close button if modal */}
@@ -579,7 +646,8 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
                 </span>
               </div>
               <p className="text-xs text-purple-200 mt-1 max-w-xl">
-                Atribuição direta de créditos, consulta de saldos e dívidas, auditoria de compras e gestão em tempo real.
+                Atribuição direta de créditos, consulta de saldos e dívidas, auditoria de compras e
+                gestão em tempo real.
               </p>
             </div>
           </div>
@@ -624,20 +692,22 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
         <div className="mt-5 pt-4 border-t border-white/15 flex flex-wrap items-center justify-between gap-3">
           {/* Country Filter Buttons */}
           <div className="flex items-center space-x-1.5 text-xs">
-            <span className="text-[11px] font-bold text-purple-200 mr-1 hidden sm:inline">Filtrar País:</span>
+            <span className="text-[11px] font-bold text-purple-200 mr-1 hidden sm:inline">
+              Filtrar País:
+            </span>
             {[
-              { id: 'all', label: '🌐 Todos os Países' },
-              { id: 'MZ', label: '🇲🇿 Moçambique (50 MT)' },
-              { id: 'BR', label: '🇧🇷 Brasil (R$ 10)' }
-            ].map(c => (
+              { id: "all", label: "🌐 Todos os Países" },
+              { id: "MZ", label: "🇲🇿 Moçambique (50 MT)" },
+              { id: "BR", label: "🇧🇷 Brasil (R$ 10)" },
+            ].map((c) => (
               <button
                 key={c.id}
                 type="button"
                 onClick={() => setCountryFilter(c.id as any)}
                 className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer text-xs ${
                   countryFilter === c.id
-                    ? 'bg-white text-purple-950 shadow-sm font-black'
-                    : 'bg-white/10 hover:bg-white/20 text-purple-200'
+                    ? "bg-white text-purple-950 shadow-sm font-black"
+                    : "bg-white/10 hover:bg-white/20 text-purple-200"
                 }`}
               >
                 {c.label}
@@ -674,10 +744,13 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
             {formatLilas(kpis.totalPurchasedLilas)}
           </div>
           <span className="text-[10px] text-neutral-500 block">
-            {kpis.totalPurchasedAmountMZ > 0 && `${kpis.totalPurchasedAmountMZ.toLocaleString()} MT`}
-            {kpis.totalPurchasedAmountMZ > 0 && kpis.totalPurchasedAmountBR > 0 && ' • '}
+            {kpis.totalPurchasedAmountMZ > 0 &&
+              `${kpis.totalPurchasedAmountMZ.toLocaleString()} MT`}
+            {kpis.totalPurchasedAmountMZ > 0 && kpis.totalPurchasedAmountBR > 0 && " • "}
             {kpis.totalPurchasedAmountBR > 0 && `R$ ${kpis.totalPurchasedAmountBR.toFixed(2)}`}
-            {kpis.totalPurchasedAmountMZ === 0 && kpis.totalPurchasedAmountBR === 0 && 'Nenhuma compra'}
+            {kpis.totalPurchasedAmountMZ === 0 &&
+              kpis.totalPurchasedAmountBR === 0 &&
+              "Nenhuma compra"}
           </span>
         </div>
 
@@ -708,11 +781,13 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
         </div>
 
         {/* Card 4: Dívidas / Saldos Negativos */}
-        <div className={`p-4 rounded-2xl border shadow-2xs space-y-1 ${
-          kpis.negativeBalanceUsersCount > 0 
-            ? 'bg-red-50/80 border-red-300 text-red-900' 
-            : 'bg-white border-neutral-200 text-neutral-800'
-        }`}>
+        <div
+          className={`p-4 rounded-2xl border shadow-2xs space-y-1 ${
+            kpis.negativeBalanceUsersCount > 0
+              ? "bg-red-50/80 border-red-300 text-red-900"
+              : "bg-white border-neutral-200 text-neutral-800"
+          }`}
+        >
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-black uppercase tracking-wider block">
               Dívidas de Lilas
@@ -723,11 +798,11 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
               </span>
             )}
           </div>
-          <div className="text-xl font-black font-mono">
-            {formatLilas(kpis.totalDebtLilas)}
-          </div>
+          <div className="text-xl font-black font-mono">{formatLilas(kpis.totalDebtLilas)}</div>
           <span className="text-[10px] opacity-80 block">
-            {kpis.totalDebtLilas > 0 ? 'Compensação automática em novas recargas' : 'Nenhuma dívida pendente'}
+            {kpis.totalDebtLilas > 0
+              ? "Compensação automática em novas recargas"
+              : "Nenhuma dívida pendente"}
           </span>
         </div>
       </div>
@@ -738,11 +813,11 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
           {/* Tab: Users */}
           <button
             type="button"
-            onClick={() => setActiveTab('users')}
+            onClick={() => setActiveTab("users")}
             className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center space-x-1.5 ${
-              activeTab === 'users'
-                ? 'bg-purple-700 text-white shadow-sm'
-                : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-700'
+              activeTab === "users"
+                ? "bg-purple-700 text-white shadow-sm"
+                : "bg-neutral-100 hover:bg-neutral-200 text-neutral-700"
             }`}
           >
             <UserIcon className="w-3.5 h-3.5" />
@@ -752,11 +827,11 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
           {/* Tab: Receipts */}
           <button
             type="button"
-            onClick={() => setActiveTab('receipts')}
+            onClick={() => setActiveTab("receipts")}
             className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center space-x-1.5 ${
-              activeTab === 'receipts'
-                ? 'bg-purple-700 text-white shadow-sm'
-                : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-700'
+              activeTab === "receipts"
+                ? "bg-purple-700 text-white shadow-sm"
+                : "bg-neutral-100 hover:bg-neutral-200 text-neutral-700"
             }`}
           >
             <Coins className="w-3.5 h-3.5" />
@@ -771,11 +846,11 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
           {/* Tab: Movements */}
           <button
             type="button"
-            onClick={() => setActiveTab('movements')}
+            onClick={() => setActiveTab("movements")}
             className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center space-x-1.5 ${
-              activeTab === 'movements'
-                ? 'bg-purple-700 text-white shadow-sm'
-                : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-700'
+              activeTab === "movements"
+                ? "bg-purple-700 text-white shadow-sm"
+                : "bg-neutral-100 hover:bg-neutral-200 text-neutral-700"
             }`}
           >
             <Clock className="w-3.5 h-3.5" />
@@ -797,7 +872,7 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
       </div>
 
       {/* 4. TAB 1: LISTA DE CONTAS E SALDOS (SECTION 2 & 3) */}
-      {activeTab === 'users' && (
+      {activeTab === "users" && (
         <div className="bg-white rounded-3xl border border-neutral-200 overflow-hidden shadow-2xs">
           <div className="p-3.5 bg-neutral-50/80 border-b border-neutral-200 flex items-center justify-between text-xs text-neutral-600">
             <span className="font-bold">
@@ -838,8 +913,11 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
                           onClick={() => {
                             setLoadingUsers(true);
                             setUsersError(null);
-                            getAllUsersFromCloud().then(l => { if (l && l.length > 0) setCloudUsers(l); })
-                              .catch(e => setUsersError(e.message))
+                            getAllUsersFromCloud()
+                              .then((l) => {
+                                if (l && l.length > 0) setCloudUsers(l);
+                              })
+                              .catch((e) => setUsersError(e.message))
                               .finally(() => setLoadingUsers(false));
                           }}
                           className="px-3 py-1.5 bg-red-700 text-white rounded-xl font-bold cursor-pointer hover:bg-red-800 inline-flex items-center space-x-1"
@@ -863,43 +941,56 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
                     </td>
                   </tr>
                 ) : (
-                  filteredUsers.map(u => {
+                  filteredUsers.map((u) => {
                     const uUid = u.firebaseUid || String(u.id);
                     const bal = getUserLilasBalance(u);
                     const debt = getUserLilasDebt(u);
-                    const isBR = u.country === 'BR' || (u.phone && u.phone.startsWith('+55'));
-                    const isCurrentUser = (u.firebaseUid === currentAdminUid || String(u.id) === currentAdminUid);
+                    const isBR = u.country === "BR" || (u.phone && u.phone.startsWith("+55"));
+                    const isCurrentUser =
+                      u.firebaseUid === currentAdminUid || String(u.id) === currentAdminUid;
 
                     // Calculations from movements as fallback if summary fields are 0
-                    const userMovs = allMovements.filter(m => m.userUid === uUid);
+                    const userMovs = allMovements.filter((m) => m.userUid === uUid);
                     const movsPurchased = userMovs
-                      .filter(m => m.operationType === 'purchase' || m.type === 'credit')
+                      .filter((m) => m.operationType === "purchase" || m.type === "credit")
                       .reduce((sum, m) => sum + m.amount, 0);
                     const movsAssigned = userMovs
-                      .filter(m => m.operationType === 'admin_assignment')
+                      .filter((m) => m.operationType === "admin_assignment")
                       .reduce((sum, m) => sum + m.amount, 0);
                     const movsSpent = userMovs
-                      .filter(m => m.type === 'debit')
+                      .filter((m) => m.type === "debit")
                       .reduce((sum, m) => sum + m.amount, 0);
 
-                    const totalPurchased = u.lilasTotalPurchased || (u as any).lilasPurchasedTotal || u.lilasTotalEarned || movsPurchased || 0;
+                    const totalPurchased =
+                      u.lilasTotalPurchased ||
+                      (u as any).lilasPurchasedTotal ||
+                      u.lilasTotalEarned ||
+                      movsPurchased ||
+                      0;
                     const totalAdminAssigned = u.lilasAdminAssignedTotal || movsAssigned || 0;
                     const totalSpent = u.lilasTotalSpent || movsSpent || 0;
 
-                    const bancaName = u.primaryBancaName || (uUid ? bancasMap[uUid] : '') || u.shopName || 'Banca Principal';
+                    const bancaName =
+                      u.primaryBancaName ||
+                      (uUid ? bancasMap[uUid] : "") ||
+                      u.shopName ||
+                      "Banca Principal";
 
                     return (
-                      <tr key={u.firebaseUid || u.id} className="hover:bg-neutral-50/80 transition-colors">
+                      <tr
+                        key={u.firebaseUid || u.id}
+                        className="hover:bg-neutral-50/80 transition-colors"
+                      >
                         {/* 1. Nome do Utilizador */}
                         <td className="py-3.5 px-4">
                           <div className="flex items-center space-x-2">
                             <div>
                               <span className="font-black text-neutral-900 block truncate max-w-[170px]">
-                                {u.fullName || u.shopName || u.ownerName || 'Sem nome'}
+                                {u.fullName || u.shopName || u.ownerName || "Sem nome"}
                               </span>
                               <span className="text-[10px] text-neutral-400 font-mono block">
-                                {u.phone || 'Sem telefone'}
-                                {u.ducmaCode ? ` • ${u.ducmaCode}` : ''}
+                                {u.phone || "Sem telefone"}
+                                {u.ducmaCode ? ` • ${u.ducmaCode}` : ""}
                               </span>
                             </div>
                             {isCurrentUser && (
@@ -920,14 +1011,18 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
                         {/* 3. País e Moeda */}
                         <td className="py-3.5 px-4 whitespace-nowrap">
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-neutral-100 text-neutral-800 inline-flex items-center space-x-1">
-                            <span>{isBR ? '🇧🇷 Brasil' : '🇲🇿 Moçambique'}</span>
-                            <span className="text-neutral-400 font-mono">• {isBR ? 'R$' : 'MT'}</span>
+                            <span>{isBR ? "🇧🇷 Brasil" : "🇲🇿 Moçambique"}</span>
+                            <span className="text-neutral-400 font-mono">
+                              • {isBR ? "R$" : "MT"}
+                            </span>
                           </span>
                         </td>
 
                         {/* 4. Saldo Atual */}
                         <td className="py-3.5 px-4 whitespace-nowrap">
-                          <span className={`font-mono font-black text-sm ${bal < 0 ? 'text-red-600' : 'text-purple-950'}`}>
+                          <span
+                            className={`font-mono font-black text-sm ${bal < 0 ? "text-red-600" : "text-purple-950"}`}
+                          >
                             {formatLilas(bal)}
                           </span>
                         </td>
@@ -994,25 +1089,25 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
       )}
 
       {/* 5. TAB 2: COMPRAS E COMPROVANTES (SECTION 6) */}
-      {activeTab === 'receipts' && (
+      {activeTab === "receipts" && (
         <div className="space-y-4">
           {/* Status Filter */}
           <div className="flex items-center space-x-1.5 overflow-x-auto pb-1 text-xs">
             {[
-              { id: 'all', label: 'Todos os Comprovativos' },
-              { id: 'pending', label: '🟡 Pendentes de Aprovação' },
-              { id: 'ai_approved', label: '🤖 Aprovados por IA' },
-              { id: 'confirmed', label: '🟢 Confirmados' },
-              { id: 'rejected', label: '🔴 Rejeitados / Anulados' }
-            ].map(f => (
+              { id: "all", label: "Todos os Comprovativos" },
+              { id: "pending", label: "🟡 Pendentes de Aprovação" },
+              { id: "ai_approved", label: "🤖 Aprovados por IA" },
+              { id: "confirmed", label: "🟢 Confirmados" },
+              { id: "rejected", label: "🔴 Rejeitados / Anulados" },
+            ].map((f) => (
               <button
                 key={f.id}
                 type="button"
                 onClick={() => setReceiptFilter(f.id as any)}
                 className={`px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer whitespace-nowrap ${
                   receiptFilter === f.id
-                    ? 'bg-neutral-900 text-white shadow-xs font-black'
-                    : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-600'
+                    ? "bg-neutral-900 text-white shadow-xs font-black"
+                    : "bg-neutral-100 hover:bg-neutral-200 text-neutral-600"
                 }`}
               >
                 {f.label}
@@ -1038,11 +1133,11 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              {filteredReceipts.map(rcpt => {
-                const isPending = rcpt.status === 'pending';
-                const isConfirmed = rcpt.status === 'confirmed';
-                const isCancelled = rcpt.status === 'cancelled';
-                const isRejected = rcpt.status === 'rejected';
+              {filteredReceipts.map((rcpt) => {
+                const isPending = rcpt.status === "pending";
+                const isConfirmed = rcpt.status === "confirmed";
+                const isCancelled = rcpt.status === "cancelled";
+                const isRejected = rcpt.status === "rejected";
                 const isAiApproved = Boolean(rcpt.aiVerified && isConfirmed);
 
                 return (
@@ -1054,36 +1149,45 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
                       {/* Top Header */}
                       <div className="flex items-center justify-between">
                         <div className="flex items-center space-x-2">
-                          <span className={`px-2 py-0.5 text-[9px] font-black uppercase rounded ${
-                            isPending ? 'bg-amber-100 text-amber-900' :
-                            isAiApproved && !rcpt.adminConfirmed ? 'bg-purple-100 text-purple-900' :
-                            isConfirmed ? 'bg-emerald-100 text-emerald-900' :
-                            isCancelled ? 'bg-neutral-200 text-neutral-800' :
-                            'bg-red-100 text-red-900'
-                          }`}>
-                            {isPending ? '🟡 Pendente' : 
-                             isAiApproved && !rcpt.adminConfirmed ? '🤖 Aprovado IA (Revisão)' :
-                             isConfirmed ? '🟢 Aprovado / Confirmado' : 
-                             isCancelled ? '⚪ Anulado' : '🔴 Rejeitado'}
+                          <span
+                            className={`px-2 py-0.5 text-[9px] font-black uppercase rounded ${
+                              isPending
+                                ? "bg-amber-100 text-amber-900"
+                                : isAiApproved && !rcpt.adminConfirmed
+                                  ? "bg-purple-100 text-purple-900"
+                                  : isConfirmed
+                                    ? "bg-emerald-100 text-emerald-900"
+                                    : isCancelled
+                                      ? "bg-neutral-200 text-neutral-800"
+                                      : "bg-red-100 text-red-900"
+                            }`}
+                          >
+                            {isPending
+                              ? "🟡 Pendente"
+                              : isAiApproved && !rcpt.adminConfirmed
+                                ? "🤖 Aprovado IA (Revisão)"
+                                : isConfirmed
+                                  ? "🟢 Aprovado / Confirmado"
+                                  : isCancelled
+                                    ? "⚪ Anulado"
+                                    : "🔴 Rejeitado"}
                           </span>
                           <span className="text-[10px] text-neutral-400 font-mono">
                             {rcpt.id.slice(-8)}
                           </span>
                         </div>
                         <span className="text-[10px] text-neutral-400 font-medium">
-                          {safeFormatDateTime(rcpt.createdAt, 'pt-PT') || 'Recente'}
+                          {safeFormatDateTime(rcpt.createdAt, "pt-PT") || "Recente"}
                         </span>
                       </div>
 
                       {/* User & Values */}
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <h4 className="text-sm font-black text-neutral-900">
-                            {rcpt.userName}
-                          </h4>
+                          <h4 className="text-sm font-black text-neutral-900">{rcpt.userName}</h4>
                           <span className="text-[11px] text-neutral-500 font-mono block">
                             {rcpt.userPhone || rcpt.userId.slice(0, 12)}
-                            {rcpt.userDucmaCode ? ` • ${rcpt.userDucmaCode}` : ''}
+                            {rcpt.userDucmaCode ? ` • ${rcpt.userDucmaCode}` : ""}
                           </span>
                           {rcpt.targetDetails && (
                             <span className="text-[10px] text-purple-700 font-semibold block mt-0.5">
@@ -1097,18 +1201,23 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
                             +{formatLilas(rcpt.lilasAmount)}
                           </span>
                           <span className="text-xs font-bold text-neutral-600 block">
-                            {rcpt.amount} {rcpt.currency} • {(rcpt.paymentMethod || '').toUpperCase()}
+                            {rcpt.amount} {rcpt.currency} •{" "}
+                            {(rcpt.paymentMethod || "").toUpperCase()}
                           </span>
                         </div>
                       </div>
 
                       {/* Receipt Image / Text Preview */}
                       {rcpt.receiptUrl && (
-                        <div 
+                        <div
                           className="rounded-xl overflow-hidden border border-neutral-200 bg-neutral-50 max-h-32 flex items-center justify-center cursor-pointer group relative"
                           onClick={() => setPreviewImage(rcpt.receiptUrl || null)}
                         >
-                          <img src={rcpt.receiptUrl} alt="Comprovativo" className="max-h-32 object-contain" />
+                          <img
+                            src={rcpt.receiptUrl}
+                            alt="Comprovativo"
+                            className="max-h-32 object-contain"
+                          />
                           <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-xs font-bold">
                             <Eye className="w-4 h-4 mr-1" />
                             <span>Ampliar Comprovativo</span>
@@ -1123,18 +1232,25 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
 
                       {/* AI Verification Diagnostic */}
                       {rcpt.aiVerificationResult && (
-                        <div className={`p-2.5 rounded-xl border text-[10px] space-y-1 ${
-                          rcpt.aiVerified
-                            ? 'bg-emerald-50/80 border-emerald-200 text-emerald-950'
-                            : 'bg-amber-50/80 border-amber-200 text-amber-950'
-                        }`}>
+                        <div
+                          className={`p-2.5 rounded-xl border text-[10px] space-y-1 ${
+                            rcpt.aiVerified
+                              ? "bg-emerald-50/80 border-emerald-200 text-emerald-950"
+                              : "bg-amber-50/80 border-amber-200 text-amber-950"
+                          }`}
+                        >
                           <div className="flex items-center justify-between font-bold">
                             <span className="flex items-center space-x-1">
                               <Sparkles className="w-3 h-3 text-purple-600 shrink-0" />
-                              <span>Auditoria IA: {rcpt.aiVerified ? 'Aprovado Automático' : 'Análise Manual'}</span>
+                              <span>
+                                Auditoria IA:{" "}
+                                {rcpt.aiVerified ? "Aprovado Automático" : "Análise Manual"}
+                              </span>
                             </span>
                             {rcpt.aiVerificationResult.transactionId && (
-                              <span className="font-mono text-[9px] opacity-80">ID: {rcpt.aiVerificationResult.transactionId}</span>
+                              <span className="font-mono text-[9px] opacity-80">
+                                ID: {rcpt.aiVerificationResult.transactionId}
+                              </span>
                             )}
                           </div>
                           {rcpt.aiVerificationResult.explanation && (
@@ -1175,7 +1291,7 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
                             type="button"
                             onClick={() => {
                               setRejectModalReceipt(rcpt);
-                              setRejectReason('');
+                              setRejectReason("");
                             }}
                             disabled={actionLoading}
                             className="flex-1 py-2 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center space-x-1"
@@ -1221,7 +1337,7 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
                             type="button"
                             onClick={() => {
                               setRejectModalReceipt(rcpt);
-                              setRejectReason('');
+                              setRejectReason("");
                             }}
                             disabled={actionLoading}
                             className="px-3 py-2 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center space-x-1"
@@ -1248,7 +1364,7 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
       )}
 
       {/* 6. TAB 3: MOVIMENTAÇÕES GLOBAIS */}
-      {activeTab === 'movements' && (
+      {activeTab === "movements" && (
         <div className="bg-white rounded-3xl border border-neutral-200 overflow-hidden shadow-2xs">
           <div className="p-3.5 bg-neutral-50/80 border-b border-neutral-200 text-xs text-neutral-600 font-bold">
             Histórico Global de Movimentações de Lilas (Tempo Real)
@@ -1268,28 +1384,39 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
                 Nenhuma movimentação de Lilas encontrada.
               </div>
             ) : (
-              filteredMovements.map(mov => {
-                const isDebit = mov.type === 'debit';
-                const isAdjustment = mov.type === 'adjustment';
+              filteredMovements.map((mov) => {
+                const isDebit = mov.type === "debit";
+                const isAdjustment = mov.type === "adjustment";
 
                 return (
-                  <div key={mov.id} className="p-3.5 flex items-center justify-between hover:bg-neutral-50 transition-colors text-xs">
+                  <div
+                    key={mov.id}
+                    className="p-3.5 flex items-center justify-between hover:bg-neutral-50 transition-colors text-xs"
+                  >
                     <div className="flex items-center space-x-3 min-w-0">
-                      <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                        isDebit ? 'bg-red-50 text-red-600' :
-                        isAdjustment ? 'bg-amber-50 text-amber-600' :
-                        'bg-emerald-50 text-emerald-600'
-                      }`}>
-                        {isDebit ? <ArrowUpRight className="w-4 h-4" /> : <ArrowDownLeft className="w-4 h-4" />}
+                      <div
+                        className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                          isDebit
+                            ? "bg-red-50 text-red-600"
+                            : isAdjustment
+                              ? "bg-amber-50 text-amber-600"
+                              : "bg-emerald-50 text-emerald-600"
+                        }`}
+                      >
+                        {isDebit ? (
+                          <ArrowUpRight className="w-4 h-4" />
+                        ) : (
+                          <ArrowDownLeft className="w-4 h-4" />
+                        )}
                       </div>
                       <div className="min-w-0">
                         <span className="font-bold text-neutral-900 block truncate">
-                          {mov.description || 'Movimentação de Lilas'}
+                          {mov.description || "Movimentação de Lilas"}
                         </span>
                         <div className="flex items-center space-x-2 text-[10px] text-neutral-400 mt-0.5">
                           <span className="font-mono">{mov.userUid?.slice(0, 10)}</span>
                           <span>•</span>
-                          <span>{safeFormatDateTime(mov.createdAt, 'pt-PT') || 'Recente'}</span>
+                          <span>{safeFormatDateTime(mov.createdAt, "pt-PT") || "Recente"}</span>
                           {mov.bancaName && (
                             <>
                               <span>•</span>
@@ -1301,10 +1428,17 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
                     </div>
 
                     <div className="text-right shrink-0">
-                      <span className={`font-black font-mono block ${
-                        isDebit ? 'text-red-600' : isAdjustment ? 'text-amber-700' : 'text-emerald-600'
-                      }`}>
-                        {isDebit ? '-' : '+'}{formatLilas(mov.amount)}
+                      <span
+                        className={`font-black font-mono block ${
+                          isDebit
+                            ? "text-red-600"
+                            : isAdjustment
+                              ? "text-amber-700"
+                              : "text-emerald-600"
+                        }`}
+                      >
+                        {isDebit ? "-" : "+"}
+                        {formatLilas(mov.amount)}
                       </span>
                       <span className="text-[10px] text-neutral-400 font-mono block">
                         Saldo: {formatLilas(mov.balanceAfter)}
@@ -1323,13 +1457,13 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
       {/* ============================================================== */}
       {assignModalUser && assignDetails && (
         <PortalModal>
-          <div 
+          <div
             className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
             onClick={(e) => {
               if (e.target === e.currentTarget && !isAssigning) setAssignModalUser(null);
             }}
           >
-            <div 
+            <div
               className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 border border-neutral-100"
               onClick={(e) => e.stopPropagation()}
             >
@@ -1340,9 +1474,7 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
                     <Send className="w-5 h-5 text-purple-700" />
                   </div>
                   <div>
-                    <h3 className="font-black text-base text-neutral-900">
-                      Atribuir Lilas
-                    </h3>
+                    <h3 className="font-black text-base text-neutral-900">Atribuir Lilas</h3>
                     <span className="text-[11px] text-neutral-500 font-medium">
                       Atribuição direta pelo administrador sem necessidade de DUCMA
                     </span>
@@ -1359,25 +1491,34 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
               </div>
 
               {/* STAGE 1: FORMULÁRIO DE ENTRADA */}
-              {assignStep === 'input' && (
+              {assignStep === "input" && (
                 <div className="space-y-4">
                   {/* Informações da Conta Destinatária */}
                   <div className="p-3.5 bg-purple-50/70 border border-purple-200/80 rounded-2xl space-y-2">
                     <div className="flex items-center justify-between">
                       <div>
-                        <span className="text-[10px] font-bold text-purple-700 uppercase block">Conta Destinatária:</span>
+                        <span className="text-[10px] font-bold text-purple-700 uppercase block">
+                          Conta Destinatária:
+                        </span>
                         <strong className="text-sm font-black text-purple-950 block">
-                          {assignModalUser.fullName || assignModalUser.shopName || assignModalUser.ownerName || 'Utilizador'}
+                          {assignModalUser.fullName ||
+                            assignModalUser.shopName ||
+                            assignModalUser.ownerName ||
+                            "Utilizador"}
                         </strong>
                         <span className="text-[11px] text-neutral-500 font-mono">
-                          {assignModalUser.phone || 'Sem contacto'}
-                          {assignModalUser.primaryBancaName ? ` • ${assignModalUser.primaryBancaName}` : ''}
+                          {assignModalUser.phone || "Sem contacto"}
+                          {assignModalUser.primaryBancaName
+                            ? ` • ${assignModalUser.primaryBancaName}`
+                            : ""}
                         </span>
                       </div>
                       <div className="text-right">
-                        <span className="text-[10px] font-bold text-neutral-500 uppercase block">País & Moeda:</span>
+                        <span className="text-[10px] font-bold text-neutral-500 uppercase block">
+                          País & Moeda:
+                        </span>
                         <span className="text-xs font-black text-neutral-800">
-                          {assignDetails.isBR ? '🇧🇷 Brasil (R$)' : '🇲🇿 Moçambique (MT)'}
+                          {assignDetails.isBR ? "🇧🇷 Brasil (R$)" : "🇲🇿 Moçambique (MT)"}
                         </span>
                       </div>
                     </div>
@@ -1385,12 +1526,16 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
                     <div className="pt-2 border-t border-purple-100 flex items-center justify-between text-xs">
                       <div>
                         <span className="text-neutral-500">Saldo Atual: </span>
-                        <strong className="font-mono text-purple-950">{formatLilas(assignDetails.currentBalance)}</strong>
+                        <strong className="font-mono text-purple-950">
+                          {formatLilas(assignDetails.currentBalance)}
+                        </strong>
                       </div>
                       {assignDetails.currentDebt > 0 && (
                         <div>
                           <span className="text-red-600 font-bold">⚠️ Dívida Existente: </span>
-                          <strong className="font-mono text-red-700">{formatLilas(assignDetails.currentDebt)} Lilas</strong>
+                          <strong className="font-mono text-red-700">
+                            {formatLilas(assignDetails.currentDebt)} Lilas
+                          </strong>
                         </div>
                       )}
                     </div>
@@ -1404,8 +1549,10 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
                         <span>Regra de Compensação de Dívida Ativa:</span>
                       </p>
                       <p className="text-[11px] leading-relaxed">
-                        Esta conta possui uma dívida de <strong>{formatLilas(assignDetails.currentDebt)} Lilas</strong>. 
-                        A atribuição amortizará a dívida primeiro e disponibilizará apenas o saldo restante.
+                        Esta conta possui uma dívida de{" "}
+                        <strong>{formatLilas(assignDetails.currentDebt)} Lilas</strong>. A
+                        atribuição amortizará a dívida primeiro e disponibilizará apenas o saldo
+                        restante.
                       </p>
                     </div>
                   )}
@@ -1432,7 +1579,7 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
 
                     {/* Atalhos de Quantidades */}
                     <div className="flex items-center space-x-2 pt-1">
-                      {[5, 10, 20, 50, 100].map(val => (
+                      {[5, 10, 20, 50, 100].map((val) => (
                         <button
                           key={val}
                           type="button"
@@ -1449,7 +1596,11 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
                   <div className="p-4 bg-gradient-to-br from-neutral-50 to-purple-50/40 rounded-2xl border border-purple-100 flex items-center justify-between">
                     <div>
                       <span className="text-[10px] font-black text-neutral-500 uppercase tracking-wider block">
-                        Valor Monetário Equivalente ({assignDetails.isBR ? 'Regra Brasil: 1 Lila = R$ 10' : 'Regra Moçambique: 1 Lila = 50 MT'})
+                        Valor Monetário Equivalente (
+                        {assignDetails.isBR
+                          ? "Regra Brasil: 1 Lila = R$ 10"
+                          : "Regra Moçambique: 1 Lila = 50 MT"}
+                        )
                       </span>
                       <div className="text-xl font-black text-neutral-900 font-mono mt-0.5">
                         {assignDetails.monetaryEquivalent.toLocaleString()} {assignDetails.currency}
@@ -1478,8 +1629,8 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
                           onClick={() => setAssignReasonCategory(r)}
                           className={`py-2 px-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer border text-center truncate ${
                             assignReasonCategory === r
-                              ? 'bg-purple-700 text-white border-purple-700 shadow-xs font-black'
-                              : 'bg-neutral-50 hover:bg-neutral-100 text-neutral-700 border-neutral-200'
+                              ? "bg-purple-700 text-white border-purple-700 shadow-xs font-black"
+                              : "bg-neutral-50 hover:bg-neutral-100 text-neutral-700 border-neutral-200"
                           }`}
                         >
                           {r}
@@ -1514,10 +1665,14 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
                       type="button"
                       onClick={() => {
                         if (assignDetails.numLilas <= 0) {
-                          triggerProcessing('Informe uma quantidade de Lilas válida.', 3000, 'warning');
+                          triggerProcessing(
+                            "Informe uma quantidade de Lilas válida.",
+                            3000,
+                            "warning",
+                          );
                           return;
                         }
-                        setAssignStep('confirm');
+                        setAssignStep("confirm");
                       }}
                       disabled={assignDetails.numLilas <= 0}
                       className="flex-1 py-3 bg-purple-700 hover:bg-purple-800 disabled:opacity-50 text-white text-xs font-black rounded-xl transition-all cursor-pointer shadow-md flex items-center justify-center space-x-1.5"
@@ -1529,12 +1684,13 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
               )}
 
               {/* STAGE 2: RESUMO E CONFIRMAÇÃO (SECTION 4) */}
-              {assignStep === 'confirm' && (
+              {assignStep === "confirm" && (
                 <div className="space-y-4">
                   <div className="p-3 bg-blue-50 border border-blue-200 rounded-2xl text-xs text-blue-900">
                     <p className="font-bold">Confirmação da Atribuição Administrativa</p>
                     <p className="text-[11px] leading-relaxed mt-0.5">
-                      Reveja o resumo antes de executar a gravação no backend/Firebase. A conta receberá as Lilas automaticamente.
+                      Reveja o resumo antes de executar a gravação no backend/Firebase. A conta
+                      receberá as Lilas automaticamente.
                     </p>
                   </div>
 
@@ -1543,7 +1699,9 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
                     <div className="flex items-center justify-between pb-2 border-b border-neutral-200">
                       <span className="text-neutral-500">Conta Destinatária:</span>
                       <strong className="text-neutral-900 font-bold">
-                        {assignModalUser.fullName || assignModalUser.shopName || assignModalUser.ownerName}
+                        {assignModalUser.fullName ||
+                          assignModalUser.shopName ||
+                          assignModalUser.ownerName}
                       </strong>
                     </div>
 
@@ -1587,12 +1745,16 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
                     {assignDetails.remainingDebt > 0 && (
                       <div className="flex items-center justify-between pb-2 border-b border-neutral-200 text-red-700">
                         <span>Dívida Restante:</span>
-                        <strong className="font-mono">{formatLilas(assignDetails.remainingDebt)}</strong>
+                        <strong className="font-mono">
+                          {formatLilas(assignDetails.remainingDebt)}
+                        </strong>
                       </div>
                     )}
 
                     <div className="flex items-center justify-between pt-1">
-                      <span className="text-neutral-900 font-bold">Saldo Previsto Após Operação:</span>
+                      <span className="text-neutral-900 font-bold">
+                        Saldo Previsto Após Operação:
+                      </span>
                       <strong className="font-mono text-purple-950 font-black text-base">
                         {formatLilas(assignDetails.projectedBalance)}
                       </strong>
@@ -1617,7 +1779,7 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
                     <button
                       type="button"
                       disabled={isAssigning}
-                      onClick={() => setAssignStep('input')}
+                      onClick={() => setAssignStep("input")}
                       className="flex-1 py-3 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 text-xs font-bold rounded-xl transition-all cursor-pointer"
                     >
                       Voltar / Corrigir
@@ -1653,13 +1815,13 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
       {/* ============================================================== */}
       {rejectModalReceipt && (
         <PortalModal>
-          <div 
+          <div
             className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
             onClick={(e) => {
               if (e.target === e.currentTarget && !actionLoading) setRejectModalReceipt(null);
             }}
           >
-            <div 
+            <div
               className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4"
               onClick={(e) => e.stopPropagation()}
             >
@@ -1667,7 +1829,9 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
                 <div className="flex items-center space-x-2 text-red-600">
                   <XCircle className="w-5 h-5" />
                   <h3 className="font-black text-sm text-neutral-900 uppercase">
-                    {rejectModalReceipt.credited ? 'Anular / Rejeitar Compra Creditada' : 'Rejeitar Comprovativo de Lilas'}
+                    {rejectModalReceipt.credited
+                      ? "Anular / Rejeitar Compra Creditada"
+                      : "Rejeitar Comprovativo de Lilas"}
                   </h3>
                 </div>
                 <button
@@ -1683,13 +1847,18 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
                 <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 space-y-1.5">
                   <p className="font-bold">⚠️ Atenção: Compra já Aprovada anteriormente</p>
                   <p className="text-[11px] leading-relaxed">
-                    Serão revertidas <strong>{formatLilas(rejectModalReceipt.lilasAmount)}</strong> da conta de <strong>{rejectModalReceipt.userName}</strong>.
-                    Se o cliente já tiver consumido parte ou todas essas Lilas, o sistema registará o montante utilizado como <strong>dívida de Lilas</strong> e o comprador receberá uma notificação explicativa.
+                    Serão revertidas <strong>{formatLilas(rejectModalReceipt.lilasAmount)}</strong>{" "}
+                    da conta de <strong>{rejectModalReceipt.userName}</strong>. Se o cliente já
+                    tiver consumido parte ou todas essas Lilas, o sistema registará o montante
+                    utilizado como <strong>dívida de Lilas</strong> e o comprador receberá uma
+                    notificação explicativa.
                   </p>
                 </div>
               ) : (
                 <p className="text-xs text-neutral-600 leading-relaxed">
-                  Indique o motivo pelo qual este comprovativo de compra de <strong>{formatLilas(rejectModalReceipt.lilasAmount)}</strong> está a ser rejeitado. O comprador receberá uma notificação.
+                  Indique o motivo pelo qual este comprovativo de compra de{" "}
+                  <strong>{formatLilas(rejectModalReceipt.lilasAmount)}</strong> está a ser
+                  rejeitado. O comprador receberá uma notificação.
                 </p>
               )}
 
@@ -1721,7 +1890,7 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
                   disabled={actionLoading || !rejectReason.trim()}
                   className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-black rounded-xl transition-all cursor-pointer shadow-sm"
                 >
-                  {actionLoading ? 'A processar...' : 'Confirmar Rejeição'}
+                  {actionLoading ? "A processar..." : "Confirmar Rejeição"}
                 </button>
               </div>
             </div>
@@ -1734,13 +1903,13 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
       {/* ============================================================== */}
       {viewingUserMovements && (
         <PortalModal>
-          <div 
+          <div
             className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
             onClick={(e) => {
               if (e.target === e.currentTarget) setViewingUserMovements(null);
             }}
           >
-            <div 
+            <div
               className="bg-white rounded-3xl max-w-lg w-full mx-auto shadow-2xl border border-neutral-100 overflow-hidden flex flex-col max-h-[85vh]"
               onClick={(e) => e.stopPropagation()}
             >
@@ -1752,14 +1921,22 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
                   <X className="w-5 h-5" />
                 </button>
                 <h3 className="text-base font-black truncate text-white">
-                  Histórico de Lilas • {viewingUserMovements.fullName || viewingUserMovements.ownerName || 'Utilizador'}
+                  Histórico de Lilas •{" "}
+                  {viewingUserMovements.fullName || viewingUserMovements.ownerName || "Utilizador"}
                 </h3>
                 <div className="flex items-center space-x-3 mt-2 text-xs">
-                  <span>Saldo Atual: <strong>{formatLilas(getUserLilasBalance(viewingUserMovements))}</strong></span>
+                  <span>
+                    Saldo Atual:{" "}
+                    <strong>{formatLilas(getUserLilasBalance(viewingUserMovements))}</strong>
+                  </span>
                   <span>•</span>
-                  <span>Dívida: <strong>{formatLilas(getUserLilasDebt(viewingUserMovements))}</strong></span>
+                  <span>
+                    Dívida: <strong>{formatLilas(getUserLilasDebt(viewingUserMovements))}</strong>
+                  </span>
                   <span>•</span>
-                  <span>Ciclo: <strong>{getUserEligibleOpsCount(viewingUserMovements)}/5 ops</strong></span>
+                  <span>
+                    Ciclo: <strong>{getUserEligibleOpsCount(viewingUserMovements)}/5 ops</strong>
+                  </span>
                 </div>
               </div>
 
@@ -1773,17 +1950,25 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
                     Nenhuma movimentação registada para este utilizador.
                   </div>
                 ) : (
-                  userMovementsList.map(m => (
-                    <div key={m.id} className="p-3 bg-neutral-50 rounded-xl flex items-center justify-between text-xs">
+                  userMovementsList.map((m) => (
+                    <div
+                      key={m.id}
+                      className="p-3 bg-neutral-50 rounded-xl flex items-center justify-between text-xs"
+                    >
                       <div className="min-w-0 pr-2">
-                        <span className="font-bold text-neutral-900 block truncate">{m.description}</span>
+                        <span className="font-bold text-neutral-900 block truncate">
+                          {m.description}
+                        </span>
                         <span className="text-[10px] text-neutral-400 block mt-0.5">
-                          {safeFormatDateTime(m.createdAt, 'pt-PT')}
+                          {safeFormatDateTime(m.createdAt, "pt-PT")}
                         </span>
                       </div>
                       <div className="text-right shrink-0">
-                        <span className={`font-mono font-black ${m.type === 'debit' ? 'text-red-600' : 'text-emerald-600'}`}>
-                          {m.type === 'debit' ? '-' : '+'}{formatLilas(m.amount)}
+                        <span
+                          className={`font-mono font-black ${m.type === "debit" ? "text-red-600" : "text-emerald-600"}`}
+                        >
+                          {m.type === "debit" ? "-" : "+"}
+                          {formatLilas(m.amount)}
                         </span>
                         <span className="text-[10px] text-neutral-400 block font-mono">
                           Saldo: {formatLilas(m.balanceAfter)}
@@ -1824,13 +2009,13 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
       {/* ============================================================== */}
       {isQuickSelectUserModalOpen && (
         <PortalModal>
-          <div 
+          <div
             className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
             onClick={(e) => {
               if (e.target === e.currentTarget) setIsQuickSelectUserModalOpen(false);
             }}
           >
-            <div 
+            <div
               className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 border border-neutral-100 flex flex-col max-h-[85vh]"
               onClick={(e) => e.stopPropagation()}
             >
@@ -1881,8 +2066,12 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
                     const uUid = u.firebaseUid || String(u.id);
                     const bal = getUserLilasBalance(u);
                     const debt = getUserLilasDebt(u);
-                    const isBR = u.country === 'BR' || (u.phone && u.phone.startsWith('+55'));
-                    const bancaName = u.primaryBancaName || (uUid ? bancasMap[uUid] : '') || u.shopName || 'Banca Principal';
+                    const isBR = u.country === "BR" || (u.phone && u.phone.startsWith("+55"));
+                    const bancaName =
+                      u.primaryBancaName ||
+                      (uUid ? bancasMap[uUid] : "") ||
+                      u.shopName ||
+                      "Banca Principal";
 
                     return (
                       <div
@@ -1891,10 +2080,10 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
                       >
                         <div className="min-w-0 pr-2">
                           <span className="font-black text-neutral-900 block truncate">
-                            {u.fullName || u.shopName || u.ownerName || 'Sem nome'}
+                            {u.fullName || u.shopName || u.ownerName || "Sem nome"}
                           </span>
                           <span className="text-[10px] text-neutral-500 font-mono block truncate">
-                            {bancaName} • {u.phone || 'Sem telefone'} • {isBR ? '🇧🇷 R$' : '🇲🇿 MT'}
+                            {bancaName} • {u.phone || "Sem telefone"} • {isBR ? "🇧🇷 R$" : "🇲🇿 MT"}
                           </span>
                           <div className="flex items-center space-x-2 mt-1">
                             <span className="text-[10px] text-purple-900 font-bold font-mono">
@@ -1945,7 +2134,11 @@ export const AdminLilasManagement: React.FC<AdminLilasManagementProps> = ({
               >
                 <X className="w-5 h-5" />
               </button>
-              <img src={previewImage} alt="Comprovativo ampliado" className="max-h-[85vh] w-auto mx-auto object-contain rounded-2xl" />
+              <img
+                src={previewImage}
+                alt="Comprovativo ampliado"
+                className="max-h-[85vh] w-auto mx-auto object-contain rounded-2xl"
+              />
             </div>
           </div>
         </PortalModal>

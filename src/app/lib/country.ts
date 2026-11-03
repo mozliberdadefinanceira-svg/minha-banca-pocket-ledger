@@ -1,16 +1,16 @@
-import { 
-  getLocaleConfig, 
-  formatCurrency as serviceFormatCurrency, 
+import {
+  getLocaleConfig,
+  formatCurrency as serviceFormatCurrency,
   formatCurrencyWithSymbol as serviceFormatCurrencyWithSymbol,
   formatNumber,
   formatQty,
-  roundAmount
-} from '../services/localeService';
+  roundAmount,
+} from "../services/localeService";
 
-export const ADMIN_PHONE = '+258840773823';
-export const ADMIN_PHONES = ['+258840000000', '+5511999999999', '+258840773823'];
+export const ADMIN_PHONE = "+258840773823";
+export const ADMIN_PHONES = ["+258840000000", "+5511999999999", "+258840773823"];
 
-export type CountryCode = 'MZ' | 'BR';
+export type CountryCode = "MZ" | "BR";
 
 export interface CountryConfig {
   code: CountryCode;
@@ -27,33 +27,33 @@ export interface CountryConfig {
 
 export const COUNTRIES: Record<CountryCode, CountryConfig> = {
   MZ: {
-    code: 'MZ',
-    name: 'Moçambique',
-    flag: '🇲🇿',
-    phonePrefix: '+258',
+    code: "MZ",
+    name: "Moçambique",
+    flag: "🇲🇿",
+    phonePrefix: "+258",
     phoneLength: 9,
-    currencySymbol: 'MZN',
-    currencyCode: 'MZN',
+    currencySymbol: "MZN",
+    currencyCode: "MZN",
     labels: {
-      businessType: 'banca'
-    }
+      businessType: "banca",
+    },
   },
   BR: {
-    code: 'BR',
-    name: 'Brasil',
-    flag: '🇧🇷',
-    phonePrefix: '+55',
+    code: "BR",
+    name: "Brasil",
+    flag: "🇧🇷",
+    phonePrefix: "+55",
     phoneLength: 11,
-    currencySymbol: 'R$',
-    currencyCode: 'BRL',
+    currencySymbol: "R$",
+    currencyCode: "BRL",
     labels: {
-      businessType: 'loja'
-    }
-  }
+      businessType: "loja",
+    },
+  },
 };
 
 export function getCountryConfig(countryCode?: CountryCode): CountryConfig {
-  return COUNTRIES[countryCode || 'MZ']; // Default to MZ
+  return COUNTRIES[countryCode || "MZ"]; // Default to MZ
 }
 
 export { formatNumber, roundAmount, formatQty };
@@ -67,9 +67,9 @@ export function formatCurrencyWithSymbol(amount: number, countryCode?: string): 
 }
 
 export function getCurrencyLabel(countryCode?: string): string {
-    return getLocaleConfig(countryCode).currencySymbol;
+  return getLocaleConfig(countryCode).currencySymbol;
 }
 
 export function getBusinessLabel(countryCode?: string): string {
-    return getLocaleConfig(countryCode).businessLabel;
+  return getLocaleConfig(countryCode).businessLabel;
 }

@@ -3,12 +3,12 @@
  */
 
 export function safeParseDate(val: any): Date | null {
-  if (val === null || val === undefined || val === '') return null;
+  if (val === null || val === undefined || val === "") return null;
   if (val instanceof Date) {
     return isNaN(val.getTime()) ? null : val;
   }
-  if (typeof val === 'object') {
-    if (typeof val.toDate === 'function') {
+  if (typeof val === "object") {
+    if (typeof val.toDate === "function") {
       try {
         const d = val.toDate();
         return isNaN(d.getTime()) ? null : d;
@@ -16,11 +16,11 @@ export function safeParseDate(val: any): Date | null {
         return null;
       }
     }
-    if (typeof val.seconds === 'number') {
+    if (typeof val.seconds === "number") {
       const d = new Date(val.seconds * 1000);
       return isNaN(d.getTime()) ? null : d;
     }
-    if (typeof val._seconds === 'number') {
+    if (typeof val._seconds === "number") {
       const d = new Date(val._seconds * 1000);
       return isNaN(d.getTime()) ? null : d;
     }
@@ -48,9 +48,9 @@ export function safeToISOString(val: any, fallback?: string): string {
 
 export function safeFormatDate(
   val: any,
-  locale = 'pt-PT',
+  locale = "pt-PT",
   options?: Intl.DateTimeFormatOptions,
-  fallback = ''
+  fallback = "",
 ): string {
   const d = safeParseDate(val);
   if (!d) return fallback;
@@ -63,9 +63,9 @@ export function safeFormatDate(
 
 export function safeFormatDateTime(
   val: any,
-  locale = 'pt-PT',
+  locale = "pt-PT",
   options?: Intl.DateTimeFormatOptions,
-  fallback = ''
+  fallback = "",
 ): string {
   const d = safeParseDate(val);
   if (!d) return fallback;
@@ -78,9 +78,9 @@ export function safeFormatDateTime(
 
 export function safeFormatTime(
   val: any,
-  locale = 'pt-PT',
+  locale = "pt-PT",
   options?: Intl.DateTimeFormatOptions,
-  fallback = ''
+  fallback = "",
 ): string {
   const d = safeParseDate(val);
   if (!d) return fallback;

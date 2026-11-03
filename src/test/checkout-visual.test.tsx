@@ -19,7 +19,7 @@ describe("CheckoutScreen Plan Selection Visual & Structural Layout", () => {
         user={mockUserMZ}
         onLogout={handleLogout}
         onSubscriptionActivated={handleSubActivated}
-      />
+      />,
     );
 
     // Verify the 4 cards exist as independent containers
@@ -81,11 +81,7 @@ describe("CheckoutScreen Plan Selection Visual & Structural Layout", () => {
     };
 
     const { container } = render(
-      <CheckoutScreen
-        user={mockUserBR}
-        onLogout={vi.fn()}
-        onSubscriptionActivated={vi.fn()}
-      />
+      <CheckoutScreen user={mockUserBR} onLogout={vi.fn()} onSubscriptionActivated={vi.fn()} />,
     );
 
     const cardTwoYears = container.querySelector("#checkout-card-dois_anos");

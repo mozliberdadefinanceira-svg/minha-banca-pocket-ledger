@@ -1,6 +1,6 @@
-import { Component, ErrorInfo, ReactNode } from 'react';
-import Logo from './Logo';
-import { RotateCcw, AlertTriangle } from 'lucide-react';
+import { Component, ErrorInfo, ReactNode } from "react";
+import Logo from "./Logo";
+import { RotateCcw, AlertTriangle } from "lucide-react";
 
 interface Props {
   children: ReactNode;
@@ -25,7 +25,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error('Uncaught error caught by ErrorBoundary:', error, errorInfo);
+    console.error("Uncaught error caught by ErrorBoundary:", error, errorInfo);
     this.setState({ errorInfo });
   }
 
@@ -41,8 +41,8 @@ export class ErrorBoundary extends Component<Props, State> {
       }
 
       return (
-        <div 
-          id="error-boundary-screen" 
+        <div
+          id="error-boundary-screen"
           className="min-h-screen w-full bg-[#F3EDE2] flex flex-col items-center justify-center p-4 sm:p-6 text-center"
         >
           <div className="w-full max-w-md bg-white rounded-3xl p-6 sm:p-8 shadow-xl border border-neutral-100 flex flex-col items-center space-y-6">
@@ -59,7 +59,8 @@ export class ErrorBoundary extends Component<Props, State> {
                 Minha <span className="text-[#F97316]">Banca</span>
               </h1>
               <p className="text-xs text-neutral-500 leading-relaxed">
-                Não foi possível carregar esta tela temporariamente. O aplicativo guardou os seus dados de forma segura.
+                Não foi possível carregar esta tela temporariamente. O aplicativo guardou os seus
+                dados de forma segura.
               </p>
             </div>
 
@@ -67,7 +68,9 @@ export class ErrorBoundary extends Component<Props, State> {
               <div className="w-full bg-neutral-900 text-neutral-300 text-[11px] font-mono p-3 rounded-xl text-left overflow-x-auto max-h-32 border border-neutral-800">
                 <p className="text-red-400 font-bold mb-1">{this.state.error.toString()}</p>
                 {this.state.errorInfo?.componentStack && (
-                  <p className="text-neutral-500 text-[9px]">{this.state.errorInfo.componentStack.slice(0, 300)}</p>
+                  <p className="text-neutral-500 text-[9px]">
+                    {this.state.errorInfo.componentStack.slice(0, 300)}
+                  </p>
                 )}
               </div>
             )}

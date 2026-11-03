@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { RotateCcw, Maximize2, Minimize2, CheckSquare, Square } from 'lucide-react';
-import { PRESENTATION_VIDEO_ID, formatVideoTime } from '../services/videoPresentationService';
+import React, { useEffect, useRef, useState } from "react";
+import { RotateCcw, Maximize2, Minimize2, CheckSquare, Square } from "lucide-react";
+import { PRESENTATION_VIDEO_ID, formatVideoTime } from "../services/videoPresentationService";
 
 declare global {
   interface Window {
@@ -24,7 +24,7 @@ export const VideoPlayerCore: React.FC<VideoPlayerCoreProps> = ({
   onProgressUpdate,
   onVideoEnded,
   onToggleWatched,
-  autoPlay = true
+  autoPlay = true,
 }) => {
   const playerRef = useRef<any>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -77,11 +77,11 @@ export const VideoPlayerCore: React.FC<VideoPlayerCoreProps> = ({
                   if (onVideoEnded) onVideoEnded();
                 }
               }
-            }
-          }
+            },
+          },
         });
       } catch (err) {
-        console.warn('[VideoPlayerCore] YT Init error:', err);
+        console.warn("[VideoPlayerCore] YT Init error:", err);
       }
     };
 
@@ -89,11 +89,11 @@ export const VideoPlayerCore: React.FC<VideoPlayerCoreProps> = ({
     if (window.YT && window.YT.Player) {
       initPlayer();
     } else {
-      const existingScript = document.getElementById('yt-iframe-api-script');
+      const existingScript = document.getElementById("yt-iframe-api-script");
       if (!existingScript) {
-        const script = document.createElement('script');
-        script.id = 'yt-iframe-api-script';
-        script.src = 'https://www.youtube.com/iframe_api';
+        const script = document.createElement("script");
+        script.id = "yt-iframe-api-script";
+        script.src = "https://www.youtube.com/iframe_api";
         document.body.appendChild(script);
       }
 
@@ -118,7 +118,7 @@ export const VideoPlayerCore: React.FC<VideoPlayerCoreProps> = ({
   const startTracking = () => {
     stopTracking();
     intervalRef.current = setInterval(() => {
-      if (playerRef.current && typeof playerRef.current.getCurrentTime === 'function') {
+      if (playerRef.current && typeof playerRef.current.getCurrentTime === "function") {
         const cur = playerRef.current.getCurrentTime() || 0;
         const dur = playerRef.current.getDuration() || 600;
         setCurrentTime(cur);
@@ -140,7 +140,7 @@ export const VideoPlayerCore: React.FC<VideoPlayerCoreProps> = ({
   const handleRestart = () => {
     setHasResumed(false);
     setCurrentTime(0);
-    if (playerRef.current && typeof playerRef.current.seekTo === 'function') {
+    if (playerRef.current && typeof playerRef.current.seekTo === "function") {
       playerRef.current.seekTo(0, true);
       playerRef.current.playVideo();
     }
@@ -149,29 +149,35 @@ export const VideoPlayerCore: React.FC<VideoPlayerCoreProps> = ({
   const toggleFullscreen = () => {
     if (!containerRef.current) return;
     if (!document.fullscreenElement) {
-      containerRef.current.requestFullscreen().then(() => {
-        setIsFullscreen(true);
-      }).catch(() => {
-        setIsFullscreen(!isFullscreen);
-      });
+      containerRef.current
+        .requestFullscreen()
+        .then(() => {
+          setIsFullscreen(true);
+        })
+        .catch(() => {
+          setIsFullscreen(!isFullscreen);
+        });
     } else {
-      document.exitFullscreen().then(() => {
-        setIsFullscreen(false);
-      }).catch(() => {
-        setIsFullscreen(false);
-      });
+      document
+        .exitFullscreen()
+        .then(() => {
+          setIsFullscreen(false);
+        })
+        .catch(() => {
+          setIsFullscreen(false);
+        });
     }
   };
 
   const initialStartSec = Math.floor(initialProgressSeconds || 0);
 
   return (
-    <div 
+    <div
       ref={containerRef}
       className={`relative bg-black flex flex-col items-center justify-center transition-all ${
-        isFullscreen 
-          ? 'fixed inset-0 z-[99999] w-screen h-screen p-2 sm:p-6 bg-neutral-950/98 backdrop-blur-2xl' 
-          : 'w-full max-w-[360px] mx-auto rounded-3xl overflow-hidden shadow-2xl border border-white/12 bg-neutral-900/90 backdrop-blur-xl'
+        isFullscreen
+          ? "fixed inset-0 z-[99999] w-screen h-screen p-2 sm:p-6 bg-neutral-950/98 backdrop-blur-2xl"
+          : "w-full max-w-[360px] mx-auto rounded-3xl overflow-hidden shadow-2xl border border-white/12 bg-neutral-900/90 backdrop-blur-xl"
       }`}
     >
       {/* Resumed Banner Header */}
@@ -190,11 +196,11 @@ export const VideoPlayerCore: React.FC<VideoPlayerCoreProps> = ({
       )}
 
       {/* 9:16 Vertical Player Frame */}
-      <div 
+      <div
         className={`relative w-full overflow-hidden bg-neutral-950 ${
-          isFullscreen 
-            ? 'h-[85vh] max-w-[420px] rounded-2xl border border-white/15 shadow-2xl' 
-            : 'aspect-[9/16] min-h-[460px] max-h-[580px]'
+          isFullscreen
+            ? "h-[85vh] max-w-[420px] rounded-2xl border border-white/15 shadow-2xl"
+            : "aspect-[9/16] min-h-[460px] max-h-[580px]"
         }`}
       >
         <iframe
@@ -212,9 +218,7 @@ export const VideoPlayerCore: React.FC<VideoPlayerCoreProps> = ({
             <span className="bg-[#F97316] text-white text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider shadow-xs">
               Minha Banca
             </span>
-            <span className="text-xs font-bold truncate max-w-[180px]">
-              Apresentação Oficial
-            </span>
+            <span className="text-xs font-bold truncate max-w-[180px]">Apresentação Oficial</span>
           </div>
         </div>
 
@@ -223,7 +227,7 @@ export const VideoPlayerCore: React.FC<VideoPlayerCoreProps> = ({
           type="button"
           onClick={toggleFullscreen}
           className="absolute top-3 right-3 z-20 bg-white/10 hover:bg-white/20 text-white p-2 rounded-full border border-white/20 backdrop-blur-md transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-lg"
-          title={isFullscreen ? 'Sair da Tela Cheia' : 'Tela Cheia'}
+          title={isFullscreen ? "Sair da Tela Cheia" : "Tela Cheia"}
         >
           {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
         </button>
@@ -242,7 +246,7 @@ export const VideoPlayerCore: React.FC<VideoPlayerCoreProps> = ({
             ) : (
               <Square className="w-4 h-4 text-neutral-400" />
             )}
-            <span className={watched ? 'text-emerald-400 font-black' : 'text-neutral-300'}>
+            <span className={watched ? "text-emerald-400 font-black" : "text-neutral-300"}>
               Já assisti este vídeo
             </span>
           </button>

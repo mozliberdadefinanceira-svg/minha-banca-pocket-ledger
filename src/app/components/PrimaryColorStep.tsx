@@ -1,11 +1,11 @@
-import { motion } from 'motion/react';
-import { Palette, Check, ArrowRight, ChevronLeft, Sparkles } from 'lucide-react';
+import { motion } from "motion/react";
+import { Palette, Check, ArrowRight, ChevronLeft, Sparkles } from "lucide-react";
 import {
   PRIMARY_COLOR_OPTIONS,
   PrimaryColorId,
   applyAppearanceToDOM,
   getPrimaryColorOption,
-} from '../services/appearanceService';
+} from "../services/appearanceService";
 
 interface PrimaryColorStepProps {
   fullName: string;
@@ -28,7 +28,7 @@ export default function PrimaryColorStep({
 
   const handleChoose = (colorId: PrimaryColorId) => {
     onSelectColor(colorId);
-    applyAppearanceToDOM(colorId, 'light');
+    applyAppearanceToDOM(colorId, "light");
   };
 
   return (
@@ -69,7 +69,8 @@ export default function PrimaryColorStep({
           </h2>
 
           <p className="text-xs text-neutral-600 leading-relaxed mb-6 max-w-xs">
-            Olá <strong className="text-neutral-900">{fullName}</strong>! Escolha a cor principal que dará identidade aos cartões, abas, menus e botões da banca{' '}
+            Olá <strong className="text-neutral-900">{fullName}</strong>! Escolha a cor principal
+            que dará identidade aos cartões, abas, menus e botões da banca{" "}
             <strong className="text-neutral-900">{shopName}</strong>.
           </p>
 
@@ -85,8 +86,8 @@ export default function PrimaryColorStep({
                   onClick={() => handleChoose(option.id)}
                   className={`w-full p-4 rounded-2xl border-2 transition-all duration-200 flex items-center justify-between cursor-pointer active:scale-[0.99] ${
                     isSelected
-                      ? 'bg-orange-50/80 border-[#F97316] shadow-md ring-2 ring-[#F97316]/20'
-                      : 'bg-neutral-50/90 border-neutral-200/90 hover:border-[#F97316]/60 hover:bg-orange-50/30 shadow-2xs'
+                      ? "bg-orange-50/80 border-[#F97316] shadow-md ring-2 ring-[#F97316]/20"
+                      : "bg-neutral-50/90 border-neutral-200/90 hover:border-[#F97316]/60 hover:bg-orange-50/30 shadow-2xs"
                   }`}
                 >
                   <div className="flex items-center space-x-3.5 min-w-0">
@@ -105,9 +106,7 @@ export default function PrimaryColorStep({
 
                     <div className="min-w-0">
                       <div className="flex items-center flex-wrap gap-1.5">
-                        <span className="text-sm font-black text-neutral-900">
-                          {option.label}
-                        </span>
+                        <span className="text-sm font-black text-neutral-900">{option.label}</span>
                         <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-white border border-neutral-200 text-neutral-700">
                           {option.hex}
                         </span>
@@ -126,14 +125,10 @@ export default function PrimaryColorStep({
                   {/* Radio Indicator */}
                   <div
                     className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 ml-2 transition-colors ${
-                      isSelected
-                        ? 'bg-[#F97316] border-[#F97316]'
-                        : 'border-neutral-300 bg-white'
+                      isSelected ? "bg-[#F97316] border-[#F97316]" : "border-neutral-300 bg-white"
                     }`}
                   >
-                    {isSelected && (
-                      <div className="w-2.5 h-2.5 rounded-full bg-white" />
-                    )}
+                    {isSelected && <div className="w-2.5 h-2.5 rounded-full bg-white" />}
                   </div>
                 </button>
               );

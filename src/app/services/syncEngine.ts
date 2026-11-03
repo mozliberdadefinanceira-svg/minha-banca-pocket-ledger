@@ -1,9 +1,9 @@
-import Dexie from 'dexie';
-import { 
-  db as firestoreDb, 
-  auth, 
-  ensureFirebaseAuth, 
-  getCanonicalUid, 
+import Dexie from "dexie";
+import {
+  db as firestoreDb,
+  auth,
+  ensureFirebaseAuth,
+  getCanonicalUid,
   isOfflineError,
   isQuotaError,
   isCloudQuotaCurrentlyExceeded,
@@ -15,36 +15,36 @@ import {
   cleanUndefined,
   parseUpdatedAtSafe,
   parseDateSafe,
-  parseDueDateSafe
-} from '../firebase';
-import { 
-  collection, 
-  doc, 
-  getDocs, 
+  parseDueDateSafe,
+} from "../firebase";
+import {
+  collection,
+  doc,
+  getDocs,
   deleteDoc,
   query,
   where,
-  runTransaction
-} from '@/app/shims/firestore';
-import { 
-  db as dexieDb, 
-  recoverStaleInFlightOperations, 
-  getOutboxStats, 
-  getPendingDeletions, 
-  clearPendingDeletion, 
+  runTransaction,
+} from "@/app/shims/firestore";
+import {
+  db as dexieDb,
+  recoverStaleInFlightOperations,
+  getOutboxStats,
+  getPendingDeletions,
+  clearPendingDeletion,
   recalculateFinancialMetrics,
   setLiveSyncingFromCloud,
   cleanupExcessStorage,
-  invalidateLiveQueryCache
-} from '../db/db';
-import { mergePaymentHistories } from './paymentMerge';
+  invalidateLiveQueryCache,
+} from "../db/db";
+import { mergePaymentHistories } from "./paymentMerge";
 export { mergePaymentHistories };
-import { roundAmount } from './localeService';
-import { OutboxOperation, OutboxState } from '../types';
-import { safeLocalStorage } from '../lib/safeStorage';
-import { canonicalizePhone, getPhoneVariations } from '../lib/pinUtils';
-import { logOutboxState, logFirestoreResponse } from './syncLogService';
-import { logSyncInstrumentation, updateSyncState } from './syncState';
+import { roundAmount } from "./localeService";
+import { OutboxOperation, OutboxState } from "../types";
+import { safeLocalStorage } from "../lib/safeStorage";
+import { canonicalizePhone, getPhoneVariations } from "../lib/pinUtils";
+import { logOutboxState, logFirestoreResponse } from "./syncLogService";
+import { logSyncInstrumentation, updateSyncState } from "./syncState";
 
 export interface SyncCycleResult {
   success: boolean;
@@ -59,7 +59,7 @@ export interface SyncCycleResult {
 
 export interface SyncDiagnosticLog {
   timestamp: number;
-  level: 'info' | 'warn' | 'error' | 'success';
+  level: "info" | "warn" | "error" | "success";
   message: string;
   details?: any;
 }
@@ -107,7 +107,7 @@ export interface SyncDiagnosticReport {
     total: number;
   };
   latencyMs: number;
-  health: 'healthy' | 'warning' | 'error';
+  health: "healthy" | "warning" | "error";
   logs: SyncDiagnosticLog[];
 }
 
@@ -122,14 +122,14 @@ export function withTimeout<T>(promise: Promise<T>, ms: number, timeoutMsg: stri
     }, ms);
 
     promise
-      .then(result => {
+      .then((result) => {
         if (timer) {
           clearTimeout(timer);
           timer = null;
           resolve(result);
         }
       })
-      .catch(err => {
+      .catch((err) => {
         if (timer) {
           clearTimeout(timer);
           timer = null;
@@ -143,14 +143,16 @@ export function withTimeout<T>(promise: Promise<T>, ms: number, timeoutMsg: stri
 class SyncMutex {
   private isLocked = false;
   private lockedAt = 0;
-  private lockOwner = '';
+  private lockOwner = "";
   private readonly MAX_LEASE_MS = 25000;
 
   public acquire(ownerName: string): boolean {
     const now = Date.now();
     if (this.isLocked) {
       if (now - this.lockedAt > this.MAX_LEASE_MS) {
-        console.warn(`[SyncMutex] Mutex lease expired for '${this.lockOwner}' after ${now - this.lockedAt}ms. Force releasing.`);
+        console.warn(
+          `[SyncMutex] Mutex lease expired for '${this.lockOwner}' after ${now - this.lockedAt}ms. Force releasing.`,
+        );
         this.release();
       } else {
         return false;
@@ -168,7 +170,7 @@ class SyncMutex {
       if (this.acquire(ownerName)) {
         return true;
       }
-      await new Promise(resolve => setTimeout(resolve, 500));
+      await new Promise((resolve) => setTimeout(resolve, 500));
     }
     return false;
   }
@@ -176,7 +178,7 @@ class SyncMutex {
   public release(): void {
     this.isLocked = false;
     this.lockedAt = 0;
-    this.lockOwner = '';
+    this.lockOwner = "";
   }
 
   public getStatus() {
@@ -184,7 +186,7 @@ class SyncMutex {
       isLocked: this.isLocked,
       lockedAt: this.lockedAt,
       owner: this.lockOwner,
-      ageMs: this.isLocked ? Date.now() - this.lockedAt : 0
+      ageMs: this.isLocked ? Date.now() - this.lockedAt : 0,
     };
   }
 }
@@ -192,18 +194,18 @@ class SyncMutex {
 const syncMutex = new SyncMutex();
 const diagnosticLogs: SyncDiagnosticLog[] = [];
 
-function addDiagLog(level: 'info' | 'warn' | 'error' | 'success', message: string, details?: any) {
+function addDiagLog(level: "info" | "warn" | "error" | "success", message: string, details?: any) {
   const log: SyncDiagnosticLog = {
     timestamp: Date.now(),
     level,
     message,
-    details
+    details,
   };
   diagnosticLogs.unshift(log);
   if (diagnosticLogs.length > 50) diagnosticLogs.pop();
-  if (level === 'error') console.error(`[SyncEngine] ${message}`, details || '');
-  else if (level === 'warn') console.warn(`[SyncEngine] ${message}`, details || '');
-  else console.log(`[SyncEngine] ${message}`, details || '');
+  if (level === "error") console.error(`[SyncEngine] ${message}`, details || "");
+  else if (level === "warn") console.warn(`[SyncEngine] ${message}`, details || "");
+  else console.log(`[SyncEngine] ${message}`, details || "");
 }
 
 /**
@@ -211,10 +213,10 @@ function addDiagLog(level: 'info' | 'warn' | 'error' | 'success', message: strin
  */
 export async function getTargetSyncUid(): Promise<string | null> {
   // First, check local saved user session (authoritative identity of who is logged in!)
-  let phoneHint = '';
-  let localFirebaseUid = '';
+  let phoneHint = "";
+  let localFirebaseUid = "";
 
-  const savedUserStr = safeLocalStorage.getItem('minha_banca_user');
+  const savedUserStr = safeLocalStorage.getItem("minha_banca_user");
   if (savedUserStr) {
     try {
       const parsed = JSON.parse(savedUserStr);
@@ -248,7 +250,7 @@ export async function getTargetSyncUid(): Promise<string | null> {
   let authUid = localFirebaseUid || auth.currentUser?.uid;
   if (!auth.currentUser || !authUid) {
     try {
-      const ensuredUid = await withTimeout(ensureFirebaseAuth(), 5000, 'Auth check timed out');
+      const ensuredUid = await withTimeout(ensureFirebaseAuth(), 5000, "Auth check timed out");
       if (ensuredUid) authUid = ensuredUid;
     } catch (e) {
       // Offline fallback
@@ -256,10 +258,14 @@ export async function getTargetSyncUid(): Promise<string | null> {
   }
 
   if (!authUid && !phoneHint) return null;
-  if (authUid?.startsWith('demo-uid-')) return null;
+  if (authUid?.startsWith("demo-uid-")) return null;
 
   try {
-    const canonical = await withTimeout(getCanonicalUid(authUid || phoneHint, phoneHint), 6000, 'Canonical UID lookup timed out');
+    const canonical = await withTimeout(
+      getCanonicalUid(authUid || phoneHint, phoneHint),
+      6000,
+      "Canonical UID lookup timed out",
+    );
     return canonical || authUid || phoneHint;
   } catch (e) {
     return authUid || phoneHint;
@@ -270,29 +276,42 @@ export async function getTargetSyncUid(): Promise<string | null> {
  * Runs a full, robust synchronization cycle (PUSH outbox -> PULL delta -> RECONCILE)
  */
 
-async function getTargetSyncUidForItem(itemBancaId: string | undefined, defaultUid: string): Promise<string> {
+async function getTargetSyncUidForItem(
+  itemBancaId: string | undefined,
+  defaultUid: string,
+): Promise<string> {
   if (!itemBancaId) return defaultUid;
-  
+
   // If this item belongs to a default or personal banca of this user, use defaultUid
-  if (itemBancaId === 'banca_default' || itemBancaId === 'banca-default' || itemBancaId === `banca_${defaultUid}`) {
+  if (
+    itemBancaId === "banca_default" ||
+    itemBancaId === "banca-default" ||
+    itemBancaId === `banca_${defaultUid}`
+  ) {
     return defaultUid;
   }
-  
+
   // For shared or team bancas, only route to the banca owner if this user is a confirmed active member
   try {
     const memberships = await dexieDb.memberships.toArray();
-    const foundMember = memberships.find(m => m.bancaId === itemBancaId && m.userUid === defaultUid && m.status === 'active' && m.addedByUid);
+    const foundMember = memberships.find(
+      (m) =>
+        m.bancaId === itemBancaId &&
+        m.userUid === defaultUid &&
+        m.status === "active" &&
+        m.addedByUid,
+    );
     if (foundMember && foundMember.addedByUid) {
       return foundMember.addedByUid;
     }
 
     const bancas = await dexieDb.bancas.toArray();
-    const foundBanca = bancas.find(b => b.id === itemBancaId && b.ownerUid === defaultUid);
+    const foundBanca = bancas.find((b) => b.id === itemBancaId && b.ownerUid === defaultUid);
     if (foundBanca) {
       return defaultUid;
     }
   } catch (e) {}
-  
+
   return defaultUid;
 }
 
@@ -301,7 +320,7 @@ export async function getSearchUids(defaultUid: string): Promise<string[]> {
 
   let localUser: any = null;
   try {
-    const savedUserStr = safeLocalStorage.getItem('minha_banca_user');
+    const savedUserStr = safeLocalStorage.getItem("minha_banca_user");
     if (savedUserStr) {
       const parsed = JSON.parse(savedUserStr);
       if (parsed?.firebaseUid === defaultUid || !defaultUid) {
@@ -312,7 +331,7 @@ export async function getSearchUids(defaultUid: string): Promise<string[]> {
 
   if (!localUser && defaultUid) {
     try {
-      localUser = await dexieDb.users.where('firebaseUid').equals(defaultUid).first();
+      localUser = await dexieDb.users.where("firebaseUid").equals(defaultUid).first();
     } catch (e) {}
   }
 
@@ -321,19 +340,19 @@ export async function getSearchUids(defaultUid: string): Promise<string[]> {
   // 1. Resolve authoritative Canonical UID
   try {
     const canonical = await getCanonicalUid(defaultUid, phoneHint);
-    if (canonical && !canonical.startsWith('demo-uid-')) {
+    if (canonical && !canonical.startsWith("demo-uid-")) {
       uids.add(canonical);
     }
   } catch (e) {}
 
   // 2. ALWAYS include defaultUid, localUser.firebaseUid, and current auth UID so listeners find records
-  if (defaultUid && !defaultUid.startsWith('demo-uid-')) {
+  if (defaultUid && !defaultUid.startsWith("demo-uid-")) {
     uids.add(defaultUid);
   }
-  if (localUser?.firebaseUid && !localUser.firebaseUid.startsWith('demo-uid-')) {
+  if (localUser?.firebaseUid && !localUser.firebaseUid.startsWith("demo-uid-")) {
     uids.add(localUser.firebaseUid);
   }
-  if (auth.currentUser?.uid && !auth.currentUser.uid.startsWith('demo-uid-')) {
+  if (auth.currentUser?.uid && !auth.currentUser.uid.startsWith("demo-uid-")) {
     uids.add(auth.currentUser.uid);
   }
 
@@ -350,27 +369,35 @@ export async function getSearchUids(defaultUid: string): Promise<string[]> {
   // 4. Include genuine team/collaborator memberships only where THIS user is an active member
   try {
     const memberships = await dexieDb.memberships.toArray();
-    memberships.forEach(m => {
-      if (m.userUid === defaultUid && m.status === 'active' && m.addedByUid && !m.addedByUid.startsWith('demo-uid-')) {
+    memberships.forEach((m) => {
+      if (
+        m.userUid === defaultUid &&
+        m.status === "active" &&
+        m.addedByUid &&
+        !m.addedByUid.startsWith("demo-uid-")
+      ) {
         uids.add(m.addedByUid);
       }
     });
     const bancas = await dexieDb.bancas.toArray();
-    bancas.forEach(b => {
-      if (b.ownerUid === defaultUid && !b.ownerUid.startsWith('demo-uid-')) {
+    bancas.forEach((b) => {
+      if (b.ownerUid === defaultUid && !b.ownerUid.startsWith("demo-uid-")) {
         uids.add(b.ownerUid);
       }
     });
   } catch (e) {}
 
-  return Array.from(uids).filter(u => u && !u.startsWith('demo-uid-'));
+  return Array.from(uids).filter((u) => u && !u.startsWith("demo-uid-"));
 }
 
 let hasPendingSyncRequest = false;
 let pendingSyncIsForced = false;
 let pendingSyncPushOnly = true;
 
-export async function executeSyncCycle(_forced = false, options?: { pushOnly?: boolean }): Promise<SyncCycleResult> {
+export async function executeSyncCycle(
+  _forced = false,
+  options?: { pushOnly?: boolean },
+): Promise<SyncCycleResult> {
   const isPushOnly = Boolean(options?.pushOnly && !_forced);
   return Dexie.ignoreTransaction(async () => {
     const startTime = Date.now();
@@ -383,14 +410,20 @@ export async function executeSyncCycle(_forced = false, options?: { pushOnly?: b
       resetQuotaSuppression();
       try {
         const errorOps = await dexieDb.outbox
-          .filter(op => op.state === 'FATAL_ERROR' || op.state === 'PERMISSION_ERROR' || op.state === 'QUOTA_EXCEEDED' || op.state === 'RETRYABLE_ERROR')
+          .filter(
+            (op) =>
+              op.state === "FATAL_ERROR" ||
+              op.state === "PERMISSION_ERROR" ||
+              op.state === "QUOTA_EXCEEDED" ||
+              op.state === "RETRYABLE_ERROR",
+          )
           .toArray();
         for (const errOp of errorOps) {
           if (errOp.id) {
             await dexieDb.outbox.update(errOp.id, {
-              state: 'PENDING',
+              state: "PENDING",
               attempts: 0,
-              lastError: undefined
+              lastError: undefined,
             });
           }
         }
@@ -404,15 +437,15 @@ export async function executeSyncCycle(_forced = false, options?: { pushOnly?: b
         pulledCount: 0,
         failedCount: 0,
         remainingCount: -1,
-        errors: ['Operating in safe offline mode due to quota limits.'],
+        errors: ["Operating in safe offline mode due to quota limits."],
         durationMs: 0,
-        timestamp: startTime
+        timestamp: startTime,
       };
     }
 
     if (_forced) {
       resetQuotaSuppression();
-      const acquired = await syncMutex.acquireAsync('executeSyncCycle');
+      const acquired = await syncMutex.acquireAsync("executeSyncCycle");
       if (!acquired) {
         return {
           success: false,
@@ -420,13 +453,15 @@ export async function executeSyncCycle(_forced = false, options?: { pushOnly?: b
           pulledCount: 0,
           failedCount: 0,
           remainingCount: -1,
-          errors: ['A sincronização demorou demasiado tempo a iniciar. Outro processo pode estar bloqueado.'],
+          errors: [
+            "A sincronização demorou demasiado tempo a iniciar. Outro processo pode estar bloqueado.",
+          ],
           durationMs: Date.now() - startTime,
-          timestamp: startTime
+          timestamp: startTime,
         };
       }
     } else {
-      if (!syncMutex.acquire('executeSyncCycle')) {
+      if (!syncMutex.acquire("executeSyncCycle")) {
         hasPendingSyncRequest = true;
         if (!isPushOnly) {
           pendingSyncPushOnly = false;
@@ -437,9 +472,9 @@ export async function executeSyncCycle(_forced = false, options?: { pushOnly?: b
           pulledCount: 0,
           failedCount: 0,
           remainingCount: -1,
-          errors: ['Sync já em andamento. Nova sincronização enfileirada com sucesso.'],
+          errors: ["Sync já em andamento. Nova sincronização enfileirada com sucesso."],
           durationMs: Date.now() - startTime,
-          timestamp: startTime
+          timestamp: startTime,
         };
       }
     }
@@ -448,7 +483,7 @@ export async function executeSyncCycle(_forced = false, options?: { pushOnly?: b
       // 0. Ensure Firebase Auth session is authenticated before any Firestore calls
       if (!auth.currentUser) {
         try {
-          await withTimeout(ensureFirebaseAuth(), 6000, 'Auth verification timed out');
+          await withTimeout(ensureFirebaseAuth(), 6000, "Auth verification timed out");
         } catch (e) {
           // Continue with offline/canonical resolution
         }
@@ -457,20 +492,20 @@ export async function executeSyncCycle(_forced = false, options?: { pushOnly?: b
       // 1. Resolve Target UID
       const targetUid = await getTargetSyncUid();
       if (!targetUid) {
-        addDiagLog('warn', 'No authenticated user session found for sync.');
+        addDiagLog("warn", "No authenticated user session found for sync.");
         return {
           success: false,
           pushedCount: 0,
           pulledCount: 0,
           failedCount: 0,
           remainingCount: -1,
-          errors: ['Nenhuma sessão de utilizador encontrada para sincronizar.'],
+          errors: ["Nenhuma sessão de utilizador encontrada para sincronizar."],
           durationMs: Date.now() - startTime,
-          timestamp: startTime
+          timestamp: startTime,
         };
       }
 
-      addDiagLog('info', `Starting sync cycle for UID: ${targetUid}`);
+      addDiagLog("info", `Starting sync cycle for UID: ${targetUid}`);
 
       // 2. Recover stale in-flight operations
       await recoverStaleInFlightOperations(10000);
@@ -481,14 +516,18 @@ export async function executeSyncCycle(_forced = false, options?: { pushOnly?: b
         try {
           const uids = await getSearchUids(targetUid);
           for (const sUid of uids) {
-            const docRef = doc(firestoreDb, 'users', sUid, del.collection, String(del.id));
-            await withTimeout(deleteDoc(docRef), 6000, `Delete ${del.collection}/${del.id} timed out`).catch(() => {});
+            const docRef = doc(firestoreDb, "users", sUid, del.collection, String(del.id));
+            await withTimeout(
+              deleteDoc(docRef),
+              6000,
+              `Delete ${del.collection}/${del.id} timed out`,
+            ).catch(() => {});
           }
           clearPendingDeletion(del.collection, del.id);
           pushedCount++;
         } catch (err: any) {
           if (!isOfflineError(err)) {
-            addDiagLog('warn', `Failed to delete doc ${del.collection}/${del.id}: ${err.message}`);
+            addDiagLog("warn", `Failed to delete doc ${del.collection}/${del.id}: ${err.message}`);
             errors.push(`Exclusão ${del.collection}/${del.id}: ${err.message}`);
           }
         }
@@ -504,23 +543,36 @@ export async function executeSyncCycle(_forced = false, options?: { pushOnly?: b
         const dId = String(o.docId);
 
         // 1. Corrupt or invalid docId or collection
-        if (!dId || dId === 'undefined' || dId === 'null' || dId === '[object Object]' || dId.trim() === '' || !o.collection) {
+        if (
+          !dId ||
+          dId === "undefined" ||
+          dId === "null" ||
+          dId === "[object Object]" ||
+          dId.trim() === "" ||
+          !o.collection
+        ) {
           orphanedToDelete.push(o.id);
           continue;
         }
 
         // 2. Corrupt payload for create/update operations
-        if (o.operation !== 'delete' && (!o.payload || typeof o.payload !== 'object' || Object.keys(o.payload).length === 0)) {
+        if (
+          o.operation !== "delete" &&
+          (!o.payload || typeof o.payload !== "object" || Object.keys(o.payload).length === 0)
+        ) {
           orphanedToDelete.push(o.id);
           continue;
         }
       }
 
       if (orphanedToDelete.length > 0) {
-        await dexieDb.outbox.bulkDelete(orphanedToDelete).catch(err => {
-          console.warn('[Sync] Failed to purge orphaned outbox items:', err);
+        await dexieDb.outbox.bulkDelete(orphanedToDelete).catch((err) => {
+          console.warn("[Sync] Failed to purge orphaned outbox items:", err);
         });
-        addDiagLog('info', `Self-healing pre-pass reconciled ${orphanedToDelete.length} orphaned/synced outbox items.`);
+        addDiagLog(
+          "info",
+          `Self-healing pre-pass reconciled ${orphanedToDelete.length} orphaned/synced outbox items.`,
+        );
       }
 
       const outboxOps = await dexieDb.outbox.toArray();
@@ -530,40 +582,44 @@ export async function executeSyncCycle(_forced = false, options?: { pushOnly?: b
       if (currentAuthUid) allowedUids.add(currentAuthUid);
       if (targetUid) allowedUids.add(targetUid);
 
-      let pendingOps = outboxOps
-        .filter(op => {
-          if (op.state === 'SYNCED') return false;
-          // Multi-tenant outbox isolation:
-          // Never push operations created by another account under this session!
-          if (op.userId && allowedUids.size > 0 && !allowedUids.has(op.userId)) {
-            return false;
-          }
-          const opOperatorUid = op.payload?.operatorUid || op.payload?.userUid || op.payload?.userId;
-          if (opOperatorUid && allowedUids.size > 0 && !allowedUids.has(opOperatorUid) && !op.bancaId) {
-            return false;
-          }
-          // Operations without an unequivocal owner must never be attributed to the current session
-          if (!op.userId && !opOperatorUid && !op.bancaId) {
-            return false;
-          }
-          if (op.state === 'FATAL_ERROR') {
-            // Auto-sync retries fatal errors after 2 minutes
-            const lastAttempt = op.lastAttemptAt || op.timestamp || 0;
-            return (now - lastAttempt) > 120000;
-          }
-          if (op.state === 'RETRYABLE_ERROR' || op.state === 'PERMISSION_ERROR') {
-            const attempts = op.attempts || 1;
-            const backoffMs = Math.min(1000 * Math.pow(2, attempts), 60000); // Max 1 minute backoff
-            if (op.lastAttemptAt && (now - op.lastAttemptAt) < backoffMs) return false;
-          }
-          return true;
-        });
+      let pendingOps = outboxOps.filter((op) => {
+        if (op.state === "SYNCED") return false;
+        // Multi-tenant outbox isolation:
+        // Never push operations created by another account under this session!
+        if (op.userId && allowedUids.size > 0 && !allowedUids.has(op.userId)) {
+          return false;
+        }
+        const opOperatorUid = op.payload?.operatorUid || op.payload?.userUid || op.payload?.userId;
+        if (
+          opOperatorUid &&
+          allowedUids.size > 0 &&
+          !allowedUids.has(opOperatorUid) &&
+          !op.bancaId
+        ) {
+          return false;
+        }
+        // Operations without an unequivocal owner must never be attributed to the current session
+        if (!op.userId && !opOperatorUid && !op.bancaId) {
+          return false;
+        }
+        if (op.state === "FATAL_ERROR") {
+          // Auto-sync retries fatal errors after 2 minutes
+          const lastAttempt = op.lastAttemptAt || op.timestamp || 0;
+          return now - lastAttempt > 120000;
+        }
+        if (op.state === "RETRYABLE_ERROR" || op.state === "PERMISSION_ERROR") {
+          const attempts = op.attempts || 1;
+          const backoffMs = Math.min(1000 * Math.pow(2, attempts), 60000); // Max 1 minute backoff
+          if (op.lastAttemptAt && now - op.lastAttemptAt < backoffMs) return false;
+        }
+        return true;
+      });
 
-      logSyncInstrumentation('[SYNC_OUTBOX_START]', { count: pendingOps.length, targetUid });
+      logSyncInstrumentation("[SYNC_OUTBOX_START]", { count: pendingOps.length, targetUid });
       updateSyncState({ pendingOutboxCount: pendingOps.length });
 
       // Deduplicate memory queue: only keep the most recent operation per docId/collection
-      const dedupedMap = new Map<string, typeof pendingOps[0]>();
+      const dedupedMap = new Map<string, (typeof pendingOps)[0]>();
       const opsToDelete: number[] = [];
 
       for (const op of pendingOps) {
@@ -573,34 +629,39 @@ export async function executeSyncCycle(_forced = false, options?: { pushOnly?: b
           dedupedMap.set(key, op);
         } else {
           // If this is a product update with _stockDelta, accumulate the deltas so stock decrements are not lost!
-          if (op.collection === 'products' && (typeof op.payload?._stockDelta === 'number' || typeof existing.payload?._stockDelta === 'number')) {
-            const sumDelta = (Number(existing.payload?._stockDelta) || 0) + (Number(op.payload?._stockDelta) || 0);
+          if (
+            op.collection === "products" &&
+            (typeof op.payload?._stockDelta === "number" ||
+              typeof existing.payload?._stockDelta === "number")
+          ) {
+            const sumDelta =
+              (Number(existing.payload?._stockDelta) || 0) + (Number(op.payload?._stockDelta) || 0);
             op.payload = { ...existing.payload, ...op.payload, _stockDelta: sumDelta };
           }
           // Compare timestamps and keep the newer one, mark older for deletion
           const opTime = op.timestamp || op.createdAt || 0;
           const exTime = existing.timestamp || existing.createdAt || 0;
           if (opTime > exTime) {
-             if (existing.id) opsToDelete.push(existing.id);
-             dedupedMap.set(key, op);
+            if (existing.id) opsToDelete.push(existing.id);
+            dedupedMap.set(key, op);
           } else {
-             if (op.id) opsToDelete.push(op.id);
-             existing.payload = op.payload; // ensure accumulated payload is retained
+            if (op.id) opsToDelete.push(op.id);
+            existing.payload = op.payload; // ensure accumulated payload is retained
           }
         }
       }
 
       // Cleanup redundant items in DB (Batch delete to avoid crashing IndexedDB)
       if (opsToDelete.length > 0) {
-        dexieDb.outbox.bulkDelete(opsToDelete).catch(err => {
-          console.warn('[Sync] Failed to bulk delete redundant outbox items', err);
+        dexieDb.outbox.bulkDelete(opsToDelete).catch((err) => {
+          console.warn("[Sync] Failed to bulk delete redundant outbox items", err);
         });
       }
 
       let remainingOpsToProcess = Array.from(dedupedMap.values()).sort((a, b) => {
         // Prioritize PENDING operations before retries
-        if (a.state === 'PENDING' && b.state !== 'PENDING') return -1;
-        if (b.state === 'PENDING' && a.state !== 'PENDING') return 1;
+        if (a.state === "PENDING" && b.state !== "PENDING") return -1;
+        if (b.state === "PENDING" && a.state !== "PENDING") return 1;
         return (a.timestamp || a.createdAt || 0) - (b.timestamp || b.createdAt || 0);
       });
 
@@ -617,388 +678,513 @@ export async function executeSyncCycle(_forced = false, options?: { pushOnly?: b
           if (hasFatalNetworkError) break;
           // Identity revalidation: abort outbox processing if user switched accounts mid-sync
           if (currentAuthUid && auth.currentUser?.uid && auth.currentUser.uid !== currentAuthUid) {
-            addDiagLog('warn', 'Session changed mid-sync. Aborting remaining outbox push.');
+            addDiagLog("warn", "Session changed mid-sync. Aborting remaining outbox push.");
             break;
           }
           const chunk = processBatch.slice(chunkIdx, chunkIdx + CHUNK_SIZE);
 
-          await Promise.all(chunk.map(async (op) => {
-            if (!op.id || hasFatalNetworkError) return;
-            if (currentAuthUid && auth.currentUser?.uid && auth.currentUser.uid !== currentAuthUid) return;
+          await Promise.all(
+            chunk.map(async (op) => {
+              if (!op.id || hasFatalNetworkError) return;
+              if (
+                currentAuthUid &&
+                auth.currentUser?.uid &&
+                auth.currentUser.uid !== currentAuthUid
+              )
+                return;
 
-            const opDocId = String(op.docId);
-            const collectionName = op.collection;
+              const opDocId = String(op.docId);
+              const collectionName = op.collection;
 
-            if (!opDocId || opDocId === 'undefined' || opDocId === 'null' || opDocId === '[object Object]' || opDocId.trim() === '' || !collectionName) {
-              await dexieDb.outbox.delete(op.id).catch(() => {});
-              return;
-            }
+              if (
+                !opDocId ||
+                opDocId === "undefined" ||
+                opDocId === "null" ||
+                opDocId === "[object Object]" ||
+                opDocId.trim() === "" ||
+                !collectionName
+              ) {
+                await dexieDb.outbox.delete(op.id).catch(() => {});
+                return;
+              }
 
-            // Update state to IN_FLIGHT
-            await dexieDb.outbox.update(op.id, {
-              state: 'IN_FLIGHT',
-              attempts: (op.attempts || 0) + 1,
-              lastAttemptAt: Date.now()
-            });
+              // Update state to IN_FLIGHT
+              await dexieDb.outbox.update(op.id, {
+                state: "IN_FLIGHT",
+                attempts: (op.attempts || 0) + 1,
+                lastAttemptAt: Date.now(),
+              });
 
-            logOutboxState({
-              collectionName,
-              docId: opDocId,
-              state: 'IN_FLIGHT',
-              operation: op.operation,
-              attempts: (op.attempts || 0) + 1,
-              bancaId: op.bancaId || op.payload?.bancaId,
-              targetUid
-            }).catch(() => {});
+              logOutboxState({
+                collectionName,
+                docId: opDocId,
+                state: "IN_FLIGHT",
+                operation: op.operation,
+                attempts: (op.attempts || 0) + 1,
+                bancaId: op.bancaId || op.payload?.bancaId,
+                targetUid,
+              }).catch(() => {});
 
-            const writeStartTime = performance.now();
+              const writeStartTime = performance.now();
 
-            try {
-              const effectiveBancaId = op.bancaId || op.payload?.bancaId;
-              const opTargetUid = await getTargetSyncUidForItem(effectiveBancaId, targetUid);
-              const docRef = doc(firestoreDb, 'users', opTargetUid, collectionName, opDocId);
+              try {
+                const effectiveBancaId = op.bancaId || op.payload?.bancaId;
+                const opTargetUid = await getTargetSyncUidForItem(effectiveBancaId, targetUid);
+                const docRef = doc(firestoreDb, "users", opTargetUid, collectionName, opDocId);
 
-              let safePayload: any = null;
-              let appliedStockQuantity: number | undefined = undefined;
-              if (op.operation === 'delete') {
-                await withTimeout(deleteDoc(docRef), 7000, `Delete operation timed out`);
-              } else {
-                // 'create' or 'update'
-                safePayload = cleanUndefined({ ...op.payload });
-                delete safePayload._isCloudWrite;
-                delete safePayload.syncStatus;
-                if (effectiveBancaId && !safePayload.bancaId) {
-                  safePayload.bancaId = effectiveBancaId;
-                }
-                // Protect against clock skew (Time Traveling): Ensure updatedAt is never older than the last known cloud sync time
-                const lastSyncStr = safeLocalStorage.getItem('minha_banca_last_sync_time') || safeLocalStorage.getItem('dexie_last_sync_time');
-                const lastKnownTime = lastSyncStr ? Number(lastSyncStr) : 0;
-                safePayload.updatedAt = Math.max(Date.now(), lastKnownTime + 1);
-
-                // For debts, merge payment histories so payments made on either side are preserved
-                if (collectionName === 'debts') {
-                  try {
-                    const cloudDocSnap = await getDocWithTimeout(docRef, 4000);
-                    if (cloudDocSnap && cloudDocSnap.exists()) {
-                      const cloudData = cloudDocSnap.data();
-                      const mergedHistory = mergePaymentHistories(cloudData.paymentHistory || [], safePayload.paymentHistory || []);
-                      const totalPaid = roundAmount(mergedHistory.reduce((sum: number, p: any) => sum + (Number(p.amountPaid) || 0), 0));
-                      const totalDebt = roundAmount(Math.max(Number(safePayload.totalAmount !== undefined ? safePayload.totalAmount : 0), Number(cloudData.totalAmount || 0)));
-
-                      safePayload.totalAmount = totalDebt;
-                      safePayload.paymentHistory = mergedHistory;
-                      safePayload.amountPaid = totalPaid;
-
-                      if (Array.isArray(cloudData.items) && cloudData.items.length > 0) {
-                        const itemMap = new Map<any, any>();
-                        for (const item of (safePayload.items || [])) {
-                          const key = item.productId || item.name;
-                          itemMap.set(key, { ...item });
-                        }
-                        for (const cItem of cloudData.items) {
-                          const key = cItem.productId || cItem.name;
-                          if (itemMap.has(key)) {
-                            const existing = itemMap.get(key);
-                            existing.quantity = Math.max(Number(existing.quantity) || 0, Number(cItem.quantity) || 0);
-                          } else {
-                            itemMap.set(key, { ...cItem });
-                          }
-                        }
-                        safePayload.items = Array.from(itemMap.values());
-                      }
-
-                      const isAlreadyPaid = safePayload.status === 'paid' || cloudData.status === 'paid';
-                      
-                      if ((totalDebt > 0 && totalPaid >= totalDebt - 0.01) || (totalDebt === 0 && isAlreadyPaid)) {
-                        safePayload.status = 'paid';
-                        safePayload.amountPaid = Math.max(totalPaid, totalDebt);
-                        safePayload.settledAt = safePayload.settledAt || cloudData.settledAt || new Date();
-                        safePayload.paidAt = safePayload.paidAt || cloudData.paidAt || safePayload.settledAt;
-                      } else if (totalDebt > 0) {
-                        safePayload.status = 'pending';
-                        delete safePayload.settledAt;
-                      }
-                    }
-                  } catch (e) {
-                    // Ignore fetch errors, proceed with merge push
+                let safePayload: any = null;
+                let appliedStockQuantity: number | undefined = undefined;
+                if (op.operation === "delete") {
+                  await withTimeout(deleteDoc(docRef), 7000, `Delete operation timed out`);
+                } else {
+                  // 'create' or 'update'
+                  safePayload = cleanUndefined({ ...op.payload });
+                  delete safePayload._isCloudWrite;
+                  delete safePayload.syncStatus;
+                  if (effectiveBancaId && !safePayload.bancaId) {
+                    safePayload.bancaId = effectiveBancaId;
                   }
-                }
+                  // Protect against clock skew (Time Traveling): Ensure updatedAt is never older than the last known cloud sync time
+                  const lastSyncStr =
+                    safeLocalStorage.getItem("minha_banca_last_sync_time") ||
+                    safeLocalStorage.getItem("dexie_last_sync_time");
+                  const lastKnownTime = lastSyncStr ? Number(lastSyncStr) : 0;
+                  safePayload.updatedAt = Math.max(Date.now(), lastKnownTime + 1);
 
-                if (collectionName === 'sales') {
-                  console.log('[SALE_FIREBASE_WRITE]', { docId: opDocId, path: docRef.path, payload: safePayload });
-                }
+                  // For debts, merge payment histories so payments made on either side are preserved
+                  if (collectionName === "debts") {
+                    try {
+                      const cloudDocSnap = await getDocWithTimeout(docRef, 4000);
+                      if (cloudDocSnap && cloudDocSnap.exists()) {
+                        const cloudData = cloudDocSnap.data();
+                        const mergedHistory = mergePaymentHistories(
+                          cloudData.paymentHistory || [],
+                          safePayload.paymentHistory || [],
+                        );
+                        const totalPaid = roundAmount(
+                          mergedHistory.reduce(
+                            (sum: number, p: any) => sum + (Number(p.amountPaid) || 0),
+                            0,
+                          ),
+                        );
+                        const totalDebt = roundAmount(
+                          Math.max(
+                            Number(
+                              safePayload.totalAmount !== undefined ? safePayload.totalAmount : 0,
+                            ),
+                            Number(cloudData.totalAmount || 0),
+                          ),
+                        );
 
-                if (collectionName === 'products' && typeof safePayload._stockDelta === 'number') {
-                  const stockDelta = safePayload._stockDelta;
-                  delete safePayload._stockDelta;
-                  const opIdentifier = op.operationId || (op.id ? String(op.id) : '');
-                  try {
-                    await withTimeout(
-                      runTransaction(firestoreDb, async (transaction) => {
-                        const cloudDoc = await transaction.get(docRef);
-                        if (cloudDoc.exists()) {
-                          const docData = cloudDoc.data() || {};
-                          const appliedOpIds: string[] = Array.isArray(docData.appliedOpIds) ? docData.appliedOpIds : [];
-                          if (opIdentifier && appliedOpIds.includes(opIdentifier)) {
-                            console.log(`[STOCK_IDEMPOTENCY] Operação ${opIdentifier} já aplicada em ${opDocId}. Ignorando duplicação de delta.`);
-                            appliedStockQuantity = Number(docData.quantity) || 0;
-                          } else {
-                            const currentCloudQty = Number(docData.quantity) || 0;
-                            const updatedQty = Math.max(0, currentCloudQty + stockDelta);
-                            const nextAppliedOps = opIdentifier 
-                              ? [...appliedOpIds.slice(-49), opIdentifier] 
-                              : appliedOpIds;
-                            transaction.set(docRef, { ...safePayload, quantity: updatedQty, appliedOpIds: nextAppliedOps }, { merge: true });
-                            appliedStockQuantity = updatedQty;
+                        safePayload.totalAmount = totalDebt;
+                        safePayload.paymentHistory = mergedHistory;
+                        safePayload.amountPaid = totalPaid;
+
+                        if (Array.isArray(cloudData.items) && cloudData.items.length > 0) {
+                          const itemMap = new Map<any, any>();
+                          for (const item of safePayload.items || []) {
+                            const key = item.productId || item.name;
+                            itemMap.set(key, { ...item });
                           }
-                        } else {
-                          const nextAppliedOps = opIdentifier ? [opIdentifier] : [];
-                          transaction.set(docRef, { ...safePayload, appliedOpIds: nextAppliedOps }, { merge: true });
-                          appliedStockQuantity = safePayload.quantity;
+                          for (const cItem of cloudData.items) {
+                            const key = cItem.productId || cItem.name;
+                            if (itemMap.has(key)) {
+                              const existing = itemMap.get(key);
+                              existing.quantity = Math.max(
+                                Number(existing.quantity) || 0,
+                                Number(cItem.quantity) || 0,
+                              );
+                            } else {
+                              itemMap.set(key, { ...cItem });
+                            }
+                          }
+                          safePayload.items = Array.from(itemMap.values());
                         }
-                      }),
-                      20000,
-                      `Product stock transaction timed out`
-                    );
-                  } catch (txErr) {
-                    // Fallback to direct setDoc if transaction fails or offline
+
+                        const isAlreadyPaid =
+                          safePayload.status === "paid" || cloudData.status === "paid";
+
+                        if (
+                          (totalDebt > 0 && totalPaid >= totalDebt - 0.01) ||
+                          (totalDebt === 0 && isAlreadyPaid)
+                        ) {
+                          safePayload.status = "paid";
+                          safePayload.amountPaid = Math.max(totalPaid, totalDebt);
+                          safePayload.settledAt =
+                            safePayload.settledAt || cloudData.settledAt || new Date();
+                          safePayload.paidAt =
+                            safePayload.paidAt || cloudData.paidAt || safePayload.settledAt;
+                        } else if (totalDebt > 0) {
+                          safePayload.status = "pending";
+                          delete safePayload.settledAt;
+                        }
+                      }
+                    } catch (e) {
+                      // Ignore fetch errors, proceed with merge push
+                    }
+                  }
+
+                  if (collectionName === "sales") {
+                    console.log("[SALE_FIREBASE_WRITE]", {
+                      docId: opDocId,
+                      path: docRef.path,
+                      payload: safePayload,
+                    });
+                  }
+
+                  if (
+                    collectionName === "products" &&
+                    typeof safePayload._stockDelta === "number"
+                  ) {
+                    const stockDelta = safePayload._stockDelta;
+                    delete safePayload._stockDelta;
+                    const opIdentifier = op.operationId || (op.id ? String(op.id) : "");
+                    try {
+                      await withTimeout(
+                        runTransaction(firestoreDb, async (transaction) => {
+                          const cloudDoc = await transaction.get(docRef);
+                          if (cloudDoc.exists()) {
+                            const docData = cloudDoc.data() || {};
+                            const appliedOpIds: string[] = Array.isArray(docData.appliedOpIds)
+                              ? docData.appliedOpIds
+                              : [];
+                            if (opIdentifier && appliedOpIds.includes(opIdentifier)) {
+                              console.log(
+                                `[STOCK_IDEMPOTENCY] Operação ${opIdentifier} já aplicada em ${opDocId}. Ignorando duplicação de delta.`,
+                              );
+                              appliedStockQuantity = Number(docData.quantity) || 0;
+                            } else {
+                              const currentCloudQty = Number(docData.quantity) || 0;
+                              const updatedQty = Math.max(0, currentCloudQty + stockDelta);
+                              const nextAppliedOps = opIdentifier
+                                ? [...appliedOpIds.slice(-49), opIdentifier]
+                                : appliedOpIds;
+                              transaction.set(
+                                docRef,
+                                {
+                                  ...safePayload,
+                                  quantity: updatedQty,
+                                  appliedOpIds: nextAppliedOps,
+                                },
+                                { merge: true },
+                              );
+                              appliedStockQuantity = updatedQty;
+                            }
+                          } else {
+                            const nextAppliedOps = opIdentifier ? [opIdentifier] : [];
+                            transaction.set(
+                              docRef,
+                              { ...safePayload, appliedOpIds: nextAppliedOps },
+                              { merge: true },
+                            );
+                            appliedStockQuantity = safePayload.quantity;
+                          }
+                        }),
+                        20000,
+                        `Product stock transaction timed out`,
+                      );
+                    } catch (txErr) {
+                      // Fallback to direct setDoc if transaction fails or offline
+                      await withTimeout(
+                        setDoc(docRef, safePayload, { merge: true }),
+                        35000,
+                        `Write operation on ${collectionName}/${opDocId} timed out`,
+                      );
+                    }
+                  } else {
+                    delete safePayload._stockDelta;
                     await withTimeout(
                       setDoc(docRef, safePayload, { merge: true }),
                       35000,
-                      `Write operation on ${collectionName}/${opDocId} timed out`
+                      `Write operation on ${collectionName}/${opDocId} timed out`,
                     );
                   }
+
+                  if (collectionName === "sales") {
+                    console.log("[SALE_FIREBASE_SUCCESS]", { docId: opDocId, path: docRef.path });
+                  }
+                }
+
+                // Mark Local Record as synced with the exact updatedAt timestamp pushed to cloud
+                const updateLocalTable = async (
+                  table: Dexie.Table<any, any>,
+                  docIdStr: string,
+                  meta: any,
+                ) => {
+                  const nId = Number(docIdStr);
+                  let updatedCount = 0;
+                  if (!isNaN(nId) && nId > 0) {
+                    updatedCount = await table.update(nId, meta).catch(() => 0);
+                  }
+                  if (updatedCount === 0) {
+                    await table.update(docIdStr, meta).catch(() => 0);
+                  }
+                };
+
+                const syncedMeta: any = {
+                  syncStatus: "synced",
+                  _isCloudWrite: true,
+                };
+                if (safePayload?.updatedAt) {
+                  syncedMeta.updatedAt = safePayload.updatedAt;
+                }
+
+                if (collectionName === "products") {
+                  if (appliedStockQuantity !== undefined) {
+                    syncedMeta.quantity = appliedStockQuantity;
+                  }
+                  await updateLocalTable(dexieDb.products, opDocId, syncedMeta);
+                } else if (collectionName === "sales") {
+                  await updateLocalTable(dexieDb.sales, opDocId, syncedMeta);
+                  console.log("[SALE_SYNC_ACK]", { docId: opDocId });
+                } else if (collectionName === "debts") {
+                  if (safePayload?.totalAmount !== undefined)
+                    syncedMeta.totalAmount = safePayload.totalAmount;
+                  if (safePayload?.amountPaid !== undefined)
+                    syncedMeta.amountPaid = safePayload.amountPaid;
+                  if (safePayload?.paymentHistory !== undefined)
+                    syncedMeta.paymentHistory = safePayload.paymentHistory;
+                  if (safePayload?.status !== undefined) syncedMeta.status = safePayload.status;
+                  if (safePayload?.settledAt !== undefined)
+                    syncedMeta.settledAt = safePayload.settledAt;
+                  if (safePayload?.items !== undefined) syncedMeta.items = safePayload.items;
+                  await updateLocalTable(dexieDb.debts, opDocId, syncedMeta);
+                } else if (collectionName === "history") {
+                  await updateLocalTable(dexieDb.history, opDocId, syncedMeta);
+                } else if (collectionName === "documents") {
+                  await updateLocalTable(dexieDb.documents, opDocId, syncedMeta);
+                }
+
+                if (collectionName === "products" || collectionName === "debts") {
+                  invalidateLiveQueryCache();
+                  if (typeof window !== "undefined") {
+                    window.dispatchEvent(
+                      new CustomEvent("dexie-sync-completed", {
+                        detail: { collection: collectionName, count: 1 },
+                      }),
+                    );
+                  }
+                }
+
+                // Mark Outbox record as SYNCED then delete it
+                await dexieDb.outbox.delete(op.id);
+                pushedCount++;
+
+                updateSyncState({
+                  upload: {
+                    status: "idle",
+                    lastConfirmedWriteTime: Date.now(),
+                    lastWrittenDoc: `${collectionName}/${opDocId}`,
+                  } as any,
+                });
+
+                const writeDuration = Math.round(performance.now() - writeStartTime);
+                logFirestoreResponse({
+                  collectionName,
+                  docId: opDocId,
+                  operation: op.operation,
+                  status: "success",
+                  durationMs: writeDuration,
+                  targetUid: opTargetUid,
+                  bancaId: effectiveBancaId,
+                }).catch(() => {});
+
+                logOutboxState({
+                  collectionName,
+                  docId: opDocId,
+                  state: "SYNCED",
+                  operation: op.operation,
+                  details: `Operação concluída na nuvem (${writeDuration}ms)`,
+                  bancaId: effectiveBancaId,
+                  targetUid: opTargetUid,
+                }).catch(() => {});
+              } catch (opErr: any) {
+                failedCount++;
+                const errorMsg = opErr?.message || String(opErr);
+                const errorCode = opErr?.code || "";
+                const writeDuration = Math.round(performance.now() - writeStartTime);
+
+                if (collectionName === "sales") {
+                  console.error("[SALE_FIREBASE_ERROR]", { docId: opDocId, error: errorMsg });
+                }
+
+                const isQuota =
+                  isQuotaError(opErr) ||
+                  errorMsg.includes("RESOURCE_EXHAUSTED") ||
+                  errorCode === "resource-exhausted";
+                const isPermission =
+                  errorMsg.toLowerCase().includes("permission") ||
+                  errorCode === "permission-denied";
+                const isTemp =
+                  isOfflineError(opErr) ||
+                  errorMsg.includes("UNAVAILABLE") ||
+                  errorMsg.includes("timed out") ||
+                  errorMsg.includes("timeout") ||
+                  errorMsg.includes("network");
+                const currentAttempts = op.attempts || 1;
+                const isFatal =
+                  !isQuota &&
+                  !isPermission &&
+                  !isTemp &&
+                  (errorMsg.includes("invalid-argument") ||
+                    errorMsg.includes("Invalid document") ||
+                    errorMsg.includes("cannot be called") ||
+                    errorMsg.includes("empty path") ||
+                    errorMsg.includes("not a valid string") ||
+                    currentAttempts >= 5);
+
+                let errorState: OutboxState = "RETRYABLE_ERROR";
+                if (isQuota) errorState = "QUOTA_EXCEEDED";
+                else if (isPermission) errorState = "PERMISSION_ERROR";
+                else if (isFatal) errorState = "FATAL_ERROR";
+
+                logFirestoreResponse({
+                  collectionName,
+                  docId: opDocId,
+                  operation: op.operation,
+                  status: "error",
+                  durationMs: writeDuration,
+                  error: errorMsg,
+                  errorCode,
+                  targetUid,
+                  bancaId: op.bancaId || op.payload?.bancaId,
+                }).catch(() => {});
+
+                logOutboxState({
+                  collectionName,
+                  docId: opDocId,
+                  state: errorState,
+                  operation: op.operation,
+                  attempts: currentAttempts,
+                  error: errorMsg,
+                  targetUid,
+                  bancaId: op.bancaId || op.payload?.bancaId,
+                }).catch(() => {});
+
+                if (isQuota) {
+                  suspendCloudWrites();
+                  await dexieDb.outbox.update(op.id, {
+                    state: "QUOTA_EXCEEDED",
+                    lastError: errorMsg,
+                    lastAttemptAt: Date.now(),
+                  });
+                } else if (isPermission) {
+                  ensureFirebaseAuth().catch(() => {});
+                  await dexieDb.outbox.update(op.id, {
+                    state: "PERMISSION_ERROR",
+                    lastError: errorMsg,
+                    lastAttemptAt: Date.now(),
+                  });
+                } else if (isFatal) {
+                  await dexieDb.outbox.update(op.id, {
+                    state: "FATAL_ERROR",
+                    lastError: errorMsg,
+                    lastAttemptAt: Date.now(),
+                  });
+                  const numId = Number(opDocId);
+                  if (!isNaN(numId)) {
+                    const errMeta = {
+                      syncStatus: "error" as const,
+                      _isCloudWrite: true,
+                      updatedAt: Date.now(),
+                    };
+                    try {
+                      if (collectionName === "products")
+                        await dexieDb.products.update(numId, errMeta);
+                      else if (collectionName === "sales")
+                        await dexieDb.sales.update(numId, errMeta);
+                      else if (collectionName === "debts")
+                        await dexieDb.debts.update(numId, errMeta);
+                      else if (collectionName === "history")
+                        await dexieDb.history.update(numId, errMeta);
+                      else if (collectionName === "documents")
+                        await dexieDb.documents.update(numId, errMeta);
+                    } catch (healErr) {}
+                  }
                 } else {
-                  delete safePayload._stockDelta;
-                  await withTimeout(
-                    setDoc(docRef, safePayload, { merge: true }),
-                    35000,
-                    `Write operation on ${collectionName}/${opDocId} timed out`
+                  // Temporary error: retry with exponential backoff
+                  await dexieDb.outbox.update(op.id, {
+                    state: "RETRYABLE_ERROR",
+                    lastError: errorMsg,
+                    lastAttemptAt: Date.now(),
+                  });
+                }
+
+                if (!isOfflineError(opErr)) {
+                  addDiagLog(
+                    "warn",
+                    `Outbox op failed for ${collectionName}/${opDocId}: ${errorMsg}`,
                   );
+                  errors.push(`${collectionName}/${opDocId}: ${errorMsg}`);
                 }
 
-                if (collectionName === 'sales') {
-                  console.log('[SALE_FIREBASE_SUCCESS]', { docId: opDocId, path: docRef.path });
+                // Abort batch on timeout or offline to avoid stalls
+                if (
+                  isOfflineError(opErr) ||
+                  errorMsg.includes("timed out") ||
+                  errorMsg.includes("timeout") ||
+                  isQuota
+                ) {
+                  addDiagLog(
+                    "warn",
+                    `Network/Quota issue detected (${errorMsg}). Aborting remaining push queue to avoid stalls.`,
+                  );
+                  hasFatalNetworkError = true;
                 }
               }
-
-              // Mark Local Record as synced with the exact updatedAt timestamp pushed to cloud
-              const updateLocalTable = async (table: Dexie.Table<any, any>, docIdStr: string, meta: any) => {
-                const nId = Number(docIdStr);
-                let updatedCount = 0;
-                if (!isNaN(nId) && nId > 0) {
-                  updatedCount = await table.update(nId, meta).catch(() => 0);
-                }
-                if (updatedCount === 0) {
-                  await table.update(docIdStr, meta).catch(() => 0);
-                }
-              };
-
-              const syncedMeta: any = {
-                syncStatus: 'synced',
-                _isCloudWrite: true
-              };
-              if (safePayload?.updatedAt) {
-                syncedMeta.updatedAt = safePayload.updatedAt;
-              }
-
-              if (collectionName === 'products') {
-                if (appliedStockQuantity !== undefined) {
-                  syncedMeta.quantity = appliedStockQuantity;
-                }
-                await updateLocalTable(dexieDb.products, opDocId, syncedMeta);
-              } else if (collectionName === 'sales') {
-                await updateLocalTable(dexieDb.sales, opDocId, syncedMeta);
-                console.log('[SALE_SYNC_ACK]', { docId: opDocId });
-              } else if (collectionName === 'debts') {
-                if (safePayload?.totalAmount !== undefined) syncedMeta.totalAmount = safePayload.totalAmount;
-                if (safePayload?.amountPaid !== undefined) syncedMeta.amountPaid = safePayload.amountPaid;
-                if (safePayload?.paymentHistory !== undefined) syncedMeta.paymentHistory = safePayload.paymentHistory;
-                if (safePayload?.status !== undefined) syncedMeta.status = safePayload.status;
-                if (safePayload?.settledAt !== undefined) syncedMeta.settledAt = safePayload.settledAt;
-                if (safePayload?.items !== undefined) syncedMeta.items = safePayload.items;
-                await updateLocalTable(dexieDb.debts, opDocId, syncedMeta);
-              } else if (collectionName === 'history') {
-                await updateLocalTable(dexieDb.history, opDocId, syncedMeta);
-              } else if (collectionName === 'documents') {
-                await updateLocalTable(dexieDb.documents, opDocId, syncedMeta);
-              }
-
-              if (collectionName === 'products' || collectionName === 'debts') {
-                invalidateLiveQueryCache();
-                if (typeof window !== 'undefined') {
-                  window.dispatchEvent(new CustomEvent('dexie-sync-completed', { detail: { collection: collectionName, count: 1 } }));
-                }
-              }
-
-              // Mark Outbox record as SYNCED then delete it
-              await dexieDb.outbox.delete(op.id);
-              pushedCount++;
-
-              updateSyncState({
-                upload: {
-                  status: 'idle',
-                  lastConfirmedWriteTime: Date.now(),
-                  lastWrittenDoc: `${collectionName}/${opDocId}`
-                } as any
-              });
-
-              const writeDuration = Math.round(performance.now() - writeStartTime);
-              logFirestoreResponse({
-                collectionName,
-                docId: opDocId,
-                operation: op.operation,
-                status: 'success',
-                durationMs: writeDuration,
-                targetUid: opTargetUid,
-                bancaId: effectiveBancaId
-              }).catch(() => {});
-
-              logOutboxState({
-                collectionName,
-                docId: opDocId,
-                state: 'SYNCED',
-                operation: op.operation,
-                details: `Operação concluída na nuvem (${writeDuration}ms)`,
-                bancaId: effectiveBancaId,
-                targetUid: opTargetUid
-              }).catch(() => {});
-            } catch (opErr: any) {
-              failedCount++;
-              const errorMsg = opErr?.message || String(opErr);
-              const errorCode = opErr?.code || '';
-              const writeDuration = Math.round(performance.now() - writeStartTime);
-
-              if (collectionName === 'sales') {
-                console.error('[SALE_FIREBASE_ERROR]', { docId: opDocId, error: errorMsg });
-              }
-
-              const isQuota = isQuotaError(opErr) || errorMsg.includes('RESOURCE_EXHAUSTED') || errorCode === 'resource-exhausted';
-              const isPermission = errorMsg.toLowerCase().includes('permission') || errorCode === 'permission-denied';
-              const isTemp = isOfflineError(opErr) || errorMsg.includes('UNAVAILABLE') || errorMsg.includes('timed out') || errorMsg.includes('timeout') || errorMsg.includes('network');
-              const currentAttempts = (op.attempts || 1);
-              const isFatal = !isQuota && !isPermission && !isTemp && (
-                errorMsg.includes('invalid-argument') ||
-                errorMsg.includes('Invalid document') ||
-                errorMsg.includes('cannot be called') ||
-                errorMsg.includes('empty path') ||
-                errorMsg.includes('not a valid string') ||
-                currentAttempts >= 5
-              );
-
-              let errorState: OutboxState = 'RETRYABLE_ERROR';
-              if (isQuota) errorState = 'QUOTA_EXCEEDED';
-              else if (isPermission) errorState = 'PERMISSION_ERROR';
-              else if (isFatal) errorState = 'FATAL_ERROR';
-
-              logFirestoreResponse({
-                collectionName,
-                docId: opDocId,
-                operation: op.operation,
-                status: 'error',
-                durationMs: writeDuration,
-                error: errorMsg,
-                errorCode,
-                targetUid,
-                bancaId: op.bancaId || op.payload?.bancaId
-              }).catch(() => {});
-
-              logOutboxState({
-                collectionName,
-                docId: opDocId,
-                state: errorState,
-                operation: op.operation,
-                attempts: currentAttempts,
-                error: errorMsg,
-                targetUid,
-                bancaId: op.bancaId || op.payload?.bancaId
-              }).catch(() => {});
-
-              if (isQuota) {
-                suspendCloudWrites();
-                await dexieDb.outbox.update(op.id, {
-                  state: 'QUOTA_EXCEEDED',
-                  lastError: errorMsg,
-                  lastAttemptAt: Date.now()
-                });
-              } else if (isPermission) {
-                ensureFirebaseAuth().catch(() => {});
-                await dexieDb.outbox.update(op.id, {
-                  state: 'PERMISSION_ERROR',
-                  lastError: errorMsg,
-                  lastAttemptAt: Date.now()
-                });
-              } else if (isFatal) {
-                await dexieDb.outbox.update(op.id, {
-                  state: 'FATAL_ERROR',
-                  lastError: errorMsg,
-                  lastAttemptAt: Date.now()
-                });
-                const numId = Number(opDocId);
-                if (!isNaN(numId)) {
-                  const errMeta = { syncStatus: 'error' as const, _isCloudWrite: true, updatedAt: Date.now() };
-                  try {
-                    if (collectionName === 'products') await dexieDb.products.update(numId, errMeta);
-                    else if (collectionName === 'sales') await dexieDb.sales.update(numId, errMeta);
-                    else if (collectionName === 'debts') await dexieDb.debts.update(numId, errMeta);
-                    else if (collectionName === 'history') await dexieDb.history.update(numId, errMeta);
-                    else if (collectionName === 'documents') await dexieDb.documents.update(numId, errMeta);
-                  } catch (healErr) { }
-                }
-              } else {
-                // Temporary error: retry with exponential backoff
-                await dexieDb.outbox.update(op.id, {
-                  state: 'RETRYABLE_ERROR',
-                  lastError: errorMsg,
-                  lastAttemptAt: Date.now()
-                });
-              }
-
-              if (!isOfflineError(opErr)) {
-                addDiagLog('warn', `Outbox op failed for ${collectionName}/${opDocId}: ${errorMsg}`);
-                errors.push(`${collectionName}/${opDocId}: ${errorMsg}`);
-              }
-
-              // Abort batch on timeout or offline to avoid stalls
-              if (isOfflineError(opErr) || errorMsg.includes('timed out') || errorMsg.includes('timeout') || isQuota) {
-                addDiagLog('warn', `Network/Quota issue detected (${errorMsg}). Aborting remaining push queue to avoid stalls.`);
-                hasFatalNetworkError = true;
-              }
-            }
-          }));
+            }),
+          );
         }
       }
 
       // 5. Fallback push for any dirty local entities remaining in local storage
-      const pushDirtyCollection = async (
-        table: any,
-        collectionName: string
-      ) => {
+      const pushDirtyCollection = async (table: any, collectionName: string) => {
         if (!table) return;
-        const dirtyAll = await table.filter((item: any) => item.syncStatus === 'pending').toArray();
+        const dirtyAll = await table.filter((item: any) => item.syncStatus === "pending").toArray();
         const dirty = dirtyAll.slice(0, 500); // Cap at 500 items per batch to avoid network saturation but allow faster recovery
         for (const item of dirty) {
           if (!item.id) continue;
           try {
             const itemTargetUid = await getTargetSyncUidForItem(item.bancaId, targetUid);
-            const docRef = doc(firestoreDb, 'users', itemTargetUid, collectionName, String(item.id));
+            const docRef = doc(
+              firestoreDb,
+              "users",
+              itemTargetUid,
+              collectionName,
+              String(item.id),
+            );
             const safeData = cleanUndefined({ ...item });
             delete safeData._isCloudWrite;
             delete safeData.syncStatus;
-            
+
             // Protect against clock skew
-            const lastSyncStr = safeLocalStorage.getItem('minha_banca_last_sync_time') || safeLocalStorage.getItem('dexie_last_sync_time');
+            const lastSyncStr =
+              safeLocalStorage.getItem("minha_banca_last_sync_time") ||
+              safeLocalStorage.getItem("dexie_last_sync_time");
             const lastKnownTime = lastSyncStr ? Number(lastSyncStr) : 0;
             safeData.updatedAt = Math.max(Date.now(), lastKnownTime + 1);
 
-            if (collectionName === 'debts') {
+            if (collectionName === "debts") {
               try {
                 const cloudDocSnap = await getDocWithTimeout(docRef, 4000);
                 if (cloudDocSnap && cloudDocSnap.exists()) {
                   const cloudData = cloudDocSnap.data();
-                  const mergedHistory = mergePaymentHistories(cloudData?.paymentHistory || [], safeData.paymentHistory || []);
-                  const totalPaid = roundAmount(mergedHistory.reduce((sum: number, p: any) => sum + (Number(p.amountPaid) || 0), 0));
-                  const totalDebt = roundAmount(Math.max(Number(safeData.totalAmount !== undefined ? safeData.totalAmount : 0), Number(cloudData?.totalAmount || 0)));
+                  const mergedHistory = mergePaymentHistories(
+                    cloudData?.paymentHistory || [],
+                    safeData.paymentHistory || [],
+                  );
+                  const totalPaid = roundAmount(
+                    mergedHistory.reduce(
+                      (sum: number, p: any) => sum + (Number(p.amountPaid) || 0),
+                      0,
+                    ),
+                  );
+                  const totalDebt = roundAmount(
+                    Math.max(
+                      Number(safeData.totalAmount !== undefined ? safeData.totalAmount : 0),
+                      Number(cloudData?.totalAmount || 0),
+                    ),
+                  );
 
                   safeData.totalAmount = totalDebt;
                   safeData.paymentHistory = mergedHistory;
@@ -1006,7 +1192,7 @@ export async function executeSyncCycle(_forced = false, options?: { pushOnly?: b
 
                   if (Array.isArray(cloudData?.items) && cloudData.items.length > 0) {
                     const itemMap = new Map<any, any>();
-                    for (const item of (safeData.items || [])) {
+                    for (const item of safeData.items || []) {
                       const key = item.productId || item.name;
                       itemMap.set(key, { ...item });
                     }
@@ -1014,7 +1200,10 @@ export async function executeSyncCycle(_forced = false, options?: { pushOnly?: b
                       const key = cItem.productId || cItem.name;
                       if (itemMap.has(key)) {
                         const existing = itemMap.get(key);
-                        existing.quantity = Math.max(Number(existing.quantity) || 0, Number(cItem.quantity) || 0);
+                        existing.quantity = Math.max(
+                          Number(existing.quantity) || 0,
+                          Number(cItem.quantity) || 0,
+                        );
                       } else {
                         itemMap.set(key, { ...cItem });
                       }
@@ -1022,28 +1211,47 @@ export async function executeSyncCycle(_forced = false, options?: { pushOnly?: b
                     safeData.items = Array.from(itemMap.values());
                   }
                   if (totalDebt > 0 && totalPaid >= totalDebt - 0.01) {
-                    safeData.status = 'paid';
+                    safeData.status = "paid";
                     safeData.amountPaid = totalDebt;
                     safeData.settledAt = safeData.settledAt || cloudData?.settledAt || new Date();
                     safeData.paidAt = safeData.paidAt || cloudData?.paidAt || safeData.settledAt;
                   } else {
-                    safeData.status = 'pending';
+                    safeData.status = "pending";
                     delete safeData.settledAt;
                   }
                 }
               } catch (e) {}
             }
 
-            await withTimeout(setDoc(docRef, safeData, { merge: true }), 20000, `Fallback push ${collectionName}/${item.id} timed out`);
-            await table.update(item.id, { syncStatus: 'synced', updatedAt: safeData.updatedAt, _isCloudWrite: true });
+            await withTimeout(
+              setDoc(docRef, safeData, { merge: true }),
+              20000,
+              `Fallback push ${collectionName}/${item.id} timed out`,
+            );
+            await table.update(item.id, {
+              syncStatus: "synced",
+              updatedAt: safeData.updatedAt,
+              _isCloudWrite: true,
+            });
             pushedCount++;
           } catch (e: any) {
             const errorMsg = e?.message || String(e);
             if (!isOfflineError(e)) {
-              addDiagLog('warn', `Fallback push failed for ${collectionName}/${item.id}:`, errorMsg);
+              addDiagLog(
+                "warn",
+                `Fallback push failed for ${collectionName}/${item.id}:`,
+                errorMsg,
+              );
             }
-            if (isOfflineError(e) || errorMsg.includes('timed out') || errorMsg.includes('timeout')) {
-              addDiagLog('warn', `Network issue detected in fallback (${errorMsg}). Aborting fallback push for ${collectionName}.`);
+            if (
+              isOfflineError(e) ||
+              errorMsg.includes("timed out") ||
+              errorMsg.includes("timeout")
+            ) {
+              addDiagLog(
+                "warn",
+                `Network issue detected in fallback (${errorMsg}). Aborting fallback push for ${collectionName}.`,
+              );
               break;
             }
           }
@@ -1051,11 +1259,11 @@ export async function executeSyncCycle(_forced = false, options?: { pushOnly?: b
       };
 
       await Promise.all([
-        pushDirtyCollection(dexieDb.products, 'products'),
-        pushDirtyCollection(dexieDb.sales, 'sales'),
-        pushDirtyCollection(dexieDb.debts, 'debts'),
-        pushDirtyCollection(dexieDb.history, 'history'),
-        pushDirtyCollection(dexieDb.documents, 'documents')
+        pushDirtyCollection(dexieDb.products, "products"),
+        pushDirtyCollection(dexieDb.sales, "sales"),
+        pushDirtyCollection(dexieDb.debts, "debts"),
+        pushDirtyCollection(dexieDb.history, "history"),
+        pushDirtyCollection(dexieDb.documents, "documents"),
       ]);
 
       // 6. Pull from Cloud to Local (Delta or Forced Full Sync) — skipped on fast local pushOnly cycles
@@ -1064,16 +1272,16 @@ export async function executeSyncCycle(_forced = false, options?: { pushOnly?: b
         try {
           // Pre-pull bancas and memberships so getSearchUids and filters recognize all user workspaces
           const prePullResults = await Promise.all([
-            pullCollectionDelta(targetUid, 'bancas', dexieDb.bancas, _forced),
-            pullCollectionDelta(targetUid, 'memberships', dexieDb.memberships, _forced)
+            pullCollectionDelta(targetUid, "bancas", dexieDb.bancas, _forced),
+            pullCollectionDelta(targetUid, "memberships", dexieDb.memberships, _forced),
           ]);
 
           const pullResults = await Promise.all([
-            pullCollectionDelta(targetUid, 'products', dexieDb.products, _forced),
-            pullCollectionDelta(targetUid, 'sales', dexieDb.sales, _forced),
-            pullCollectionDelta(targetUid, 'debts', dexieDb.debts, _forced),
-            pullCollectionDelta(targetUid, 'history', dexieDb.history, _forced),
-            pullCollectionDelta(targetUid, 'documents', dexieDb.documents, _forced)
+            pullCollectionDelta(targetUid, "products", dexieDb.products, _forced),
+            pullCollectionDelta(targetUid, "sales", dexieDb.sales, _forced),
+            pullCollectionDelta(targetUid, "debts", dexieDb.debts, _forced),
+            pullCollectionDelta(targetUid, "history", dexieDb.history, _forced),
+            pullCollectionDelta(targetUid, "documents", dexieDb.documents, _forced),
           ]);
           pulledCount += [...prePullResults, ...pullResults].reduce((sum, count) => sum + count, 0);
 
@@ -1082,50 +1290,61 @@ export async function executeSyncCycle(_forced = false, options?: { pushOnly?: b
             try {
               await recalculateFinancialMetrics();
             } catch (metricsErr) {
-              console.warn('[SyncEngine] Non-critical metrics recalculation failure:', metricsErr);
+              console.warn("[SyncEngine] Non-critical metrics recalculation failure:", metricsErr);
             }
           }
-          safeLocalStorage.setItem('minha_banca_last_sync_time', String(Date.now()));
-          safeLocalStorage.setItem('minha_banca_last_sync_status', 'success');
+          safeLocalStorage.setItem("minha_banca_last_sync_time", String(Date.now()));
+          safeLocalStorage.setItem("minha_banca_last_sync_status", "success");
 
           // Periodically prune old synced operations from outbox to prevent IndexedDB storage bloat
           cleanupExcessStorage().catch(() => {});
 
-          if (typeof window !== 'undefined' && (pulledCount > 0 || pushedCount > 0)) {
-            window.dispatchEvent(new CustomEvent('dexie-sync-completed', { detail: { pulledCount, pushedCount } }));
+          if (typeof window !== "undefined" && (pulledCount > 0 || pushedCount > 0)) {
+            window.dispatchEvent(
+              new CustomEvent("dexie-sync-completed", { detail: { pulledCount, pushedCount } }),
+            );
           }
         } finally {
           setLiveSyncingFromCloud(false);
         }
       } else if (pushedCount > 0) {
-        safeLocalStorage.setItem('minha_banca_last_sync_time', String(Date.now()));
-        safeLocalStorage.setItem('minha_banca_last_sync_status', 'success');
-        if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('dexie-sync-completed', { detail: { pulledCount: 0, pushedCount } }));
+        safeLocalStorage.setItem("minha_banca_last_sync_time", String(Date.now()));
+        safeLocalStorage.setItem("minha_banca_last_sync_status", "success");
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(
+            new CustomEvent("dexie-sync-completed", { detail: { pulledCount: 0, pushedCount } }),
+          );
         }
       }
-      
+
       const remainingOutbox = await dexieDb.outbox.toArray();
-      const realPendingCount = remainingOutbox.filter(op => op.state !== 'SYNCED').length;
+      const realPendingCount = remainingOutbox.filter((op) => op.state !== "SYNCED").length;
 
       updateSyncState({
         pendingOutboxCount: realPendingCount,
         upload: {
-          status: 'idle',
+          status: "idle",
           pendingCount: realPendingCount,
           lastConfirmedWriteTime: pushedCount > 0 ? Date.now() : undefined,
-          lastWrittenDoc: null
-        } as any
+          lastWrittenDoc: null,
+        } as any,
       });
 
       // Clean up stale fatal errors older than 12h so they do not block future sync status
-      const staleFatalOps = remainingOutbox.filter(op => (op.state === 'FATAL_ERROR' || op.state === 'PERMISSION_ERROR') && Date.now() - op.timestamp > 43200000);
+      const staleFatalOps = remainingOutbox.filter(
+        (op) =>
+          (op.state === "FATAL_ERROR" || op.state === "PERMISSION_ERROR") &&
+          Date.now() - op.timestamp > 43200000,
+      );
       if (staleFatalOps.length > 0) {
-        dexieDb.outbox.bulkDelete(staleFatalOps.map(op => op.id!)).catch(() => {});
+        dexieDb.outbox.bulkDelete(staleFatalOps.map((op) => op.id!)).catch(() => {});
       }
 
       const duration = Date.now() - startTime;
-      addDiagLog('success', `Sync cycle (${isPushOnly ? 'pushOnly' : 'full'}) completed in ${duration}ms. Pushed: ${pushedCount}, Pulled: ${pulledCount}, Errors: ${failedCount}, ActiveRemaining: ${realPendingCount}`);
+      addDiagLog(
+        "success",
+        `Sync cycle (${isPushOnly ? "pushOnly" : "full"}) completed in ${duration}ms. Pushed: ${pushedCount}, Pulled: ${pulledCount}, Errors: ${failedCount}, ActiveRemaining: ${realPendingCount}`,
+      );
 
       return {
         success: failedCount === 0 && realPendingCount === 0,
@@ -1135,15 +1354,18 @@ export async function executeSyncCycle(_forced = false, options?: { pushOnly?: b
         remainingCount: realPendingCount,
         errors,
         durationMs: duration,
-        timestamp: Date.now()
+        timestamp: Date.now(),
       };
     } catch (globalErr: any) {
       const errorMsg = globalErr?.message || String(globalErr);
-      const isQuota = errorMsg.includes('QuotaExceeded') || errorMsg.includes('quota') || errorMsg.includes('RESOURCE_EXHAUSTED');
+      const isQuota =
+        errorMsg.includes("QuotaExceeded") ||
+        errorMsg.includes("quota") ||
+        errorMsg.includes("RESOURCE_EXHAUSTED");
       if (isQuota) {
         cleanupExcessStorage().catch(() => {});
       }
-      addDiagLog('error', `Global sync cycle failure: ${errorMsg}`);
+      addDiagLog("error", `Global sync cycle failure: ${errorMsg}`);
       errors.push(errorMsg);
 
       return {
@@ -1154,7 +1376,7 @@ export async function executeSyncCycle(_forced = false, options?: { pushOnly?: b
         remainingCount: -1,
         errors,
         durationMs: Date.now() - startTime,
-        timestamp: Date.now()
+        timestamp: Date.now(),
       };
     } finally {
       syncMutex.release();
@@ -1165,9 +1387,9 @@ export async function executeSyncCycle(_forced = false, options?: { pushOnly?: b
         pendingSyncIsForced = false;
         pendingSyncPushOnly = true;
         setTimeout(() => {
-          executeSyncCycle(nextForced, { pushOnly: nextPushOnly }).catch(e => {
+          executeSyncCycle(nextForced, { pushOnly: nextPushOnly }).catch((e) => {
             if (!isOfflineError(e)) {
-              console.warn('[SyncEngine] Queued cycle execution error:', e);
+              console.warn("[SyncEngine] Queued cycle execution error:", e);
             }
           });
         }, 50);
@@ -1183,7 +1405,7 @@ async function pullCollectionDelta(
   targetUid: string,
   collName: string,
   table: any,
-  forceFull = false
+  forceFull = false,
 ): Promise<number> {
   if (!table) return 0;
   let updatedCount = 0;
@@ -1204,38 +1426,66 @@ async function pullCollectionDelta(
     }
 
     const reconciliationKey = `minha_banca_reconciled_${collName}_${targetUid}`;
-    const isReconciled = safeLocalStorage.getItem(reconciliationKey) === 'true';
-    const isSmallCollection = collName === 'products' || collName === 'sales' || collName === 'debts' || collName === 'history' || collName === 'documents' || collName === 'bancas' || collName === 'memberships' || collName === 'invitations';
+    const isReconciled = safeLocalStorage.getItem(reconciliationKey) === "true";
+    const isSmallCollection =
+      collName === "products" ||
+      collName === "sales" ||
+      collName === "debts" ||
+      collName === "history" ||
+      collName === "documents" ||
+      collName === "bancas" ||
+      collName === "memberships" ||
+      collName === "invitations";
     const shouldFullPull = forceFull || localCount === 0 || !isReconciled || isSmallCollection;
-    const lastSyncTime = shouldFullPull ? 0 : Number(safeLocalStorage.getItem('minha_banca_last_sync_time') || safeLocalStorage.getItem('dexie_last_sync_time') || '0');
-    const isStringId = collName === 'bancas' || collName === 'memberships' || collName === 'invitations';
+    const lastSyncTime = shouldFullPull
+      ? 0
+      : Number(
+          safeLocalStorage.getItem("minha_banca_last_sync_time") ||
+            safeLocalStorage.getItem("dexie_last_sync_time") ||
+            "0",
+        );
+    const isStringId =
+      collName === "bancas" || collName === "memberships" || collName === "invitations";
 
     let snaps: any[] = [];
-    const uidQueries = uids.map(async sUid => {
-      const collRef = collection(firestoreDb, 'users', sUid, collName);
+    const uidQueries = uids.map(async (sUid) => {
+      const collRef = collection(firestoreDb, "users", sUid, collName);
       let q = collRef as any;
       if (lastSyncTime > 0 && !isSmallCollection) {
         const safeSince = Math.max(0, lastSyncTime - 300000);
         if (safeSince > 0) {
-          q = query(collRef, where('updatedAt', '>', safeSince));
+          q = query(collRef, where("updatedAt", ">", safeSince));
         }
       }
       try {
         const timeoutMs = shouldFullPull ? 20000 : 10000;
         const snap = await withTimeout(getDocs(q), timeoutMs, `Pull ${collName} timed out`);
         const docMapLocal = new Map<string, any>();
-        snap.docs.forEach(d => docMapLocal.set(d.id, d));
+        snap.docs.forEach((d) => docMapLocal.set(d.id, d));
 
-        if (shouldFullPull && (snap.empty || snap.docs.length < 20) && (localCount < 50 || !isReconciled) && (collName === 'history' || collName === 'sales' || collName === 'products')) {
-          const fallbackSnap = await withTimeout(getDocs(collRef), 20000, `Fallback pull ${collName} timed out`);
-          fallbackSnap.docs.forEach(d => docMapLocal.set(d.id, d));
+        if (
+          shouldFullPull &&
+          (snap.empty || snap.docs.length < 20) &&
+          (localCount < 50 || !isReconciled) &&
+          (collName === "history" || collName === "sales" || collName === "products")
+        ) {
+          const fallbackSnap = await withTimeout(
+            getDocs(collRef),
+            20000,
+            `Fallback pull ${collName} timed out`,
+          );
+          fallbackSnap.docs.forEach((d) => docMapLocal.set(d.id, d));
         }
         const docs = Array.from(docMapLocal.values());
-        return { docs: docs.map(d => ({ docSnap: d, sUid })), error: false };
+        return { docs: docs.map((d) => ({ docSnap: d, sUid })), error: false };
       } catch (e) {
         try {
-          const fallbackSnap = await withTimeout(getDocs(collRef), 20000, `Fallback pull ${collName} timed out`);
-          return { docs: fallbackSnap.docs.map(d => ({ docSnap: d, sUid })), error: false };
+          const fallbackSnap = await withTimeout(
+            getDocs(collRef),
+            20000,
+            `Fallback pull ${collName} timed out`,
+          );
+          return { docs: fallbackSnap.docs.map((d) => ({ docSnap: d, sUid })), error: false };
         } catch (err2) {
           return { docs: [], error: true };
         }
@@ -1251,15 +1501,24 @@ async function pullCollectionDelta(
 
     // Only mark reconciled if queries succeeded or if documents were found!
     if (!anyQueryHadError || snaps.length > 0) {
-      safeLocalStorage.setItem(reconciliationKey, 'true');
+      safeLocalStorage.setItem(reconciliationKey, "true");
     }
 
     // Deduplicate docs across queried collections by docSnap.id, keeping the newest snapshot
-    const docMap = new Map<string, { docSnap: any; data: Record<string, any>; recordId: any; localRecord?: any; updatedAt: number }>();
+    const docMap = new Map<
+      string,
+      {
+        docSnap: any;
+        data: Record<string, any>;
+        recordId: any;
+        localRecord?: any;
+        updatedAt: number;
+      }
+    >();
     for (const { docSnap, sUid } of snaps) {
       const data = docSnap.data() as Record<string, any>;
       if (!data.bancaId && !isStringId) {
-        data.bancaId = targetUid ? `banca_${targetUid}` : (sUid ? `banca_${sUid}` : 'banca_default');
+        data.bancaId = targetUid ? `banca_${targetUid}` : sUid ? `banca_${sUid}` : "banca_default";
       }
 
       // Check if an existing local record matches this docId or id
@@ -1283,9 +1542,9 @@ async function pullCollectionDelta(
           recordId = num;
         } else {
           let hash = 0;
-          const str = String(docSnap.id || data.id || '');
+          const str = String(docSnap.id || data.id || "");
           for (let i = 0; i < str.length; i++) {
-            hash = ((hash << 5) - hash) + str.charCodeAt(i);
+            hash = (hash << 5) - hash + str.charCodeAt(i);
             hash |= 0;
           }
           recordId = Math.abs(hash) || Date.now();
@@ -1300,60 +1559,75 @@ async function pullCollectionDelta(
       }
     }
 
-    const pendingOutboxOps = await dexieDb.outbox.where('collection').equals(collName).toArray();
+    const pendingOutboxOps = await dexieDb.outbox.where("collection").equals(collName).toArray();
     const pendingOutboxDocIds = new Set(
       pendingOutboxOps
-        .filter(op => op.state === 'PENDING' || op.state === 'IN_FLIGHT' || op.state === 'RETRYABLE_ERROR')
-        .map(op => String(op.docId))
+        .filter(
+          (op) =>
+            op.state === "PENDING" || op.state === "IN_FLIGHT" || op.state === "RETRYABLE_ERROR",
+        )
+        .map((op) => String(op.docId)),
     );
 
     const toPut: any[] = [];
 
-    for (const { docSnap, data, recordId, localRecord: matchedLoc, updatedAt: cloudUpdatedAt } of docMap.values()) {
+    for (const {
+      docSnap,
+      data,
+      recordId,
+      localRecord: matchedLoc,
+      updatedAt: cloudUpdatedAt,
+    } of docMap.values()) {
       const idKey = String(recordId);
-      const localRecord = matchedLoc || localById.get(idKey) || localByDocId.get(String(docSnap.id));
+      const localRecord =
+        matchedLoc || localById.get(idKey) || localByDocId.get(String(docSnap.id));
 
       // 1. Never overwrite local records that have pending outbox operations waiting to be pushed
       if (localRecord) {
         if (pendingOutboxDocIds.has(idKey)) {
           continue;
         }
-        if ((localRecord as any).syncStatus === 'pending') {
+        if ((localRecord as any).syncStatus === "pending") {
           continue;
         }
         // Fast skip if local record is already synced and up-to-date with cloud
-        if ((localRecord as any).syncStatus === 'synced') {
-          if (collName === 'products') {
+        if ((localRecord as any).syncStatus === "synced") {
+          if (collName === "products") {
             const cloudQty = Number(data.quantity) || 0;
             const cloudSell = Number(data.sellingPrice) || 0;
             const cloudBuy = Number(data.purchasePrice) || 0;
-            const cloudName = String(data.name || '').trim();
+            const cloudName = String(data.name || "").trim();
             if (
               Number(localRecord.quantity) === cloudQty &&
               Number(localRecord.sellingPrice) === cloudSell &&
               Number(localRecord.purchasePrice) === cloudBuy &&
-              String(localRecord.name || '').trim() === cloudName &&
+              String(localRecord.name || "").trim() === cloudName &&
               Boolean((localRecord as any).deleted) === Boolean(data.deleted)
             ) {
               continue;
             }
-          } else if (collName === 'debts') {
-            const localPayLen = Array.isArray((localRecord as any).paymentHistory) ? (localRecord as any).paymentHistory.length : 0;
+          } else if (collName === "debts") {
+            const localPayLen = Array.isArray((localRecord as any).paymentHistory)
+              ? (localRecord as any).paymentHistory.length
+              : 0;
             const cloudPayLen = Array.isArray(data.paymentHistory) ? data.paymentHistory.length : 0;
             const cloudTotal = Number(data.totalAmount) || 0;
             const cloudPaid = Number(data.amountPaid) || 0;
-            const cloudStatus = (data.status === 'paid' || data.status === 'settled' || cloudPaid >= cloudTotal - 0.01) ? 'paid' : 'pending';
+            const cloudStatus =
+              data.status === "paid" || data.status === "settled" || cloudPaid >= cloudTotal - 0.01
+                ? "paid"
+                : "pending";
             if (
               Number((localRecord as any).totalAmount || 0) === cloudTotal &&
               Number((localRecord as any).amountPaid || 0) === cloudPaid &&
-              ((localRecord as any).status || 'pending') === cloudStatus &&
+              ((localRecord as any).status || "pending") === cloudStatus &&
               localPayLen === cloudPayLen &&
               Boolean((localRecord as any).deleted) === Boolean(data.deleted)
             ) {
               continue;
             }
           } else if (
-            (localRecord as any).syncStatus === 'pending' &&
+            (localRecord as any).syncStatus === "pending" &&
             Boolean((localRecord as any).deleted) === Boolean(data.deleted) &&
             parseUpdatedAtSafe((localRecord as any).updatedAt) >= cloudUpdatedAt &&
             cloudUpdatedAt > 0
@@ -1368,15 +1642,17 @@ async function pullCollectionDelta(
         id: recordId,
         docId: String(docSnap.id),
         _docId: String(docSnap.id),
-        syncStatus: 'synced',
+        syncStatus: "synced",
         updatedAt: cloudUpdatedAt || Date.now(),
-        _isCloudWrite: true
+        _isCloudWrite: true,
       };
 
-      if (collName === 'sales') {
-        merged.totalValue = Number(merged.totalValue ?? merged.total ?? merged.amountPaid ?? merged.amount ?? 0);
-        if (merged.status === 'completed') merged.status = 'fully_paid';
-        if (!merged.status) merged.status = 'fully_paid';
+      if (collName === "sales") {
+        merged.totalValue = Number(
+          merged.totalValue ?? merged.total ?? merged.amountPaid ?? merged.amount ?? 0,
+        );
+        if (merged.status === "completed") merged.status = "fully_paid";
+        if (!merged.status) merged.status = "fully_paid";
       }
 
       // Format dates correctly using robust parsers
@@ -1387,17 +1663,27 @@ async function pullCollectionDelta(
         const d = parseDateSafe(merged.deletedAt);
         merged.deletedAt = isNaN(d.getTime()) ? undefined : d.getTime();
       }
-      
-      if (collName === 'debts') {
-        const localPayments = Array.isArray((localRecord as any)?.paymentHistory) ? (localRecord as any).paymentHistory : [];
+
+      if (collName === "debts") {
+        const localPayments = Array.isArray((localRecord as any)?.paymentHistory)
+          ? (localRecord as any).paymentHistory
+          : [];
         const cloudPayments = Array.isArray(data.paymentHistory) ? data.paymentHistory : [];
         const mergedPayments = mergePaymentHistories(cloudPayments, localPayments);
         const cloudTotal = Number(data.totalAmount) || 0;
         const cloudPaid = Number(data.amountPaid) || 0;
-        const totalPaid = roundAmount(Math.max(cloudPaid, mergedPayments.reduce((acc: number, p: any) => acc + (Number(p.amountPaid) || 0), 0)));
-        const totalDebt = cloudTotal > 0 ? cloudTotal : (Number((localRecord as any)?.totalAmount || 0));
+        const totalPaid = roundAmount(
+          Math.max(
+            cloudPaid,
+            mergedPayments.reduce((acc: number, p: any) => acc + (Number(p.amountPaid) || 0), 0),
+          ),
+        );
+        const totalDebt =
+          cloudTotal > 0 ? cloudTotal : Number((localRecord as any)?.totalAmount || 0);
 
-        const localItems = Array.isArray((localRecord as any)?.items) ? (localRecord as any).items : [];
+        const localItems = Array.isArray((localRecord as any)?.items)
+          ? (localRecord as any).items
+          : [];
         const cloudItems = Array.isArray(data.items) ? data.items : [];
         if (localItems.length > 0 || cloudItems.length > 0) {
           const itemMap = new Map<any, any>();
@@ -1406,7 +1692,10 @@ async function pullCollectionDelta(
             const k = it.productId || it.name;
             if (itemMap.has(k)) {
               const existing = itemMap.get(k);
-              existing.quantity = Math.max(Number(existing.quantity) || 0, Number(it.quantity) || 0);
+              existing.quantity = Math.max(
+                Number(existing.quantity) || 0,
+                Number(it.quantity) || 0,
+              );
             } else {
               itemMap.set(k, { ...it });
             }
@@ -1416,15 +1705,21 @@ async function pullCollectionDelta(
 
         merged.paymentHistory = mergedPayments;
         merged.totalAmount = totalDebt;
-        
-        const isPaid = (data.status === 'paid') || (data.status === 'settled') || (totalDebt > 0 && totalPaid >= totalDebt - 0.01) || (cloudPaid >= totalDebt - 0.01);
+
+        const isPaid =
+          data.status === "paid" ||
+          data.status === "settled" ||
+          (totalDebt > 0 && totalPaid >= totalDebt - 0.01) ||
+          cloudPaid >= totalDebt - 0.01;
         if (isPaid) {
-          merged.status = 'paid';
+          merged.status = "paid";
           merged.amountPaid = Math.max(totalDebt, totalPaid, cloudPaid);
-          merged.settledAt = parseDueDateSafe(merged.settledAt) || (localRecord as any)?.settledAt || new Date();
-          merged.paidAt = parseDueDateSafe(merged.paidAt) || (localRecord as any)?.paidAt || merged.settledAt;
+          merged.settledAt =
+            parseDueDateSafe(merged.settledAt) || (localRecord as any)?.settledAt || new Date();
+          merged.paidAt =
+            parseDueDateSafe(merged.paidAt) || (localRecord as any)?.paidAt || merged.settledAt;
         } else {
-          merged.status = 'pending';
+          merged.status = "pending";
           merged.amountPaid = totalPaid;
           merged.settledAt = undefined;
         }
@@ -1433,19 +1728,22 @@ async function pullCollectionDelta(
           ...ph,
           timestamp: parseDateSafe(ph.timestamp),
           amountPaid: Number(ph.amountPaid) || 0,
-          remaining: ph.remaining !== undefined ? Number(ph.remaining) : undefined
+          remaining: ph.remaining !== undefined ? Number(ph.remaining) : undefined,
         }));
       }
 
       // Format numeric fields safely
       if (merged.amount !== undefined) merged.amount = Number(merged.amount) || 0;
-      if (merged.balanceImpact !== undefined) merged.balanceImpact = Number(merged.balanceImpact) || 0;
+      if (merged.balanceImpact !== undefined)
+        merged.balanceImpact = Number(merged.balanceImpact) || 0;
       if (merged.profitImpact !== undefined) merged.profitImpact = Number(merged.profitImpact) || 0;
       if (merged.totalValue !== undefined) merged.totalValue = Number(merged.totalValue) || 0;
       if (merged.amountPaid !== undefined) merged.amountPaid = Number(merged.amountPaid) || 0;
-      if (merged.profitAllocated !== undefined) merged.profitAllocated = Number(merged.profitAllocated) || 0;
+      if (merged.profitAllocated !== undefined)
+        merged.profitAllocated = Number(merged.profitAllocated) || 0;
       if (merged.quantity !== undefined) merged.quantity = Number(merged.quantity) || 0;
-      if (merged.purchasePrice !== undefined) merged.purchasePrice = Number(merged.purchasePrice) || 0;
+      if (merged.purchasePrice !== undefined)
+        merged.purchasePrice = Number(merged.purchasePrice) || 0;
       if (merged.sellingPrice !== undefined) merged.sellingPrice = Number(merged.sellingPrice) || 0;
 
       toPut.push(merged);
@@ -1456,8 +1754,15 @@ async function pullCollectionDelta(
         await table.bulkPut(toPut);
         updatedCount += toPut.length;
       } catch (putErr: any) {
-        if (putErr?.name === 'QuotaExceededError' || putErr?.message?.includes('QuotaExceeded') || putErr?.message?.includes('quota')) {
-          console.warn(`[SyncEngine] Storage quota reached while caching ${collName} locally:`, putErr);
+        if (
+          putErr?.name === "QuotaExceededError" ||
+          putErr?.message?.includes("QuotaExceeded") ||
+          putErr?.message?.includes("quota")
+        ) {
+          console.warn(
+            `[SyncEngine] Storage quota reached while caching ${collName} locally:`,
+            putErr,
+          );
           cleanupExcessStorage().catch(() => {});
         } else {
           throw putErr;
@@ -1472,29 +1777,43 @@ async function pullCollectionDelta(
         const toDeleteIds: any[] = [];
         for (const loc of allLocal) {
           const locIdKey = String(loc.id);
-          if ((loc as any).syncStatus === 'synced' && !pendingOutboxDocIds.has(locIdKey) && !docMap.has(locIdKey)) {
+          if (
+            (loc as any).syncStatus === "synced" &&
+            !pendingOutboxDocIds.has(locIdKey) &&
+            !docMap.has(locIdKey)
+          ) {
             toDeleteIds.push(loc.id);
           }
         }
         if (toDeleteIds.length > 0) {
           await table.bulkDelete(toDeleteIds);
           updatedCount += toDeleteIds.length;
-          addDiagLog('info', `Reconciled ${toDeleteIds.length} deleted records in ${collName} removed in cloud.`);
+          addDiagLog(
+            "info",
+            `Reconciled ${toDeleteIds.length} deleted records in ${collName} removed in cloud.`,
+          );
         }
       } catch (delErr) {
-        console.warn(`[SyncEngine] Non-critical error reconciling deleted records in ${collName}:`, delErr);
+        console.warn(
+          `[SyncEngine] Non-critical error reconciling deleted records in ${collName}:`,
+          delErr,
+        );
       }
     }
 
     if (updatedCount > 0) {
       invalidateLiveQueryCache();
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('dexie-sync-completed', { detail: { collection: collName, count: updatedCount } }));
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("dexie-sync-completed", {
+            detail: { collection: collName, count: updatedCount },
+          }),
+        );
       }
     }
   } catch (err: any) {
     if (!isOfflineError(err)) {
-      addDiagLog('warn', `Pull delta for ${collName} encountered error: ${err.message}`);
+      addDiagLog("warn", `Pull delta for ${collName} encountered error: ${err.message}`);
     }
   }
   return updatedCount;
@@ -1505,7 +1824,7 @@ async function pullCollectionDelta(
  */
 export async function runSyncDiagnostics(): Promise<SyncDiagnosticReport> {
   const logs: SyncDiagnosticLog[] = [...diagnosticLogs];
-  const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
+  const isOnline = typeof navigator !== "undefined" ? navigator.onLine : true;
 
   // 1. Auth Status
   let currentAuth = auth.currentUser;
@@ -1515,38 +1834,55 @@ export async function runSyncDiagnostics(): Promise<SyncDiagnosticReport> {
 
   try {
     if (!authUid) {
-      authUid = await withTimeout(ensureFirebaseAuth(), 4000, 'Auth check timed out') || null;
+      authUid = (await withTimeout(ensureFirebaseAuth(), 4000, "Auth check timed out")) || null;
       currentAuth = auth.currentUser;
       email = currentAuth?.email || null;
     }
     if (authUid) {
-      canonicalUid = await withTimeout(getCanonicalUid(authUid), 4000, 'Canonical UID lookup timed out');
+      canonicalUid = await withTimeout(
+        getCanonicalUid(authUid),
+        4000,
+        "Canonical UID lookup timed out",
+      );
     }
   } catch (e: any) {
-    logs.unshift({ timestamp: Date.now(), level: 'warn', message: `Diagnostic auth check warning: ${e.message}` });
+    logs.unshift({
+      timestamp: Date.now(),
+      level: "warn",
+      message: `Diagnostic auth check warning: ${e.message}`,
+    });
   }
 
   // 2. Outbox Stats
   const outboxStats = await getOutboxStats();
 
   // 3. Local Counts & Pending Writes
-  const [localProducts, localSales, localDebts, localHistory, localDocs, localBancas] = await Promise.all([
-    dexieDb.products.toArray(),
-    dexieDb.sales.toArray(),
-    dexieDb.debts.toArray(),
-    dexieDb.history.toArray(),
-    dexieDb.documents.toArray(),
-    dexieDb.bancas.toArray()
-  ]);
+  const [localProducts, localSales, localDebts, localHistory, localDocs, localBancas] =
+    await Promise.all([
+      dexieDb.products.toArray(),
+      dexieDb.sales.toArray(),
+      dexieDb.debts.toArray(),
+      dexieDb.history.toArray(),
+      dexieDb.documents.toArray(),
+      dexieDb.bancas.toArray(),
+    ]);
 
-  const pendingProds = localProducts.filter(p => (p as any).syncStatus === 'pending').length;
-  const pendingSales = localSales.filter(s => s.syncStatus === 'pending').length;
-  const pendingDebts = localDebts.filter(d => (d as any).syncStatus === 'pending').length;
-  const pendingHist = localHistory.filter(h => (h as any).syncStatus === 'pending').length;
-  const pendingDocs = localDocs.filter(d => (d as any).syncStatus === 'pending').length;
+  const pendingProds = localProducts.filter((p) => (p as any).syncStatus === "pending").length;
+  const pendingSales = localSales.filter((s) => s.syncStatus === "pending").length;
+  const pendingDebts = localDebts.filter((d) => (d as any).syncStatus === "pending").length;
+  const pendingHist = localHistory.filter((h) => (h as any).syncStatus === "pending").length;
+  const pendingDocs = localDocs.filter((d) => (d as any).syncStatus === "pending").length;
   const pendingDels = getPendingDeletions().length;
 
-  const totalPendingWrites = pendingProds + pendingSales + pendingDebts + pendingHist + pendingDocs + pendingDels + outboxStats.pending + outboxStats.inFlight;
+  const totalPendingWrites =
+    pendingProds +
+    pendingSales +
+    pendingDebts +
+    pendingHist +
+    pendingDocs +
+    pendingDels +
+    outboxStats.pending +
+    outboxStats.inFlight;
 
   // 4. Cloud Counts & Latency Ping
   const cloudCounts = {
@@ -1554,7 +1890,7 @@ export async function runSyncDiagnostics(): Promise<SyncDiagnosticReport> {
     sales: 0,
     debts: 0,
     history: 0,
-    documents: 0
+    documents: 0,
   };
 
   let latencyMs = 0;
@@ -1564,11 +1900,31 @@ export async function runSyncDiagnostics(): Promise<SyncDiagnosticReport> {
     const pingStart = Date.now();
     try {
       const [prodSnap, salesSnap, debtsSnap, histSnap, docSnap] = await Promise.all([
-        withTimeout(getDocs(collection(firestoreDb, 'users', canonicalUid, 'products')), 6000, 'Products count query timed out'),
-        withTimeout(getDocs(collection(firestoreDb, 'users', canonicalUid, 'sales')), 6000, 'Sales count query timed out'),
-        withTimeout(getDocs(collection(firestoreDb, 'users', canonicalUid, 'debts')), 6000, 'Debts count query timed out'),
-        withTimeout(getDocs(collection(firestoreDb, 'users', canonicalUid, 'history')), 6000, 'History count query timed out'),
-        withTimeout(getDocs(collection(firestoreDb, 'users', canonicalUid, 'documents')), 6000, 'Documents count query timed out')
+        withTimeout(
+          getDocs(collection(firestoreDb, "users", canonicalUid, "products")),
+          6000,
+          "Products count query timed out",
+        ),
+        withTimeout(
+          getDocs(collection(firestoreDb, "users", canonicalUid, "sales")),
+          6000,
+          "Sales count query timed out",
+        ),
+        withTimeout(
+          getDocs(collection(firestoreDb, "users", canonicalUid, "debts")),
+          6000,
+          "Debts count query timed out",
+        ),
+        withTimeout(
+          getDocs(collection(firestoreDb, "users", canonicalUid, "history")),
+          6000,
+          "History count query timed out",
+        ),
+        withTimeout(
+          getDocs(collection(firestoreDb, "users", canonicalUid, "documents")),
+          6000,
+          "Documents count query timed out",
+        ),
       ]);
 
       cloudCounts.products = prodSnap.size;
@@ -1580,18 +1936,22 @@ export async function runSyncDiagnostics(): Promise<SyncDiagnosticReport> {
       latencyMs = Date.now() - pingStart;
       pingSuccess = true;
     } catch (pingErr: any) {
-      logs.unshift({ timestamp: Date.now(), level: 'warn', message: `Cloud query ping failed: ${pingErr.message}` });
+      logs.unshift({
+        timestamp: Date.now(),
+        level: "warn",
+        message: `Cloud query ping failed: ${pingErr.message}`,
+      });
     }
   }
 
   // 5. Determine Overall Health
-  let health: 'healthy' | 'warning' | 'error' = 'healthy';
+  let health: "healthy" | "warning" | "error" = "healthy";
   if (!isOnline || !canonicalUid) {
-    health = 'warning';
+    health = "warning";
   } else if (outboxStats.fatalError > 0 || outboxStats.retryableError > 5) {
-    health = 'error';
+    health = "error";
   } else if (totalPendingWrites > 0 && !pingSuccess) {
-    health = 'warning';
+    health = "warning";
   }
 
   return {
@@ -1601,7 +1961,7 @@ export async function runSyncDiagnostics(): Promise<SyncDiagnosticReport> {
       authenticated: !!canonicalUid,
       authUid,
       canonicalUid,
-      email
+      email,
     },
     outbox: {
       total: outboxStats.total,
@@ -1610,7 +1970,7 @@ export async function runSyncDiagnostics(): Promise<SyncDiagnosticReport> {
       synced: outboxStats.synced,
       retryableError: outboxStats.retryableError,
       fatalError: outboxStats.fatalError,
-      items: outboxStats.operations
+      items: outboxStats.operations,
     },
     localCounts: {
       products: localProducts.length,
@@ -1618,7 +1978,7 @@ export async function runSyncDiagnostics(): Promise<SyncDiagnosticReport> {
       debts: localDebts.length,
       history: localHistory.length,
       documents: localDocs.length,
-      bancas: localBancas.length
+      bancas: localBancas.length,
     },
     cloudCounts,
     pendingLocalWrites: {
@@ -1628,10 +1988,10 @@ export async function runSyncDiagnostics(): Promise<SyncDiagnosticReport> {
       history: pendingHist,
       documents: pendingDocs,
       deletions: pendingDels,
-      total: totalPendingWrites
+      total: totalPendingWrites,
     },
     latencyMs,
     health,
-    logs
+    logs,
   };
 }

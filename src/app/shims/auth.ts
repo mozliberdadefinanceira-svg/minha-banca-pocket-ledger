@@ -88,7 +88,11 @@ async function buildUser(session: Session): Promise<User> {
   const u = session.user;
   let uid = u.id;
   try {
-    const { data } = await supabase.from("legacy_uid_map").select("legacy_uid").eq("auth_id", u.id).maybeSingle();
+    const { data } = await supabase
+      .from("legacy_uid_map")
+      .select("legacy_uid")
+      .eq("auth_id", u.id)
+      .maybeSingle();
     if (data?.legacy_uid) uid = data.legacy_uid;
   } catch {
     /* keep auth id */
@@ -124,8 +128,10 @@ export type { Auth };
 function mapAuthError(err: any): AuthError {
   const msg = String(err?.message || err);
   if (/invalid login credentials/i.test(msg)) return new AuthError("auth/invalid-credential", msg);
-  if (/already registered|already exists/i.test(msg)) return new AuthError("auth/email-already-in-use", msg);
-  if (/password/i.test(msg) && /(weak|short|characters)/i.test(msg)) return new AuthError("auth/weak-password", msg);
+  if (/already registered|already exists/i.test(msg))
+    return new AuthError("auth/email-already-in-use", msg);
+  if (/password/i.test(msg) && /(weak|short|characters)/i.test(msg))
+    return new AuthError("auth/weak-password", msg);
   if (/invalid.*email|email.*invalid/i.test(msg)) return new AuthError("auth/invalid-email", msg);
   if (/fetch|network/i.test(msg)) return new AuthError("auth/network-request-failed", msg);
   if (/rate limit/i.test(msg)) return new AuthError("auth/too-many-requests", msg);
@@ -133,18 +139,25 @@ function mapAuthError(err: any): AuthError {
 }
 
 export async function signInWithEmailAndPassword(_a: any, email: string, password: string) {
-  const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email: email.trim().toLowerCase(),
+    password,
+  });
   if (error || !data.session) throw mapAuthError(error ?? "no session");
   await singleton._refresh();
   return { user: singleton.currentUser!, providerId: "password", operationType: "signIn" };
 }
 
 export async function createUserWithEmailAndPassword(_a: any, email: string, password: string) {
-  const { data, error } = await supabase.auth.signUp({ email: email.trim().toLowerCase(), password });
+  const { data, error } = await supabase.auth.signUp({
+    email: email.trim().toLowerCase(),
+    password,
+  });
   if (error) throw mapAuthError(error);
   if (!data.session) {
     // Account exists already (signUp returns an obfuscated user) or confirmation required
-    if (data.user && (data.user.identities?.length ?? 0) === 0) throw new AuthError("auth/email-already-in-use");
+    if (data.user && (data.user.identities?.length ?? 0) === 0)
+      throw new AuthError("auth/email-already-in-use");
     throw new AuthError("auth/operation-not-allowed", "Email confirmation required");
   }
   await singleton._refresh();
@@ -169,7 +182,10 @@ export async function signInAnonymously(_a: any): Promise<any> {
 }
 
 export async function signInWithPhoneNumber(..._a: any[]): Promise<ConfirmationResult> {
-  throw new AuthError("auth/operation-not-allowed", "SMS sign-in is not available; use phone + PIN");
+  throw new AuthError(
+    "auth/operation-not-allowed",
+    "SMS sign-in is not available; use phone + PIN",
+  );
 }
 
 export interface ConfirmationResult {

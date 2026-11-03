@@ -1,7 +1,7 @@
-import { Capacitor } from '@capacitor/core';
-import { App } from '@capacitor/app';
-import { StatusBar, Style } from '@capacitor/status-bar';
-import { SplashScreen } from '@capacitor/splash-screen';
+import { Capacitor } from "@capacitor/core";
+import { App } from "@capacitor/app";
+import { StatusBar, Style } from "@capacitor/status-bar";
+import { SplashScreen } from "@capacitor/splash-screen";
 
 /**
  * Inicializa os recursos nativos do Android via Capacitor.
@@ -15,9 +15,9 @@ export async function initNativeBridge(): Promise<void> {
   try {
     // 1. Configurar barra de status nativa
     await StatusBar.setStyle({ style: Style.Dark });
-    await StatusBar.setBackgroundColor({ color: '#F97316' });
+    await StatusBar.setBackgroundColor({ color: "#F97316" });
   } catch (err) {
-    console.warn('[NativeBridge] StatusBar config notice:', err);
+    console.warn("[NativeBridge] StatusBar config notice:", err);
   }
 
   try {
@@ -26,18 +26,18 @@ export async function initNativeBridge(): Promise<void> {
       try {
         await SplashScreen.hide({ fadeOutDuration: 300 });
       } catch (err) {
-        console.warn('[NativeBridge] SplashScreen hide notice:', err);
+        console.warn("[NativeBridge] SplashScreen hide notice:", err);
       }
     }, 600);
   } catch (err) {
-    console.warn('[NativeBridge] SplashScreen notice:', err);
+    console.warn("[NativeBridge] SplashScreen notice:", err);
   }
 
   try {
     // 3. Gerir o botão "Voltar" (Hardware Back Button) do Android
-    App.addListener('backButton', ({ canGoBack }) => {
+    App.addListener("backButton", ({ canGoBack }) => {
       // Dispara um evento personalizado para que modais abertos no React possam se fechar
-      const customBackEvent = new CustomEvent('native-back-pressed', { cancelable: true });
+      const customBackEvent = new CustomEvent("native-back-pressed", { cancelable: true });
       const wasPrevented = !window.dispatchEvent(customBackEvent);
 
       if (wasPrevented) {
@@ -56,6 +56,6 @@ export async function initNativeBridge(): Promise<void> {
       }
     });
   } catch (err) {
-    console.warn('[NativeBridge] BackButton listener notice:', err);
+    console.warn("[NativeBridge] BackButton listener notice:", err);
   }
 }

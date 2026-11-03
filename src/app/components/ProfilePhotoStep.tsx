@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
-import { motion } from 'motion/react';
-import { Camera, ArrowRight, UserCheck, ChevronLeft, Upload } from 'lucide-react';
-import { resizeImage } from '../lib/imageUtils';
+import React, { useState } from "react";
+import { motion } from "motion/react";
+import { Camera, ArrowRight, UserCheck, ChevronLeft, Upload } from "lucide-react";
+import { resizeImage } from "../lib/imageUtils";
 
 interface ProfilePhotoStepProps {
   fullName: string;
@@ -15,7 +15,7 @@ interface ProfilePhotoStepProps {
 export default function ProfilePhotoStep({
   fullName,
   shopName,
-  avatarPhoto: initialPhoto = '',
+  avatarPhoto: initialPhoto = "",
   onSavePhoto,
   onSkip,
   onBack,
@@ -27,8 +27,8 @@ export default function ProfilePhotoStep({
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
-      alert('Por favor, selecione um ficheiro de imagem válido.');
+    if (!file.type.startsWith("image/")) {
+      alert("Por favor, selecione um ficheiro de imagem válido.");
       return;
     }
 
@@ -43,13 +43,16 @@ export default function ProfilePhotoStep({
       };
       reader.readAsDataURL(file);
     } catch (err) {
-      console.error('Error processing photo:', err);
+      console.error("Error processing photo:", err);
       setIsCompressing(false);
     }
   };
 
   return (
-    <div id="profile-photo-step-root" className="min-h-screen bg-[#F3EDE2] flex flex-col justify-between px-6 py-8 overflow-y-auto">
+    <div
+      id="profile-photo-step-root"
+      className="min-h-screen bg-[#F3EDE2] flex flex-col justify-between px-6 py-8 overflow-y-auto"
+    >
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
         <button
@@ -80,9 +83,11 @@ export default function ProfilePhotoStep({
           <h2 className="text-2xl font-black text-neutral-800 tracking-tight leading-snug mb-2">
             Adicionar Fotografia de Perfil
           </h2>
-          
+
           <p className="text-xs text-neutral-500 leading-relaxed mb-8 max-w-xs">
-            Olá <strong className="text-neutral-800">{fullName}</strong>! Adicione uma foto para personalizar o perfil do seu negócio <strong className="text-[#F97316]">{shopName}</strong>.
+            Olá <strong className="text-neutral-800">{fullName}</strong>! Adicione uma foto para
+            personalizar o perfil do seu negócio{" "}
+            <strong className="text-[#F97316]">{shopName}</strong>.
           </p>
 
           {/* Avatar Container */}
@@ -134,7 +139,7 @@ export default function ProfilePhotoStep({
               className="w-full bg-neutral-100 hover:bg-neutral-200 text-neutral-800 font-bold py-3.5 px-4 rounded-xl shadow-xs transition-all cursor-pointer flex items-center justify-center space-x-2 text-xs"
             >
               <Upload className="w-4 h-4 text-neutral-600" />
-              <span>{photo ? 'Alterar Fotografia' : 'Escolher Fotografia'}</span>
+              <span>{photo ? "Alterar Fotografia" : "Escolher Fotografia"}</span>
             </label>
 
             {photo ? (

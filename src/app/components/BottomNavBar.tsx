@@ -1,4 +1,4 @@
-import { LayoutDashboard, Package, Plus, Receipt, History } from 'lucide-react';
+import { LayoutDashboard, Package, Plus, Receipt, History } from "lucide-react";
 
 interface BottomNavBarProps {
   activeTab: string;
@@ -9,14 +9,14 @@ interface BottomNavBarProps {
 export default function BottomNavBar({
   activeTab,
   setActiveTab,
-  onNewSaleClick
+  onNewSaleClick,
 }: BottomNavBarProps) {
   const tabs = [
-    { id: 'painel', label: 'Painel', icon: LayoutDashboard },
-    { id: 'estoque', label: 'Estoque', icon: Package },
-    { id: 'nova_venda', label: 'Venda', icon: Plus, isSpecial: true },
-    { id: 'dividas', label: 'Dívidas', icon: Receipt },
-    { id: 'historico', label: 'Histórico', icon: History },
+    { id: "painel", label: "Painel", icon: LayoutDashboard },
+    { id: "estoque", label: "Estoque", icon: Package },
+    { id: "nova_venda", label: "Venda", icon: Plus, isSpecial: true },
+    { id: "dividas", label: "Dívidas", icon: Receipt },
+    { id: "historico", label: "Histórico", icon: History },
   ];
 
   return (
@@ -60,21 +60,23 @@ export default function BottomNavBar({
               <div
                 id={`active-indicator-${tab.id}`}
                 className="absolute inset-x-2 top-0 bottom-0 bg-[#D9C19E]/20 rounded-xl -z-10 animate-fade-in"
-                style={{ animationDuration: '0.15s' }}
+                style={{ animationDuration: "0.15s" }}
               ></div>
             )}
-            
+
             <div
               className={`p-1 transition-transform duration-150 ${
-                isActive ? 'text-[#F97316] scale-110 font-bold' : 'text-neutral-400 group-hover:text-neutral-600'
+                isActive
+                  ? "text-[#F97316] scale-110 font-bold"
+                  : "text-neutral-400 group-hover:text-neutral-600"
               }`}
             >
-              <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.5]' : 'stroke-[2]'}`} />
+              <Icon className={`w-5 h-5 ${isActive ? "stroke-[2.5]" : "stroke-[2]"}`} />
             </div>
-            
+
             <span
               className={`text-[10px] tracking-tight mt-0.5 transition-all ${
-                isActive ? 'font-bold text-[#F97316]' : 'text-neutral-400'
+                isActive ? "font-bold text-[#F97316]" : "text-neutral-400"
               }`}
             >
               {tab.label}

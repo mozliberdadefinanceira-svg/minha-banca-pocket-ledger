@@ -22,7 +22,8 @@ async function handle({ request }: { request: Request }) {
     const text = await request.text();
     const type = request.headers.get("content-type") || "";
     if (text) {
-      if (type.includes("application/x-www-form-urlencoded")) body = Object.fromEntries(new URLSearchParams(text));
+      if (type.includes("application/x-www-form-urlencoded"))
+        body = Object.fromEntries(new URLSearchParams(text));
       else {
         try {
           body = JSON.parse(text);

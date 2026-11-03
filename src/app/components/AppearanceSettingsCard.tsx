@@ -1,7 +1,7 @@
-import { useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { Palette, Sun, Moon, Monitor, Check, ChevronDown, ChevronUp } from 'lucide-react';
-import PortalModal from './PortalModal';
+import { useState } from "react";
+import { motion, AnimatePresence } from "motion/react";
+import { Palette, Sun, Moon, Monitor, Check, ChevronDown, ChevronUp } from "lucide-react";
+import PortalModal from "./PortalModal";
 import {
   PRIMARY_COLOR_OPTIONS,
   THEME_OPTIONS,
@@ -10,8 +10,8 @@ import {
   resolveEffectiveUserAppearance,
   getPrimaryColorOption,
   saveUserAppearancePreferences,
-} from '../services/appearanceService';
-import { triggerProcessing } from '../lib/processing';
+} from "../services/appearanceService";
+import { triggerProcessing } from "../lib/processing";
 
 interface AppearanceSettingsCardProps {
   user: any;
@@ -45,15 +45,11 @@ export default function AppearanceSettingsCard({
     if (!pendingColor || isSaving) return;
     setIsSaving(true);
     try {
-      await saveUserAppearancePreferences(
-        user,
-        { primaryColor: pendingColor },
-        onUserUpdate
-      );
+      await saveUserAppearancePreferences(user, { primaryColor: pendingColor }, onUserUpdate);
       setPendingColor(null);
-      triggerProcessing('Cor principal atualizada com sucesso!', 1800, 'success');
+      triggerProcessing("Cor principal atualizada com sucesso!", 1800, "success");
     } catch (e) {
-      console.error('Error saving primary color:', e);
+      console.error("Error saving primary color:", e);
     } finally {
       setIsSaving(false);
     }
@@ -63,22 +59,18 @@ export default function AppearanceSettingsCard({
     if (themeId === currentPrefs.theme || isSaving) return;
     setIsSaving(true);
     try {
-      await saveUserAppearancePreferences(
-        user,
-        { theme: themeId },
-        onUserUpdate
-      );
-      triggerProcessing('Tema atualizado com sucesso!', 1800, 'success');
+      await saveUserAppearancePreferences(user, { theme: themeId }, onUserUpdate);
+      triggerProcessing("Tema atualizado com sucesso!", 1800, "success");
     } catch (e) {
-      console.error('Error saving theme:', e);
+      console.error("Error saving theme:", e);
     } finally {
       setIsSaving(false);
     }
   };
 
   const getThemeIcon = (themeId: ThemeMode) => {
-    if (themeId === 'light') return Sun;
-    if (themeId === 'dark') return Moon;
+    if (themeId === "light") return Sun;
+    if (themeId === "dark") return Moon;
     return Monitor;
   };
 
@@ -88,7 +80,7 @@ export default function AppearanceSettingsCard({
       <div
         id="settings-primary-color-card"
         className={`bg-white rounded-2xl border border-neutral-200 ${
-          isDesktop ? 'p-6' : 'p-5'
+          isDesktop ? "p-6" : "p-5"
         } shadow-xs space-y-4`}
       >
         <div
@@ -102,7 +94,7 @@ export default function AppearanceSettingsCard({
             <div>
               <h3
                 className={`${
-                  isDesktop ? 'text-sm' : 'text-xs'
+                  isDesktop ? "text-sm" : "text-xs"
                 } font-black text-neutral-800 uppercase tracking-wider flex items-center gap-2`}
               >
                 <span>Cor principal</span>
@@ -137,7 +129,7 @@ export default function AppearanceSettingsCard({
           {isColorExpanded && (
             <motion.div
               initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
+              animate={{ opacity: 1, height: "auto" }}
               exit={{ opacity: 0, height: 0 }}
               transition={{ duration: 0.18 }}
               className="overflow-hidden"
@@ -153,8 +145,8 @@ export default function AppearanceSettingsCard({
                       onClick={() => handleSelectColorCandidate(option.id)}
                       className={`p-3.5 rounded-2xl border-2 text-left transition-all flex items-center justify-between cursor-pointer active:scale-[0.98] ${
                         isSelected
-                          ? 'bg-orange-50/80 border-[#F97316] shadow-sm ring-1 ring-[#F97316]/25'
-                          : 'bg-neutral-50/90 border-neutral-200/90 hover:border-[#F97316]/60 hover:bg-orange-50/35 shadow-2xs'
+                          ? "bg-orange-50/80 border-[#F97316] shadow-sm ring-1 ring-[#F97316]/25"
+                          : "bg-neutral-50/90 border-neutral-200/90 hover:border-[#F97316]/60 hover:bg-orange-50/35 shadow-2xs"
                       }`}
                     >
                       <div className="flex items-center space-x-3 min-w-0">
@@ -198,7 +190,7 @@ export default function AppearanceSettingsCard({
       <div
         id="settings-theme-card"
         className={`bg-white rounded-2xl border border-neutral-200 ${
-          isDesktop ? 'p-6' : 'p-5'
+          isDesktop ? "p-6" : "p-5"
         } shadow-xs space-y-4`}
       >
         <div
@@ -207,9 +199,9 @@ export default function AppearanceSettingsCard({
         >
           <div className="flex items-center space-x-2.5">
             <div className="p-2 rounded-xl flex items-center justify-center shrink-0 bg-orange-50 text-[#F97316] border border-orange-200">
-              {currentPrefs.theme === 'dark' ? (
+              {currentPrefs.theme === "dark" ? (
                 <Moon className="w-4.5 h-4.5" />
-              ) : currentPrefs.theme === 'system' ? (
+              ) : currentPrefs.theme === "system" ? (
                 <Monitor className="w-4.5 h-4.5" />
               ) : (
                 <Sun className="w-4.5 h-4.5" />
@@ -218,7 +210,7 @@ export default function AppearanceSettingsCard({
             <div>
               <h3
                 className={`${
-                  isDesktop ? 'text-sm' : 'text-xs'
+                  isDesktop ? "text-sm" : "text-xs"
                 } font-black text-neutral-800 uppercase tracking-wider flex items-center gap-2`}
               >
                 <span>Tema</span>
@@ -249,7 +241,7 @@ export default function AppearanceSettingsCard({
           {isThemeExpanded && (
             <motion.div
               initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
+              animate={{ opacity: 1, height: "auto" }}
               exit={{ opacity: 0, height: 0 }}
               transition={{ duration: 0.18 }}
               className="overflow-hidden"
@@ -266,15 +258,15 @@ export default function AppearanceSettingsCard({
                       onClick={() => handleSelectTheme(option.id)}
                       className={`p-3.5 rounded-2xl border-2 text-left transition-all flex items-start space-x-3 cursor-pointer active:scale-[0.98] ${
                         isSelected
-                          ? 'bg-orange-50/80 border-[#F97316] shadow-sm ring-1 ring-[#F97316]/25'
-                          : 'bg-neutral-50/90 border-neutral-200/90 hover:border-[#F97316]/60 hover:bg-orange-50/35 shadow-2xs'
+                          ? "bg-orange-50/80 border-[#F97316] shadow-sm ring-1 ring-[#F97316]/25"
+                          : "bg-neutral-50/90 border-neutral-200/90 hover:border-[#F97316]/60 hover:bg-orange-50/35 shadow-2xs"
                       }`}
                     >
                       <div
                         className={`w-10 h-10 rounded-xl shrink-0 flex items-center justify-center transition-colors ${
                           isSelected
-                            ? 'bg-[#F97316] text-white shadow-xs'
-                            : 'bg-orange-50 text-[#F97316] border border-orange-200'
+                            ? "bg-[#F97316] text-white shadow-xs"
+                            : "bg-orange-50 text-[#F97316] border border-orange-200"
                         }`}
                       >
                         <Icon className="w-5 h-5" />
@@ -331,14 +323,12 @@ export default function AppearanceSettingsCard({
                   />
                 </div>
 
-                <h3 className="text-base font-black text-neutral-900 mb-1">
-                  Aplicar esta cor?
-                </h3>
+                <h3 className="text-base font-black text-neutral-900 mb-1">Aplicar esta cor?</h3>
                 <p className="text-xs text-neutral-600 font-medium leading-relaxed mb-5">
-                  A cor principal{' '}
+                  A cor principal{" "}
                   <strong className="text-neutral-900">
                     {pendingColorOption.label} ({pendingColorOption.hex})
-                  </strong>{' '}
+                  </strong>{" "}
                   será aplicada imediatamente aos cartões, menus, abas e botões desta conta.
                 </p>
 
@@ -364,7 +354,7 @@ export default function AppearanceSettingsCard({
                     className="flex-1 py-3 rounded-xl text-xs font-black transition-all shadow-md hover:opacity-95 cursor-pointer active:scale-98 flex items-center justify-center space-x-1.5 border border-black/10"
                   >
                     <Check className="w-4 h-4 stroke-[3]" />
-                    <span>{isSaving ? 'A aplicar...' : 'Confirmar'}</span>
+                    <span>{isSaving ? "A aplicar..." : "Confirmar"}</span>
                   </button>
                 </div>
               </motion.div>

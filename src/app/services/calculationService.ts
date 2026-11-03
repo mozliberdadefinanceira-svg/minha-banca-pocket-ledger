@@ -1,16 +1,16 @@
-import { Product, SaleItem } from '../types';
-import { roundAmount } from './localeService';
+import { Product, SaleItem } from "../types";
+import { roundAmount } from "./localeService";
 
 /**
  * SERVIÇO CENTRAL DE CÁLCULO FINANCEIRO E DE ESTOQUE
- * 
+ *
  * Regras Oficiais do Sistema Minha Banca:
  * 1. Custo unitário real = Investimento total ÷ Quantidade comprada
  * 2. Lucro por unidade = Preço de venda unitário - Custo unitário real
  * 3. Valor total investido no produto = Quantidade em estoque × Custo unitário real
  * 4. Valor potencial de venda = Quantidade em estoque × Preço de venda unitário
  * 5. Lucro potencial = (Preço de venda unitário - Custo unitário real) × Quantidade em estoque
- * 
+ *
  * Durante a Venda:
  * - Lucro do item = Quantidade vendida × (Preço de venda - Custo unitário)
  * - Lucro da venda = Soma do lucro dos itens - Desconto aplicado
@@ -20,7 +20,11 @@ import { roundAmount } from './localeService';
  * Calcula o custo unitário real a partir do investimento total, despesas adicionais e quantidade comprada
  * Exemplo: Investimento 600 MT + Despesa 100 MT com 20 kg = Custo unitário real de 35 MT/kg
  */
-export function calculateUnitCost(totalInvestment: number, quantityBought: number, expense: number = 0): number {
+export function calculateUnitCost(
+  totalInvestment: number,
+  quantityBought: number,
+  expense: number = 0,
+): number {
   if (!quantityBought || quantityBought <= 0 || isNaN(quantityBought)) return 0;
   const inv = Number(totalInvestment) || 0;
   const exp = Number(expense) || 0;
@@ -59,7 +63,11 @@ export function calculateProductPotentialRevenue(quantity: number, sellingPrice:
  * Calcula o lucro potencial do estoque atual de um produto
  * (Preço de Venda - Custo Unitário) × Quantidade
  */
-export function calculateProductPotentialProfit(quantity: number, sellingPrice: number, unitCost: number): number {
+export function calculateProductPotentialProfit(
+  quantity: number,
+  sellingPrice: number,
+  unitCost: number,
+): number {
   const qty = Number(quantity) || 0;
   const unitProfit = calculateUnitProfit(sellingPrice, unitCost);
   return roundAmount(qty * unitProfit);
@@ -87,7 +95,7 @@ export interface LotCalculationSummary {
  * - Investimento total nas quantidades (ex: 600 MT)
  * - Despesas adicionais (ex: 100 MT de transporte/carregamento)
  * - Preço de venda por unidade (ex: 60 MT/kg)
- * 
+ *
  * Lucro correto = Venda total - Investimento total - Despesas
  * Exemplo: 1.200 - 600 - 100 = 500 MT
  */
@@ -95,7 +103,7 @@ export function calculateLotSummary(
   quantityInput: number | string,
   totalInvestmentInput: number | string,
   unitSellingPriceInput: number | string,
-  expenseInput?: number | string
+  expenseInput?: number | string,
 ): LotCalculationSummary {
   const quantity = Math.max(0, Number(quantityInput) || 0);
   const totalInvestment = Math.max(0, Number(totalInvestmentInput) || 0);
@@ -118,7 +126,7 @@ export function calculateLotSummary(
     unitProfit,
     potentialRevenue,
     expectedTotalProfit,
-    isLoss: expectedTotalProfit < 0
+    isLoss: expectedTotalProfit < 0,
   };
 }
 
@@ -147,17 +155,19 @@ export async function auditAndRepairAllProducts(dbInstance: any): Promise<number
         if (proportionalCost <= sell * 1.5) {
           await dbInstance.products.update(p.id!, {
             purchasePrice: proportionalCost,
-            updatedAt: Date.now()
+            updatedAt: Date.now(),
           });
           repairedCount++;
-          console.log(`[Audit] Produto "${p.name}" corrigido: Custo unitário ajustado de ${cost} para ${proportionalCost} (Qtd: ${qty})`);
+          console.log(
+            `[Audit] Produto "${p.name}" corrigido: Custo unitário ajustado de ${cost} para ${proportionalCost} (Qtd: ${qty})`,
+          );
         }
       }
     }
 
     return repairedCount;
   } catch (err) {
-    console.error('[Audit] Erro ao auditar produtos:', err);
+    console.error("[Audit] Erro ao auditar produtos:", err);
     return 0;
   }
 }
@@ -165,17 +175,17 @@ export async function auditAndRepairAllProducts(dbInstance: any): Promise<number
 export interface StockSummary {
   totalProducts: number;
   totalPhysicalQuantity: number;
-  totalStockCost: number;       // Custo Total de Compra / Investimento Total em Estoque
+  totalStockCost: number; // Custo Total de Compra / Investimento Total em Estoque
   totalPotentialRevenue: number; // Valor Potencial de Venda Total
-  totalPotentialProfit: number;  // Lucro Potencial Total (pode incluir itens com prejuízo real)
+  totalPotentialProfit: number; // Lucro Potencial Total (pode incluir itens com prejuízo real)
 }
 
 /**
  * Calcula o resumo global de todo o inventário
  */
 export function calculateStockSummary(products: Product[]): StockSummary {
-  const activeProducts = products.filter(p => !p.deleted);
-  
+  const activeProducts = products.filter((p) => !p.deleted);
+
   let totalPhysicalQuantity = 0;
   let totalStockCost = 0;
   let totalPotentialRevenue = 0;
@@ -197,7 +207,7 @@ export function calculateStockSummary(products: Product[]): StockSummary {
     totalPhysicalQuantity: roundAmount(totalPhysicalQuantity),
     totalStockCost: roundAmount(totalStockCost),
     totalPotentialRevenue: roundAmount(totalPotentialRevenue),
-    totalPotentialProfit: roundAmount(totalPotentialProfit)
+    totalPotentialProfit: roundAmount(totalPotentialProfit),
   };
 }
 
@@ -208,7 +218,7 @@ export function calculateReplenishedWeightedCost(
   currentQty: number,
   currentUnitCost: number,
   addedQty: number,
-  newPurchaseTotal: number | null
+  newPurchaseTotal: number | null,
 ): { newQty: number; newUnitCost: number } {
   const cQty = Math.max(0, Number(currentQty) || 0);
   const cCost = Math.max(0, Number(currentUnitCost) || 0);
@@ -258,7 +268,7 @@ export function calculateDecreasedStock(
   qtyToRemove: number,
   sellingPrice: number,
   currentBaseInvestment?: number,
-  currentExpense?: number
+  currentExpense?: number,
 ): DecreasedStockResult {
   const cQty = Math.max(0, Number(currentQty) || 0);
   const cUnitCost = Math.max(0, Number(currentUnitCost) || 0);
@@ -266,14 +276,15 @@ export function calculateDecreasedStock(
   const newQty = roundAmount(Math.max(0, cQty - rQty));
   const sellPrice = Math.max(0, Number(sellingPrice) || 0);
 
-  const baseInv = (currentBaseInvestment !== undefined && currentBaseInvestment > 0)
-    ? currentBaseInvestment
-    : roundAmount(cQty * cUnitCost);
+  const baseInv =
+    currentBaseInvestment !== undefined && currentBaseInvestment > 0
+      ? currentBaseInvestment
+      : roundAmount(cQty * cUnitCost);
 
   const expense = Number(currentExpense) || 0;
 
   // Proporção de retirada
-  const ratioRemoved = cQty > 0 ? (rQty / cQty) : 0;
+  const ratioRemoved = cQty > 0 ? rQty / cQty : 0;
   const deductedInvestment = roundAmount(baseInv * ratioRemoved);
   const newBaseInvestment = Math.max(0, roundAmount(baseInv - deductedInvestment));
 
@@ -281,12 +292,13 @@ export function calculateDecreasedStock(
   const newExpense = Math.max(0, roundAmount(expense - deductedExpense));
 
   // Custo unitário recalculado fielmente
-  const newUnitCost = newQty > 0 
-    ? roundAmount((newBaseInvestment + newExpense) / newQty) 
-    : cUnitCost;
+  const newUnitCost =
+    newQty > 0 ? roundAmount((newBaseInvestment + newExpense) / newQty) : cUnitCost;
 
   const remainingPotentialRevenue = roundAmount(newQty * sellPrice);
-  const remainingPotentialProfit = roundAmount(remainingPotentialRevenue - (newBaseInvestment + newExpense));
+  const remainingPotentialProfit = roundAmount(
+    remainingPotentialRevenue - (newBaseInvestment + newExpense),
+  );
 
   return {
     newQty,
@@ -296,7 +308,7 @@ export function calculateDecreasedStock(
     newExpense,
     newUnitCost,
     remainingPotentialProfit,
-    remainingPotentialRevenue
+    remainingPotentialRevenue,
   };
 }
 
@@ -321,10 +333,10 @@ export interface SaleCalculationResult {
 export function calculateSaleTotals(
   items: SaleItem[],
   discount: number = 0,
-  amountPaidInput?: number | string
+  amountPaidInput?: number | string,
 ): SaleCalculationResult {
   const cleanDiscount = Math.max(0, Number(discount) || 0);
-  
+
   let subtotal = 0;
   let totalCost = 0;
 
@@ -343,14 +355,19 @@ export function calculateSaleTotals(
   const totalValue = roundAmount(Math.max(0, subtotal - cleanDiscount));
   const totalPotentialProfit = roundAmount(totalValue - totalCost);
 
-  const parsedPaid = amountPaidInput !== undefined ? parseFloat(String(amountPaidInput)) : totalValue;
+  const parsedPaid =
+    amountPaidInput !== undefined ? parseFloat(String(amountPaidInput)) : totalValue;
   const amountReceived = isNaN(parsedPaid) ? 0 : roundAmount(parsedPaid);
 
   const debtAmount = roundAmount(Math.max(0, totalValue - amountReceived));
   const changeAmount = roundAmount(Math.max(0, amountReceived - totalValue));
 
   // Proporção de lucro realizado sobre o valor efetivamente recebido
-  const profitAllocated = calculateProportionalRealizedProfit(totalValue, totalPotentialProfit, amountReceived);
+  const profitAllocated = calculateProportionalRealizedProfit(
+    totalValue,
+    totalPotentialProfit,
+    amountReceived,
+  );
 
   return {
     subtotal,
@@ -361,7 +378,7 @@ export function calculateSaleTotals(
     amountReceived,
     debtAmount,
     changeAmount,
-    profitAllocated
+    profitAllocated,
   };
 }
 
@@ -371,7 +388,7 @@ export function calculateSaleTotals(
 export function calculateProportionalRealizedProfit(
   totalValue: number,
   totalPotentialProfit: number,
-  amountReceived: number
+  amountReceived: number,
 ): number {
   if (totalValue <= 0) return roundAmount(totalPotentialProfit);
   const effectivePaid = roundAmount(Math.min(Math.max(0, amountReceived), totalValue));

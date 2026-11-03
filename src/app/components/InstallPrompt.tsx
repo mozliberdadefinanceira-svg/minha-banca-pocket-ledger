@@ -1,17 +1,17 @@
-import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { Download, X, Share, Smartphone, Laptop, HelpCircle } from 'lucide-react';
-import { safeLocalStorage } from '../lib/safeStorage';
-import { Capacitor } from '@capacitor/core';
+import { useState, useEffect } from "react";
+import { motion, AnimatePresence } from "motion/react";
+import { Download, X, Share, Smartphone, Laptop, HelpCircle } from "lucide-react";
+import { safeLocalStorage } from "../lib/safeStorage";
+import { Capacitor } from "@capacitor/core";
 
 export default function InstallPrompt() {
-  const isNative = typeof window !== 'undefined' && Capacitor.isNativePlatform();
+  const isNative = typeof window !== "undefined" && Capacitor.isNativePlatform();
 
   const [isVisible, setIsVisible] = useState(false);
   const [installPromptEvent, setInstallPromptEvent] = useState<any>(null);
   const [isStandalone, setIsStandalone] = useState(false);
   const [showGuideModal, setShowGuideModal] = useState(false);
-  const [activeGuideTab, setActiveGuideTab] = useState<'android' | 'ios' | 'desktop'>('android');
+  const [activeGuideTab, setActiveGuideTab] = useState<"android" | "ios" | "desktop">("android");
 
   useEffect(() => {
     if (isNative) {
@@ -21,28 +21,28 @@ export default function InstallPrompt() {
     }
 
     // 1. Detect standalone PWA mode
-    const checkStandalone = 
-      window.matchMedia('(display-mode: standalone)').matches || 
+    const checkStandalone =
+      window.matchMedia("(display-mode: standalone)").matches ||
       (navigator as any).standalone === true;
-    
+
     setIsStandalone(checkStandalone);
 
     // 2. Detect device type
-    const ua = navigator.userAgent || '';
+    const ua = navigator.userAgent || "";
     const isIOSDevice = /iPad|iPhone|iPod/.test(ua) && !(window as any).MSStream;
     const isAndroidDevice = /Android/.test(ua);
 
     if (isIOSDevice) {
-      setActiveGuideTab('ios');
+      setActiveGuideTab("ios");
     } else if (isAndroidDevice) {
-      setActiveGuideTab('android');
+      setActiveGuideTab("android");
     } else {
-      setActiveGuideTab('desktop');
+      setActiveGuideTab("desktop");
     }
 
     // 3. Check if user dismissed previously
-    const dismissed = safeLocalStorage.getItem('minha_banca_pwa_dismissed');
-    if (checkStandalone || dismissed === 'true') {
+    const dismissed = safeLocalStorage.getItem("minha_banca_pwa_dismissed");
+    if (checkStandalone || dismissed === "true") {
       setIsVisible(false);
     } else {
       // Show after a brief delay
@@ -56,7 +56,7 @@ export default function InstallPrompt() {
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
       setInstallPromptEvent(e);
-      if (!checkStandalone && safeLocalStorage.getItem('minha_banca_pwa_dismissed') !== 'true') {
+      if (!checkStandalone && safeLocalStorage.getItem("minha_banca_pwa_dismissed") !== "true") {
         setIsVisible(true);
       }
     };
@@ -71,14 +71,14 @@ export default function InstallPrompt() {
       setShowGuideModal(true);
     };
 
-    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-    window.addEventListener('appinstalled', handleAppInstalled);
-    window.addEventListener('open-pwa-install-modal', handleOpenModalEvent);
+    window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+    window.addEventListener("appinstalled", handleAppInstalled);
+    window.addEventListener("open-pwa-install-modal", handleOpenModalEvent);
 
     return () => {
-      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-      window.removeEventListener('appinstalled', handleAppInstalled);
-      window.removeEventListener('open-pwa-install-modal', handleOpenModalEvent);
+      window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+      window.removeEventListener("appinstalled", handleAppInstalled);
+      window.removeEventListener("open-pwa-install-modal", handleOpenModalEvent);
     };
   }, [isNative]);
 
@@ -86,7 +86,7 @@ export default function InstallPrompt() {
     if (installPromptEvent) {
       installPromptEvent.prompt();
       const { outcome } = await installPromptEvent.userChoice;
-      if (outcome === 'accepted') {
+      if (outcome === "accepted") {
         setIsVisible(false);
         setInstallPromptEvent(null);
       }
@@ -96,7 +96,7 @@ export default function InstallPrompt() {
   };
 
   const handleDismiss = () => {
-    safeLocalStorage.setItem('minha_banca_pwa_dismissed', 'true');
+    safeLocalStorage.setItem("minha_banca_pwa_dismissed", "true");
     setIsVisible(false);
   };
 
@@ -118,9 +118,9 @@ export default function InstallPrompt() {
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3.5">
-                <img 
-                  src="/icons/icon-192.png" 
-                  alt="Minha Banca Logo" 
+                <img
+                  src="/icons/icon-192.png"
+                  alt="Minha Banca Logo"
                   className="w-14 h-14 rounded-2xl object-cover shadow-md border border-neutral-100 shrink-0"
                 />
                 <div>
@@ -128,11 +128,12 @@ export default function InstallPrompt() {
                     Agora pode instalar o Minha Banca no seu dispositivo!
                   </h4>
                   <p className="text-[11px] text-neutral-500 mt-1 leading-relaxed">
-                    Instale o Minha Banca no seu telemóvel ou computador para aceder ao seu negócio de forma mais prática, diretamente a partir do ecrã inicial.
+                    Instale o Minha Banca no seu telemóvel ou computador para aceder ao seu negócio
+                    de forma mais prática, diretamente a partir do ecrã inicial.
                   </p>
                 </div>
               </div>
-              <button 
+              <button
                 onClick={handleDismiss}
                 className="p-1.5 rounded-full hover:bg-neutral-100 text-neutral-400 hover:text-neutral-700 transition-colors cursor-pointer shrink-0"
                 title="Fechar"
@@ -169,7 +170,7 @@ export default function InstallPrompt() {
 
             <div className="flex items-center justify-between pt-1 border-t border-neutral-100 text-[10px] text-neutral-400">
               <span>Acesso rápido e funcionamento offline</span>
-              <button 
+              <button
                 onClick={handleDismiss}
                 className="hover:text-neutral-700 underline font-medium cursor-pointer"
               >
@@ -183,7 +184,7 @@ export default function InstallPrompt() {
       {/* Modal Completo de Instruções e Seleção de Dispositivo */}
       <AnimatePresence>
         {showGuideModal && (
-          <motion.div 
+          <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -202,8 +203,12 @@ export default function InstallPrompt() {
                     <Smartphone className="w-6 h-6" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-black text-neutral-900">Instalação do Minha Banca</h3>
-                    <p className="text-[11px] text-neutral-400">Escolha o seu dispositivo para ver os passos</p>
+                    <h3 className="text-sm font-black text-neutral-900">
+                      Instalação do Minha Banca
+                    </h3>
+                    <p className="text-[11px] text-neutral-400">
+                      Escolha o seu dispositivo para ver os passos
+                    </p>
                   </div>
                 </div>
                 <button
@@ -221,9 +226,11 @@ export default function InstallPrompt() {
                 </span>
                 <div className="grid grid-cols-3 gap-2 bg-neutral-100 p-1 rounded-2xl">
                   <button
-                    onClick={() => setActiveGuideTab('android')}
+                    onClick={() => setActiveGuideTab("android")}
                     className={`py-2 px-2 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                      activeGuideTab === 'android' ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-500 hover:text-neutral-900'
+                      activeGuideTab === "android"
+                        ? "bg-white text-neutral-900 shadow-sm"
+                        : "text-neutral-500 hover:text-neutral-900"
                     }`}
                   >
                     <Smartphone className="w-3.5 h-3.5 text-[#F97316]" />
@@ -231,9 +238,11 @@ export default function InstallPrompt() {
                   </button>
 
                   <button
-                    onClick={() => setActiveGuideTab('ios')}
+                    onClick={() => setActiveGuideTab("ios")}
                     className={`py-2 px-2 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                      activeGuideTab === 'ios' ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-500 hover:text-neutral-900'
+                      activeGuideTab === "ios"
+                        ? "bg-white text-neutral-900 shadow-sm"
+                        : "text-neutral-500 hover:text-neutral-900"
                     }`}
                   >
                     <Share className="w-3.5 h-3.5 text-blue-500" />
@@ -241,9 +250,11 @@ export default function InstallPrompt() {
                   </button>
 
                   <button
-                    onClick={() => setActiveGuideTab('desktop')}
+                    onClick={() => setActiveGuideTab("desktop")}
                     className={`py-2 px-2 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                      activeGuideTab === 'desktop' ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-500 hover:text-neutral-900'
+                      activeGuideTab === "desktop"
+                        ? "bg-white text-neutral-900 shadow-sm"
+                        : "text-neutral-500 hover:text-neutral-900"
                     }`}
                   >
                     <Laptop className="w-3.5 h-3.5 text-emerald-600" />
@@ -254,66 +265,89 @@ export default function InstallPrompt() {
 
               {/* Conteúdo das Instruções por Dispositivo */}
               <div className="bg-neutral-50 rounded-2xl p-4 border border-neutral-200/80 space-y-3.5 text-left">
-                {activeGuideTab === 'android' && (
+                {activeGuideTab === "android" && (
                   <div className="space-y-3 text-xs text-neutral-700">
                     <div className="font-bold text-neutral-900 flex items-center gap-1.5">
-                      <span className="w-5 h-5 bg-orange-100 text-[#F97316] rounded-full flex items-center justify-center text-[10px]">1</span>
+                      <span className="w-5 h-5 bg-orange-100 text-[#F97316] rounded-full flex items-center justify-center text-[10px]">
+                        1
+                      </span>
                       No navegador Google Chrome / Edge no Android:
                     </div>
                     <p className="text-[11px] text-neutral-600 pl-6 leading-relaxed">
-                      Toque no botão <strong className="text-neutral-900">Instalar Aplicativo</strong> abaixo (se disponível) ou abra o menu do navegador (três pontos verticais no canto superior direito).
+                      Toque no botão{" "}
+                      <strong className="text-neutral-900">Instalar Aplicativo</strong> abaixo (se
+                      disponível) ou abra o menu do navegador (três pontos verticais no canto
+                      superior direito).
                     </p>
                     <div className="font-bold text-neutral-900 flex items-center gap-1.5 pt-1">
-                      <span className="w-5 h-5 bg-orange-100 text-[#F97316] rounded-full flex items-center justify-center text-[10px]">2</span>
+                      <span className="w-5 h-5 bg-orange-100 text-[#F97316] rounded-full flex items-center justify-center text-[10px]">
+                        2
+                      </span>
                       Selecione "Instalar aplicação" ou "Adicionar ao ecrã inicial":
                     </div>
                     <p className="text-[11px] text-neutral-600 pl-6 leading-relaxed">
-                      Confirme a instalação para colocar o ícone oficial do Minha Banca diretamente no seu ecrã principal.
+                      Confirme a instalação para colocar o ícone oficial do Minha Banca diretamente
+                      no seu ecrã principal.
                     </p>
                   </div>
                 )}
 
-                {activeGuideTab === 'ios' && (
+                {activeGuideTab === "ios" && (
                   <div className="space-y-3 text-xs text-neutral-700">
                     <div className="font-bold text-neutral-900 flex items-center gap-1.5">
-                      <span className="w-5 h-5 bg-orange-100 text-[#F97316] rounded-full flex items-center justify-center text-[10px]">1</span>
+                      <span className="w-5 h-5 bg-orange-100 text-[#F97316] rounded-full flex items-center justify-center text-[10px]">
+                        1
+                      </span>
                       No navegador Safari no iPhone ou iPad:
                     </div>
                     <p className="text-[11px] text-neutral-600 pl-6 leading-relaxed">
-                      Toque no botão <strong className="text-neutral-900 flex items-center gap-1">Partilhar <Share className="w-3 h-3 text-blue-500" /></strong> na barra inferior do Safari.
+                      Toque no botão{" "}
+                      <strong className="text-neutral-900 flex items-center gap-1">
+                        Partilhar <Share className="w-3 h-3 text-blue-500" />
+                      </strong>{" "}
+                      na barra inferior do Safari.
                     </p>
                     <div className="font-bold text-neutral-900 flex items-center gap-1.5 pt-1">
-                      <span className="w-5 h-5 bg-orange-100 text-[#F97316] rounded-full flex items-center justify-center text-[10px]">2</span>
+                      <span className="w-5 h-5 bg-orange-100 text-[#F97316] rounded-full flex items-center justify-center text-[10px]">
+                        2
+                      </span>
                       Selecione "Ecrã Principal" (Add to Home Screen):
                     </div>
                     <p className="text-[11px] text-neutral-600 pl-6 leading-relaxed">
-                      Toque em <strong>Adicionar</strong> no canto superior direito. O Minha Banca ficará instalado como uma aplicação autónoma.
+                      Toque em <strong>Adicionar</strong> no canto superior direito. O Minha Banca
+                      ficará instalado como uma aplicação autónoma.
                     </p>
                   </div>
                 )}
 
-                {activeGuideTab === 'desktop' && (
+                {activeGuideTab === "desktop" && (
                   <div className="space-y-3 text-xs text-neutral-700">
                     <div className="font-bold text-neutral-900 flex items-center gap-1.5">
-                      <span className="w-5 h-5 bg-orange-100 text-[#F97316] rounded-full flex items-center justify-center text-[10px]">1</span>
+                      <span className="w-5 h-5 bg-orange-100 text-[#F97316] rounded-full flex items-center justify-center text-[10px]">
+                        1
+                      </span>
                       No computador (Chrome, Edge ou Brave):
                     </div>
                     <p className="text-[11px] text-neutral-600 pl-6 leading-relaxed">
-                      Procure o ícone de instalação (um monitor com uma seta para baixo ou um ícone de '+' ) na barra de endereço URL à direita.
+                      Procure o ícone de instalação (um monitor com uma seta para baixo ou um ícone
+                      de '+' ) na barra de endereço URL à direita.
                     </p>
                     <div className="font-bold text-neutral-900 flex items-center gap-1.5 pt-1">
-                      <span className="w-5 h-5 bg-orange-100 text-[#F97316] rounded-full flex items-center justify-center text-[10px]">2</span>
+                      <span className="w-5 h-5 bg-orange-100 text-[#F97316] rounded-full flex items-center justify-center text-[10px]">
+                        2
+                      </span>
                       Alternativa pelo Menu:
                     </div>
                     <p className="text-[11px] text-neutral-600 pl-6 leading-relaxed">
-                      Abra o menu do navegador (três pontos) e clique em <strong>Instalar Minha Banca...</strong>.
+                      Abra o menu do navegador (três pontos) e clique em{" "}
+                      <strong>Instalar Minha Banca...</strong>.
                     </p>
                   </div>
                 )}
               </div>
 
               <div className="space-y-2 pt-1">
-                {installPromptEvent && activeGuideTab === 'android' && (
+                {installPromptEvent && activeGuideTab === "android" && (
                   <button
                     onClick={() => {
                       setShowGuideModal(false);
@@ -330,7 +364,7 @@ export default function InstallPrompt() {
                   onClick={() => {
                     setShowGuideModal(false);
                     setIsVisible(false);
-                    safeLocalStorage.setItem('minha_banca_pwa_dismissed', 'true');
+                    safeLocalStorage.setItem("minha_banca_pwa_dismissed", "true");
                   }}
                   className="w-full bg-neutral-900 hover:bg-neutral-800 text-white text-xs font-bold py-3 rounded-xl transition-colors cursor-pointer"
                 >

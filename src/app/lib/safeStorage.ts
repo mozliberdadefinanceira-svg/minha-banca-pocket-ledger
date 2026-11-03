@@ -5,7 +5,7 @@ export const safeLocalStorage = {
     try {
       return localStorage.getItem(key);
     } catch (e) {
-      console.warn('LocalStorage is blocked or unavailable, using in-memory fallback.', e);
+      console.warn("LocalStorage is blocked or unavailable, using in-memory fallback.", e);
       return memoryStorage[key] || null;
     }
   },
@@ -13,7 +13,7 @@ export const safeLocalStorage = {
     try {
       localStorage.setItem(key, value);
     } catch (e) {
-      console.warn('LocalStorage is blocked or unavailable, using in-memory fallback.', e);
+      console.warn("LocalStorage is blocked or unavailable, using in-memory fallback.", e);
       memoryStorage[key] = value;
     }
   },
@@ -21,8 +21,8 @@ export const safeLocalStorage = {
     try {
       localStorage.removeItem(key);
     } catch (e) {
-      console.warn('LocalStorage is blocked or unavailable, using in-memory fallback.', e);
+      console.warn("LocalStorage is blocked or unavailable, using in-memory fallback.", e);
       delete memoryStorage[key];
     }
-  }
+  },
 };

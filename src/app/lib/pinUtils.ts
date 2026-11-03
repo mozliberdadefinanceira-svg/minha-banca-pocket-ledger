@@ -9,16 +9,16 @@
  * - Ensures empty or null values return ""
  */
 export function sanitizePin(pin: any): string {
-  if (pin === null || pin === undefined) return '';
+  if (pin === null || pin === undefined) return "";
   const str = String(pin).trim();
-  if (!str) return '';
-  
+  if (!str) return "";
+
   // If input is purely digits and has fewer than 4 characters (e.g. stored as number 123),
   // pad with leading zeroes to restore standard 4-digit PIN representation.
   if (/^\d+$/.test(str) && str.length < 4) {
-    return str.padStart(4, '0');
+    return str.padStart(4, "0");
   }
-  
+
   return str;
 }
 
@@ -38,24 +38,24 @@ export interface PinComparisonResult {
 export function comparePins(
   inputPin: any,
   storedPin: any,
-  context: string = 'PIN Check'
+  context: string = "PIN Check",
 ): PinComparisonResult {
   const cleanInput = sanitizePin(inputPin);
   const cleanStored = sanitizePin(storedPin);
-  
+
   const rawInputType = typeof inputPin;
   const rawStoredType = typeof storedPin;
-  const match = cleanStored !== '' && cleanInput !== '' && cleanStored === cleanInput;
+  const match = cleanStored !== "" && cleanInput !== "" && cleanStored === cleanInput;
 
   console.log(`🔑 [${context}] PIN Comparison Result:`, {
     match,
-    cleanInput: cleanInput ? '****' : '',
-    cleanStored: cleanStored ? '****' : '',
+    cleanInput: cleanInput ? "****" : "",
+    cleanStored: cleanStored ? "****" : "",
     rawInputType,
     rawStoredType,
-    details: match 
-      ? `SUCCESS: PIN verification successful.` 
-      : `MISMATCH / FAIL: Input PIN did not match stored credentials.`
+    details: match
+      ? `SUCCESS: PIN verification successful.`
+      : `MISMATCH / FAIL: Input PIN did not match stored credentials.`,
   });
 
   return {
@@ -65,7 +65,7 @@ export function comparePins(
     rawInput: inputPin,
     rawStored: storedPin,
     rawInputType,
-    rawStoredType
+    rawStoredType,
   };
 }
 
@@ -82,29 +82,29 @@ export function logPinEvent(event: string, metadata: Record<string, any>): void 
  * All equivalent variations (+258..., 258..., 08..., 8...) resolve to the exact same canonical string.
  */
 export function canonicalizePhone(phone: string): string {
-  if (!phone) return '';
+  if (!phone) return "";
   const trimmed = String(phone).trim();
-  const digits = trimmed.replace(/\D/g, '');
-  if (!digits) return '';
+  const digits = trimmed.replace(/\D/g, "");
+  if (!digits) return "";
 
   // Mozambique: 9 digits starting with 8 (82, 83, 84, 85, 86, 87)
-  if (digits.length === 9 && digits.startsWith('8')) {
+  if (digits.length === 9 && digits.startsWith("8")) {
     return `+258${digits}`;
   }
   // Mozambique: 10 digits starting with 08 (local format with leading zero)
-  if (digits.length === 10 && digits.startsWith('08')) {
+  if (digits.length === 10 && digits.startsWith("08")) {
     return `+258${digits.substring(1)}`;
   }
   // Mozambique: 12 digits starting with 2588
-  if (digits.length === 12 && digits.startsWith('258')) {
+  if (digits.length === 12 && digits.startsWith("258")) {
     return `+${digits}`;
   }
   // Mozambique: 13 digits starting with 0258
-  if (digits.length === 13 && digits.startsWith('0258')) {
+  if (digits.length === 13 && digits.startsWith("0258")) {
     return `+${digits.substring(1)}`;
   }
   // Brazil: 12 or 13 digits starting with 55
-  if ((digits.length === 12 || digits.length === 13) && digits.startsWith('55')) {
+  if ((digits.length === 12 || digits.length === 13) && digits.startsWith("55")) {
     return `+${digits}`;
   }
   // Brazil: 10 or 11 digits (DDD + number)
@@ -112,7 +112,7 @@ export function canonicalizePhone(phone: string): string {
     return `+55${digits}`;
   }
   // If original string explicitly started with +
-  if (trimmed.startsWith('+')) {
+  if (trimmed.startsWith("+")) {
     return `+${digits}`;
   }
   // Default to +258 for 9-digit numbers in general
@@ -142,11 +142,11 @@ export function getPhoneVariations(phone: string): string[] {
 
   if (canonical) {
     variations.add(canonical);
-    const digits = canonical.replace(/\D/g, '');
+    const digits = canonical.replace(/\D/g, "");
     variations.add(digits);
 
     // Mozambique variations
-    if (canonical.startsWith('+258') && canonical.length === 13) {
+    if (canonical.startsWith("+258") && canonical.length === 13) {
       const national9 = canonical.substring(4); // 8XXXXXXXX
       variations.add(national9);
       variations.add(`0${national9}`); // 08XXXXXXXX
@@ -154,7 +154,7 @@ export function getPhoneVariations(phone: string): string[] {
     }
 
     // Brazil variations
-    if (canonical.startsWith('+55') && canonical.length >= 13) {
+    if (canonical.startsWith("+55") && canonical.length >= 13) {
       const national = canonical.substring(3);
       variations.add(national);
       variations.add(`0${national}`);
@@ -163,10 +163,12 @@ export function getPhoneVariations(phone: string): string[] {
   }
 
   // Also include the raw sanitized input if not empty
-  const rawClean = String(phone).replace(/\s+/g, '').replace(/[^\d+]/g, '');
+  const rawClean = String(phone)
+    .replace(/\s+/g, "")
+    .replace(/[^\d+]/g, "");
   if (rawClean) {
     variations.add(rawClean);
-    if (rawClean.startsWith('+')) {
+    if (rawClean.startsWith("+")) {
       variations.add(rawClean.substring(1));
     }
   }
