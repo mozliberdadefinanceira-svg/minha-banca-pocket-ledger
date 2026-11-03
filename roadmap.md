@@ -8,7 +8,8 @@
 - [ ] Existing profile photos from Firebase Storage — waits on user export
 - [x] Página de vendas: trocar Kontrolo por Minha Banca e usar logótipo do app
 - [x] Landing: planos Trimestral/Semestral com benefícios oficiais (MT e R$)
-- [ ] Comprovativos: envio manual com titular obrigatório e acesso temporário de 24 horas
-- [ ] Aprovação/rejeição: início do plano na aprovação, motivo e preservação dos dados
-- [ ] Parceiros: comissão só após aprovação e retenção de 24 horas
-- [ ] Administração: destaque dos pendentes e validação do fluxo completo
+- [x] Comprovativos: envio manual com titular obrigatório e acesso temporário de 24 horas — envio e novo login verificados
+- [x] Aprovação/rejeição: início do plano na aprovação, motivo e preservação dos dados
+- [x] Parceiros: comissão só após aprovação e retenção de 24 horas
+- [x] Administração: destaque dos pendentes e validação protegida
+- [ ] Teste completo de aprovação/rejeição no painel admin — aguarda sessão administrativa no preview
