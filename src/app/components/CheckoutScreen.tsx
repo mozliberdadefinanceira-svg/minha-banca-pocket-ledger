@@ -320,47 +320,50 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
   };
 
   return (
-    <div className="min-h-screen w-full bg-[#F3EDE2] text-neutral-800 flex flex-col justify-between p-4 sm:p-6 md:p-10 overflow-y-auto" id="checkout-root">
+    <div className="min-h-screen w-full bg-[#F3EDE2] text-neutral-800 flex flex-col p-4 sm:p-6 md:p-10 pb-28 sm:pb-32 overflow-x-hidden overflow-y-auto" id="checkout-root">
       {/* HEADER BAR */}
-      <header className="max-w-5xl w-full mx-auto flex justify-between items-center py-4 border-b border-neutral-200 shrink-0">
+      <header className="max-w-4xl w-full mx-auto flex flex-wrap justify-between items-center gap-3 py-3 sm:py-4 border-b border-neutral-200/90 shrink-0">
         <div className="flex items-center space-x-3">
-          <Logo size={44} />
+          <Logo size={40} />
           <div>
             <h1 className="text-base font-black text-neutral-800 tracking-tight leading-none">
               Minha <span className="text-[#F97316]">Banca</span>
             </h1>
-            <span className="text-[10px] text-neutral-400 font-bold uppercase tracking-wider block mt-1">
+            <span className="text-[10px] text-neutral-500 font-bold uppercase tracking-wider block mt-1">
               Plataforma de Checkout
             </span>
           </div>
         </div>
         <div className="flex items-center space-x-2">
           {onClose && (
-            <Button 
+            <button 
+              type="button"
               onClick={onClose}
-              className="px-4 py-2 bg-[#F97316] hover:bg-[#EA580C] text-white rounded-xl text-xs font-bold transition-all cursor-pointer mr-2 shadow-xs active:scale-95 flex items-center gap-1.5"
+              className="px-3.5 py-2 bg-[#F97316] hover:bg-[#EA580C] text-white rounded-xl text-xs font-bold transition-all cursor-pointer shadow-xs active:scale-95 flex items-center gap-1.5"
             >
               <ArrowLeft className="w-3.5 h-3.5 stroke-[2.5]" />
               <span>Voltar ao Aplicativo</span>
-            </Button>
+            </button>
           )}
-          <Button 
+          <button 
+            type="button"
             onClick={onLogout}
-            className="px-4 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-600 rounded-xl text-xs font-bold transition-all cursor-pointer"
+            className="px-3.5 py-2 bg-neutral-200/80 hover:bg-neutral-300 text-neutral-700 rounded-xl text-xs font-bold transition-all cursor-pointer"
           >
             Sair da Conta
-          </Button>
+          </button>
         </div>
       </header>
 
       {/* FLOATING WHATSAPP BUTTON */}
-      <Button
+      <button
+        type="button"
         onClick={() => handleOpenWhatsApp(`Olá Suporte, preciso de ajuda com o pagamento da minha conta Minha Banca (${user.phone})`)}
-        className="fixed bottom-6 right-6 bg-[#25D366] hover:bg-[#128C7E] text-white p-4 rounded-full shadow-lg shadow-green-200 z-50 flex items-center justify-center cursor-pointer transition-all active:scale-95"
+        className="fixed bottom-6 right-6 bg-[#25D366] hover:bg-[#128C7E] text-white p-3.5 sm:p-4 rounded-full shadow-lg shadow-green-600/30 z-50 flex items-center justify-center cursor-pointer transition-all active:scale-95"
         title="Falar com o Suporte"
       >
         <MessageSquare className="w-6 h-6 stroke-[2.5]" />
-      </Button>
+      </button>
 
       {/* COPIED TOAST FEEDBACK */}
       {copied && (
@@ -371,7 +374,7 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
       )}
 
       {/* MAIN CONTENT AREA */}
-      <main className="flex-1 max-w-5xl w-full mx-auto flex flex-col justify-start py-6 sm:py-8">
+      <main className="flex-1 max-w-4xl w-full mx-auto flex flex-col justify-start py-6 sm:py-8 space-y-6">
         {user.lastCancellationReason && user.paymentStatus === 'rejected' && <div role="alert" className="mb-4 rounded-lg border border-destructive p-4 text-destructive">Pagamento rejeitado: {user.lastCancellationReason}. O acesso temporário foi encerrado; os seus dados estão preservados.</div>}
         {user.paymentStatus === 'pending_review' && new Date(user.temporaryAccessExpiresAt || 0).getTime() <= Date.now() && <div role="status" className="mb-4 rounded-lg border border-border p-4 text-foreground">As 24 horas de acesso temporário terminaram. O comprovativo continua em revisão manual e os seus dados estão preservados.</div>}
         <AnimatePresence mode="wait">
@@ -382,11 +385,11 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
               initial={{ opacity: 0, y: 15 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -15 }}
-              className="space-y-6"
+              className="space-y-6 w-full"
             >
-              <div className="text-center space-y-2 max-w-2xl mx-auto">
-                <h2 className="text-2xl sm:text-3xl font-black text-neutral-800 tracking-tight">Ative a Sua Conta</h2>
-                <p className="text-xs sm:text-sm text-neutral-500">
+              <div className="text-center space-y-2 max-w-2xl mx-auto px-2">
+                <h2 className="text-2xl sm:text-3xl font-black text-neutral-900 tracking-tight">Ative a Sua Conta</h2>
+                <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed">
                   Para aceder à gestão completa da sua banca em {country === "BR" ? "Brasil 🇧🇷" : "Moçambique 🇲🇿"}, selecione o plano ideal para a sua necessidade.
                 </p>
               </div>
@@ -405,64 +408,107 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                 </div>
               )}
 
-              {/* Plans Grid: Responsive layout */}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 max-w-3xl mx-auto gap-5">
+              {/* Plans Grid: Responsive layout (1 card per line on mobile, 2 columns on desktop) */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto w-full items-stretch">
                 {getCountryPlans(country, checkoutConfig).map((plan) => {
                   const isHighlighted = plan.isRecommended || plan.isBestValue;
-                  const borderClass = plan.cardBorderClass || (isHighlighted ? "border-2 border-[#F97316]" : "border border-neutral-200");
-                  const btnClass = plan.buttonClass || "bg-[#F97316] text-white";
+                  const borderClass = isHighlighted 
+                    ? "border-2 border-[#F97316] ring-1 ring-[#F97316]/20 shadow-md shadow-orange-500/10" 
+                    : "border border-neutral-200/90 shadow-sm";
+
+                  const durationText = plan.durationDays
+                    ? (plan.durationLabel.includes(String(plan.durationDays))
+                        ? plan.durationLabel
+                        : `${plan.durationLabel} • ${plan.durationDays} dias`)
+                    : plan.durationLabel;
 
                   return (
-                    <Button
+                    <div
                       key={plan.id}
-                      id={`checkout-plan-${plan.id}-button`}
-                      onClick={() => handleSelectPlan(plan.id)}
-                      className={`w-full text-left relative bg-white ${borderClass} rounded-3xl p-6 hover:shadow-xl transition-all cursor-pointer flex flex-col justify-between shadow-xs group`}
+                      id={`checkout-card-${plan.id}`}
+                      className={`w-full bg-white ${borderClass} rounded-2xl sm:rounded-3xl p-5 sm:p-7 flex flex-col justify-between transition-all`}
                     >
-                      {plan.highlightBadge && (
-                        <div className={`absolute -top-3.5 right-4 ${plan.highlightBadgeClass || 'bg-[#F97316] text-white'} text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full shadow-xs`}>
-                          {plan.highlightBadge}
-                        </div>
-                      )}
-                      <div>
-                        <div className="flex items-center justify-between mb-2">
-                          <h3 className="text-xl font-black text-neutral-800">{plan.name}</h3>
-                          <span className="p-2 bg-orange-50 text-[#F97316] rounded-xl font-bold text-xs">
-                            {plan.durationLabel}
-                          </span>
-                        </div>
-                        <p className="text-xs text-neutral-500 mb-4">{plan.description}</p>
-                        
-                        <div className="my-4 pt-4 border-t border-neutral-100">
-                          <div className="flex items-baseline">
-                            <span className="text-3xl font-black text-neutral-900">
-                              {formatCurrencyWithSymbol(plan.price, country)}
-                            </span>
-                            <span className="text-xs text-neutral-400 font-bold ml-1.5">
-                              / {plan.durationMonths} meses
+                      {/* Top content wrapper */}
+                      <div className="flex-1 flex flex-col">
+                        {/* Decorative Badge: in-flow tag at the very top */}
+                        {plan.highlightBadge && (
+                          <div className="mb-3">
+                            <span className={`inline-flex items-center text-[10px] sm:text-xs font-black uppercase tracking-wider px-3 py-1 rounded-full shadow-xs ${plan.highlightBadgeClass || 'bg-[#F97316] text-white'}`}>
+                              <Sparkles className="w-3 h-3 mr-1.5 shrink-0" />
+                              {plan.highlightBadge}
                             </span>
                           </div>
+                        )}
+
+                        {/* 1. Nome do plano */}
+                        <h3 className="text-xl sm:text-2xl font-black text-neutral-900 tracking-tight leading-tight">
+                          {plan.name}
+                        </h3>
+
+                        {/* 2. Duração e número de dias */}
+                        <div className="mt-2 flex items-center">
+                          <span className="inline-flex items-center px-2.5 py-1 bg-orange-50 text-[#EA580C] border border-orange-200/60 rounded-lg font-bold text-xs">
+                            <Clock className="w-3.5 h-3.5 mr-1.5 shrink-0" />
+                            {durationText}
+                          </span>
                         </div>
 
-                        <ul className="space-y-2 text-xs text-neutral-600">
-                          {plan.features.map((feat, idx) => (
-                            <li key={idx} className="flex items-center space-x-2">
-                              <CheckCircle className="w-4 h-4 text-[#F97316] shrink-0" />
-                              <span>{feat}</span>
-                            </li>
-                          ))}
-                        </ul>
+                        {/* 3. Preço total, com a moeda correta */}
+                        <div className="mt-4 pt-3.5 border-t border-neutral-100 flex flex-wrap items-baseline gap-2">
+                          <span className="text-3xl sm:text-4xl font-black text-neutral-900 tracking-tight">
+                            {formatCurrencyWithSymbol(plan.price, country)}
+                          </span>
+                          <span className="text-xs sm:text-sm text-neutral-500 font-semibold">
+                            preço total ({plan.durationMonths} {plan.durationMonths === 1 ? 'mês' : 'meses'})
+                          </span>
+                        </div>
+
+                        {/* 4. Descrição curta */}
+                        <p className="mt-3 text-xs sm:text-sm text-neutral-600 leading-relaxed font-normal">
+                          {plan.description}
+                        </p>
+
+                        {/* 5. Lista completa das vantagens incluídas */}
+                        <div className="mt-5 pt-4 border-t border-neutral-100 flex-1">
+                          <span className="text-[10px] font-black uppercase tracking-wider text-neutral-400 block mb-3">
+                            Vantagens Incluídas:
+                          </span>
+                          <ul className="space-y-3 text-xs sm:text-sm text-neutral-700">
+                            {plan.features.map((feat, idx) => (
+                              <li key={idx} className="flex items-start space-x-2.5">
+                                <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                                <span className="break-words font-medium leading-relaxed">{feat}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
                       </div>
-                      <div className={`mt-6 w-full py-3 ${btnClass} rounded-xl text-center text-xs font-black uppercase tracking-wider transition-all`}>
-                        {user.subscriptionPlan === plan.id ? 'Continuar com este plano' : 'Escolher este plano'}
+
+                      {/* 6. Botão “ESCOLHER ESTE PLANO” */}
+                      <div className="mt-6 pt-4 border-t border-neutral-100 shrink-0">
+                        <button
+                          type="button"
+                          id={`checkout-plan-${plan.id}-button`}
+                          onClick={() => handleSelectPlan(plan.id)}
+                          className={`w-full py-3.5 px-4 rounded-xl text-center text-xs sm:text-sm font-black uppercase tracking-wider transition-all cursor-pointer shadow-sm active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-offset-2 flex items-center justify-center space-x-2 ${
+                            isHighlighted
+                              ? 'bg-[#F97316] hover:bg-[#EA580C] text-white shadow-orange-500/20 shadow-md focus:ring-[#F97316]'
+                              : 'bg-neutral-900 hover:bg-neutral-800 text-white focus:ring-neutral-900'
+                          }`}
+                        >
+                          <span>
+                            {user.subscriptionPlan === plan.id ? 'Continuar com este plano' : 'Escolher este plano'}
+                          </span>
+                          <ChevronRight className="w-4 h-4 shrink-0 stroke-[2.5]" />
+                        </button>
                       </div>
-                    </Button>
+                    </div>
                   );
                 })}
               </div>
 
               {/* LILAS PREVIEW BANNER IN CHECKOUT */}
-              <div className="p-4 bg-gradient-to-r from-purple-50 via-indigo-50 to-purple-50 border border-purple-200/80 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-purple-900 max-w-3xl mx-auto shadow-xs">
+              <div className="p-4 bg-gradient-to-r from-purple-50 via-indigo-50 to-purple-50 border border-purple-200/80 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-purple-900 max-w-4xl mx-auto shadow-xs">
                 <div className="flex items-center space-x-3">
                   <div className="p-2 bg-purple-100 text-purple-600 rounded-xl shrink-0">
                     <Sparkles className="w-5 h-5" />
