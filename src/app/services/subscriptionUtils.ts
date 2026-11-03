@@ -1,3 +1,4 @@
+import { temporaryAccess } from '../lib/manualPayment';
 import { doc } from '@/app/shims/firestore';
 import { db, getDocWithTimeout } from '../firebase';
 import { calculatePlanExpiryDate, calculateRenewalExpiry, isAdmin } from './subscriptionService';
@@ -419,6 +420,11 @@ export const getSubscriptionDetails = (user: any) => {
     };
   }
 
+  if (temporaryAccess(user)) return {
+    isActive: true, normalizedPlan: normalizePlan(user.temporaryPlan),
+    expiresDate: new Date(user.temporaryAccessExpiresAt), reason: 'temporary_review'
+  };
+
   const explicitStatus = String(user.subscriptionStatus || '').trim().toLowerCase();
   const isExplicitlyCancelled = 
     explicitStatus === 'cancelled' || 
@@ -521,12 +527,12 @@ export interface UserStatusInfo {
 }
 
 export function getUserAccountState(user: any, receiptsList: any[] = []): UserStatusInfo {
-  const expiresDate = parseSubscriptionDate(user?.subscriptionExpiresAt);
+  const expiresDate = temporaryAccess(user) ? new Date(user.temporaryAccessExpiresAt) : parseSubscriptionDate(user?.subscriptionExpiresAt);
   const startedDate = parseSubscriptionDate(user?.subscriptionStartedAt);
   const subDetails = getSubscriptionDetails(user);
   
   // Format nice plan name
-  const planDefinition = getPlanDetails(user?.subscriptionPlan);
+  const planDefinition = getPlanDetails(temporaryAccess(user) ? user.temporaryPlan : user?.subscriptionPlan);
   let planName = planDefinition.name;
   if (user?.usedTestCode && planName === 'Sem Plano Ativo') {
     planName = 'Plano de Teste (7 dias)';
@@ -557,6 +563,12 @@ export function getUserAccountState(user: any, receiptsList: any[] = []): UserSt
       startedDate: startedDate || new Date()
     };
   }
+
+  if (subDetails.reason === 'temporary_review') return {
+    state: 'pagamento_em_analise', simpleStatus: 'IN_REVIEW', label: 'Acesso temporário • Aprovação manual pendente',
+    shortLabel: 'Temporário (24h)', badgeClass: 'bg-muted text-foreground border-border',
+    planName, expiresDate, startedDate: null,
+  };
 
   // 1b. Cancelled subscription (Only if explicitly cancelled by administrator)
   const explicitStatus = String(user?.subscriptionStatus || '').trim().toLowerCase();
@@ -639,8 +651,8 @@ export function getUserAccountState(user: any, receiptsList: any[] = []): UserSt
   // Check if there is a receipt uploaded that is pending analysis (manual or IA)
   const pendingReceiptWithProof = userReceipts.find(r => {
     const status = String(r.status || '').toLowerCase();
-    const isPendingStatus = ['pending', 'pending_payment', 'manual_review', 'em_analise', 'review'].includes(status);
-    const hasProof = !!(r.receiptUrl || r.imageUrl || r.receiptImage || r.proofUrl || r.receiptData);
+    const isPendingStatus = ['pending', 'pending_review', 'pending_payment', 'manual_review', 'em_analise', 'review'].includes(status);
+    const hasProof = !!(r.receiptUrl || r.imageUrl || r.receiptImage || r.proofUrl || r.receiptData || r.fileData || r.textContent);
     return isPendingStatus && hasProof;
   });
 

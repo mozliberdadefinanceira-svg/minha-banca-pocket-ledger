@@ -1,3 +1,4 @@
+import { temporaryAccess } from './lib/manualPayment';
 import { generateShopBasedPartnerCode, getGuaranteedPartnerCode } from './services/partnerService';
 import { normalizeShopNameForCode } from './lib/stringUtils';
 import { initializeApp } from '@/app/shims/app';
@@ -529,6 +530,7 @@ export function resolveStrongerSubscription(
 
 export function isUserSubscriptionActive(user: any): boolean {
   if (!user) return false;
+  if (temporaryAccess(user)) return true;
   
   // 1. Admin check: Admins are always active
   if (isAdmin(user)) {

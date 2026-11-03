@@ -128,8 +128,8 @@ export function mergeUserDataSafely(
     ? (existing.lastCancelledAt ? new Date(existing.lastCancelledAt).getTime() : 0)
     : 0;
 
-  const incomingActivationTimeMs = (incoming.subscriptionStartedAt || incoming.subscriptionActivatedAt)
-    ? new Date(incoming.subscriptionStartedAt || incoming.subscriptionActivatedAt).getTime()
+  const incomingActivationTimeMs = (incoming.temporaryAccessStartedAt || incoming.subscriptionStartedAt || incoming.subscriptionActivatedAt)
+    ? new Date(incoming.temporaryAccessStartedAt || incoming.subscriptionStartedAt || incoming.subscriptionActivatedAt).getTime()
     : 0;
 
   const isGenuineNewActivation = isExistingCancelled && incomingActivationTimeMs > cancelTimeMs && cancelTimeMs > 0;
@@ -138,7 +138,7 @@ export function mergeUserDataSafely(
   let subscriptionStatus = incoming.subscriptionStatus !== undefined ? incoming.subscriptionStatus : existing.subscriptionStatus;
   let subscriptionExpiresAt = incoming.subscriptionExpiresAt !== undefined ? incoming.subscriptionExpiresAt : existing.subscriptionExpiresAt;
   let subscriptionStartedAt = incoming.subscriptionStartedAt !== undefined ? incoming.subscriptionStartedAt : existing.subscriptionStartedAt;
-  let isCancelled = Boolean(incoming.isCancelled || existing.isCancelled);
+  let isCancelled = incoming.isCancelled !== undefined ? Boolean(incoming.isCancelled) : Boolean(existing.isCancelled);
 
   if (isTargetAdmin) {
     subscriptionPlan = 'bianual';
