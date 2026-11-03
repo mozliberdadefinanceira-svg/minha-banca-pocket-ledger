@@ -1155,6 +1155,9 @@ export async function fetchPartnerData(
           commissionEligible: true,
           paymentCurrency: defaultRefCurr,
           status: dData.status || 'conta_criada',
+          paymentReviewStatus: dData.paymentReviewStatus,
+          rejectionReason: dData.rejectionReason,
+          pendingReceiptId: dData.pendingReceiptId,
           createdAt: dData.createdAt || dData.accountCreatedAt || new Date().toISOString(),
           firstSubscriptionPaid: Boolean(dData.firstSubscriptionPaid),
           firstSubscriptionDate: dData.firstSubscriptionDate,
@@ -1203,6 +1206,9 @@ export async function fetchPartnerData(
                 commissionEligible: true,
                 paymentCurrency: defaultRefCurr,
                 status: dData.status || 'conta_criada',
+          paymentReviewStatus: dData.paymentReviewStatus,
+          rejectionReason: dData.rejectionReason,
+          pendingReceiptId: dData.pendingReceiptId,
                 createdAt: dData.createdAt || dData.accountCreatedAt || new Date().toISOString(),
                 firstSubscriptionPaid: Boolean(dData.firstSubscriptionPaid),
                 firstSubscriptionDate: dData.firstSubscriptionDate,
@@ -1442,6 +1448,11 @@ export async function processPartnerRewardForPayment(params: {
   if (!referredUid || !paymentId || !Number.isFinite(paymentAmount) || paymentAmount <= 0) {
     return { processed: false, reason: 'Invalid payment parameters' };
   }
+
+  // New receipts are reviewed atomically by the server; never generate a reward at submission.
+  const receiptSnap = await getDocWithTimeout(doc(db, 'receipts', paymentId), 4000);
+  if (receiptSnap?.exists() && receiptSnap.data()?.status !== 'confirmed') return { processed: false, reason: 'Awaiting manual approval' };
+  if (receiptSnap?.exists() && receiptSnap.data()?.approvedAt) return { processed: false, reason: 'Reward handled by manual review' };
 
   try {
     const customerSnap = await getDocWithTimeout(doc(db, 'users', referredUid), 4000);

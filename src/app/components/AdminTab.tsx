@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { useState, useEffect, useMemo } from 'react';
 import { 
   Users, 
@@ -73,7 +74,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
     switch (status) {
       case 'pending_payment': return <span className="inline-flex items-center justify-center space-x-1 bg-neutral-100 text-neutral-600 px-2 py-1 rounded text-[9px] font-bold border border-neutral-200 text-center leading-tight"><span>Aguardando Envio</span></span>;
       case 'pending': return <span className="inline-flex items-center justify-center space-x-1 bg-amber-50 text-amber-700 px-2 py-1 rounded text-[9px] font-bold border border-amber-100 text-center leading-tight"><span>Pendente (Manual)</span></span>;
-      case 'pending_review': return <span className="inline-flex items-center justify-center space-x-1 bg-amber-50 text-amber-700 px-2 py-1 rounded text-[9px] font-bold border border-amber-100 text-center leading-tight"><span>Revisão Manual</span></span>;
+      case 'pending_review': return <span className="inline-flex items-center justify-center bg-primary text-primary-foreground px-3 py-2 rounded text-xs font-black border border-primary text-center"><span>PENDENTE • Revisão Manual</span></span>;
       case 'approved_ia': return <span className="inline-flex items-center justify-center space-x-1 bg-green-50 text-green-700 px-2 py-1 rounded text-[9px] font-bold border border-green-100 text-center leading-tight"><span>Aprovado (IA)</span></span>;
       case 'rejected_ia': return <span className="inline-flex items-center justify-center space-x-1 bg-red-50 text-red-700 px-2 py-1 rounded text-[9px] font-bold border border-red-100 text-center leading-tight"><span>Rejeitado (IA)</span></span>;
       case 'error': return <span className="inline-flex items-center justify-center space-x-1 bg-rose-50 text-rose-700 px-2 py-1 rounded text-[9px] font-bold border border-rose-200 text-center leading-tight"><span>Erro na Análise</span></span>;
@@ -676,7 +677,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
   };
 
   const markAllReceiptsAsViewed = async () => {
-    const unviewed = receipts.filter(r => (r.status === 'pending' || r.status === 'pending_payment') && !r.adminViewed && r.id);
+    const unviewed = receipts.filter(r => (r.status === 'pending_review' || r.status === 'pending' || r.status === 'pending_payment') && !r.adminViewed && r.id);
     if (unviewed.length === 0) return;
     try {
       await Promise.all(unviewed.map(async (r) => {
@@ -704,7 +705,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
   }, [users]);
 
   const unviewedReceiptsCount = useMemo(() => {
-    return receipts.filter(r => r.type !== 'lilas_purchase' && (r.status === 'pending' || r.status === 'pending_payment') && !r.adminViewed).length;
+    return receipts.filter(r => r.type !== 'lilas_purchase' && (r.status === 'pending_review' || r.status === 'pending' || r.status === 'pending_payment') && !r.adminViewed).length;
   }, [receipts]);
 
   const pendingSalesUsersCount = useMemo(() => {
@@ -1010,7 +1011,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
       groups[key].receipts.push(r);
       
       // Count pending (including 'pending' and 'pending_payment')
-      if (r.status === 'pending' || r.status === 'pending_payment') {
+      if (r.status === 'pending_review' || r.status === 'pending' || r.status === 'pending_payment') {
         groups[key].pendingCount++;
         if (!r.adminViewed) {
           groups[key].hasUnviewedPending = true;
@@ -1032,14 +1033,14 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
     if (receiptFilter !== 'all') {
       list = list.filter(g => g.receipts.some(r => {
         if (receiptFilter === 'pending') {
-          return r.status === 'pending' || r.status === 'pending_payment' || r.status === 'pending_review';
+          return r.status === 'pending_review' || r.status === 'pending' || r.status === 'pending_payment' || r.status === 'pending_review';
         }
         return r.status === receiptFilter;
       }));
     }
 
     // Sort by latest receipt timestamp descending
-    list.sort((a, b) => new Date(b.latestReceipt.timestamp).getTime() - new Date(a.latestReceipt.timestamp).getTime());
+    list.sort((a, b) => (Number(b.pendingCount > 0) - Number(a.pendingCount > 0)) || new Date(b.latestReceipt.timestamp).getTime() - new Date(a.latestReceipt.timestamp).getTime());
 
     return list;
   }, [receipts, users, receiptFilter]);
@@ -1217,7 +1218,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
 
   useEffect(() => {
     if (subTab === 'audits' && receipts.length > 0) {
-      const unviewedCount = receipts.filter(r => (r.status === 'pending' || r.status === 'pending_payment') && !r.adminViewed).length;
+      const unviewedCount = receipts.filter(r => (r.status === 'pending_review' || r.status === 'pending' || r.status === 'pending_payment') && !r.adminViewed).length;
       if (unviewedCount > 0) {
         const timer = setTimeout(() => {
           markAllReceiptsAsViewed();
@@ -1555,7 +1556,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
       });
 
       // Find any pending receipts for this user and approve them
-      const pendingReceipts = receipts.filter(r => r.userId === targetUserUid && (r.status === 'pending' || r.status === 'pending_payment'));
+      const pendingReceipts = receipts.filter(r => r.userId === targetUserUid && (r.status === 'pending_review' || r.status === 'pending' || r.status === 'pending_payment'));
       pendingReceipts.forEach(r => {
         batch.update(doc(firestoreDb, "receipts", r.id), {
           status: "confirmed",
@@ -1713,7 +1714,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
       });
 
       // Find any pending receipts for this user and mark confirmed
-      const pendingReceipts = receipts.filter(r => r.userId === targetUid && (r.status === 'pending' || r.status === 'pending_payment'));
+      const pendingReceipts = receipts.filter(r => r.userId === targetUid && (r.status === 'pending_review' || r.status === 'pending' || r.status === 'pending_payment'));
       pendingReceipts.forEach(r => {
         batch.update(doc(firestoreDb, "receipts", r.id), {
           status: "confirmed",
@@ -1843,73 +1844,22 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
         return;
       }
 
-      const targetUser2 = users.find(u => u.firebaseUid === receipt.userId);
-      const { newExpiryDate, isRenewal } = calculateRenewalExpiry(
-        targetUser2?.subscriptionExpiresAt,
-        receipt.planId || 'trimestral'
-      );
-      const expiresAtISO = newExpiryDate.toISOString();
-      const startedAtISO = isRenewal && targetUser2?.subscriptionStartedAt ? targetUser2.subscriptionStartedAt : (receipt.timestamp || new Date().toISOString());
-
-      const batch = writeBatch(firestoreDb);
-      const userRef = doc(firestoreDb, "users", receipt.userId);
-      
-      batch.update(userRef, {
-        subscriptionPlan: receipt.planId || 'trimestral',
-        subscriptionStatus: receipt.planId === "teste" ? "trial" : "active",
-        subscriptionExpiresAt: expiresAtISO,
-        subscriptionStartedAt: startedAtISO,
-        blocked: false,
-        blockedReason: null,
-        blockedAt: null,
-        usedTestCode: receipt.planId === "teste" ? true : (targetUser2?.usedTestCode || false),
-        updatedAt: Date.now()
+      if (!auth.currentUser) throw new Error('Sessão inválida');
+      const token = await auth.currentUser.getIdToken();
+      const response = await fetch('/api/admin/review-receipt', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ receiptId: receipt.id, action: 'approve' }),
       });
-
-      const existingTimeline = Array.isArray(receipt.timeline) ? receipt.timeline : [];
-      
-      batch.update(doc(firestoreDb, "receipts", receipt.id), {
-        status: "confirmed",
-        timeline: [
-          ...existingTimeline,
-          {
-            timestamp: new Date().toISOString(),
-            action: isRenewal ? "renovacao_confirmada" : "confirmacao_manual",
-            message: isRenewal 
-              ? `Renovação confirmada e período estendido pelo administrador até ${newExpiryDate.toLocaleDateString('pt-PT')}.` 
-              : `Pagamento confirmado e assinatura ativada pelo administrador até ${newExpiryDate.toLocaleDateString('pt-PT')}.`,
-            actor: "admin"
-          }
-        ],
-        updatedAt: Date.now()
-      });
-
-      await batch.commit();
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Não foi possível aprovar.');
+      setUsers(prev => prev.map(u => u.firebaseUid === receipt.userId ? { ...u, ...result.user } : u));
+      setReceipts(prev => prev.map(r => r.id === receipt.id ? { ...r, status: 'confirmed', approvedAt: new Date().toISOString() } : r));
       setSelectedReceipt(null);
-      triggerProcessing('Comprovante validado e assinatura ativa!', 2000, 'success');
-      logAdminAction("Pagamento confirmado", receipt.userName || "Cliente", receipt.userId || "", `Pagamento do plano ${receipt.planId ? receipt.planId.toUpperCase() : "N/D"} aprovado.`);
+      triggerProcessing('Pagamento aprovado. O período contratado começa agora.', 3000, 'success');
 
-      // Process partner reward for this approved payment (idempotent and adheres to 1st referral 50% / subsequent 20% rule)
-      try {
-        if (receipt.userId && receipt.planId !== 'teste') {
-          const expectedPaymentAmount = Number(receipt.amount || receipt.expectedAmount || 0);
-          if (expectedPaymentAmount > 0) {
-            processPartnerRewardForPayment({
-              referredUid: receipt.userId,
-              paymentId: receipt.transactionId || receipt.id,
-              paymentAmount: expectedPaymentAmount,
-              planId: receipt.planId || 'trimestral',
-              planName: receipt.planName || receipt.planId || 'Plano',
-              currency: receipt.currency || (receipt.userCountry === 'BR' ? 'R$' : 'MT')
-            }).catch(pErr => console.warn('[Admin] Partner reward processing notice:', pErr));
-          }
-        }
-      } catch (rewardErr) {
-        console.warn('[Admin] Failed to trigger partner reward on receipt approval:', rewardErr);
-      }
     } catch (err) {
       console.error("Error approving receipt:", err);
-      alert("Ocorreu um erro ao aprovar o pagamento.");
+      alert(err instanceof Error ? err.message : "Ocorreu um erro ao aprovar o pagamento.");
     } finally {
       setAuditLoading(false);
     }
@@ -1918,7 +1868,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
   const handleRejectReceipt = async (receipt: any) => {
     setAuditLoading(true);
     try {
-      const tempReason = rejectionReason.trim() || "Comprovante não aprovado ou inválido.";
+      const tempReason = rejectionReason.trim();
       const nowISO = new Date().toISOString();
       const expiredISO = new Date(Date.now() - 1000).toISOString();
       const adminIdentifier = auth.currentUser?.email || auth.currentUser?.phoneNumber || auth.currentUser?.uid || 'Administrador';
@@ -1931,183 +1881,23 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
         return;
       }
 
-      const batch = writeBatch(firestoreDb);
-
-      // 1. Update the receipt document with cancellation/rejection details
-      const existingTimeline = Array.isArray(receipt.timeline) ? receipt.timeline : [];
-      const receiptRef = doc(firestoreDb, "receipts", receipt.id);
-      batch.update(receiptRef, {
-        status: "cancelled", // Canonical cancelled status for rejection
-        rejectionReason: tempReason,
-        cancellationReason: tempReason,
-        cancelledAt: nowISO,
-        cancelledBy: adminIdentifier,
-        timeline: [
-          ...existingTimeline,
-          {
-            timestamp: nowISO,
-            action: "rejeicao_manual",
-            message: "Pagamento e assinatura cancelados pelo administrador. Motivo: " + tempReason,
-            actor: adminIdentifier
-          }
-        ],
-        adminNotes: adminNotesTemp || '',
-        updatedAt: Date.now()
+      if (!rejectionReason.trim()) throw new Error('Informe o motivo da rejeição.');
+      if (!auth.currentUser) throw new Error('Sessão inválida');
+      const token = await auth.currentUser.getIdToken();
+      const response = await fetch('/api/admin/review-receipt', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ receiptId: receipt.id, action: 'reject', reason: rejectionReason.trim() }),
       });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Não foi possível rejeitar.');
+      setUsers(prev => prev.map(u => u.firebaseUid === receipt.userId ? { ...u, ...result.user } : u));
+      setReceipts(prev => prev.map(r => r.id === receipt.id ? { ...r, status: 'cancelled', rejectionReason: tempReason } : r));
+      setSelectedReceipt(null); setShowRejectDialog(false); setRejectionReason('');
+      triggerProcessing('Pagamento rejeitado. Cliente e parceiro notificados; dados preservados.', 3000, 'success');
 
-      // 2. Revoke subscription on user document: users/{receipt.userId}
-      const targetUserId = receipt.userId ? String(receipt.userId) : '';
-      const userPhone = receipt.userPhone ? String(receipt.userPhone) : '';
-      const adminUid = auth.currentUser?.uid || '';
-      const isTargetAdmin = Boolean(adminUid && targetUserId === adminUid);
-
-      // Never allow an administrative receipt or malformed target to revoke the admin account.
-      if (!targetUserId || isTargetAdmin) {
-        throw new Error('Não é permitido cancelar a assinatura da conta administrativa.');
-      }
-
-      if (targetUserId) {
-        const userRef = doc(firestoreDb, "users", targetUserId);
-        batch.update(userRef, {
-          subscriptionPlan: "none",
-          subscriptionStatus: "cancelled",
-          subscriptionExpiresAt: expiredISO,
-          lastCancellationReason: tempReason,
-          lastCancelledAt: nowISO,
-          lastCancelledByAdmin: adminIdentifier,
-          isCancelled: true,
-          updatedAt: Date.now()
-        });
-      }
-
-      // Also update phone-keyed user doc if distinct
-      if (userPhone && userPhone !== targetUserId) {
-        try {
-          const phoneUserRef = doc(firestoreDb, "users", userPhone);
-          const pSnap = await getDocWithTimeout(phoneUserRef, 2000);
-          if (pSnap && pSnap.exists()) {
-            batch.update(phoneUserRef, {
-              subscriptionPlan: "none",
-              subscriptionStatus: "cancelled",
-              subscriptionExpiresAt: expiredISO,
-              lastCancellationReason: tempReason,
-              lastCancelledAt: nowISO,
-              lastCancelledByAdmin: adminIdentifier,
-              isCancelled: true,
-              updatedAt: Date.now()
-            });
-          }
-        } catch (e) {}
-      }
-
-      // 3. Update all bancas owned by this user so members inherit revocation in real time
-      if (targetUserId) {
-        try {
-          const bancasSnap = await getDocsWithTimeout(query(collection(firestoreDb, 'bancas'), where('ownerUid', '==', targetUserId)), 3500);
-          if (bancasSnap && !bancasSnap.empty) {
-            bancasSnap.forEach((bDoc: any) => {
-              batch.update(bDoc.ref, {
-                ownerHasActivePlan: false,
-                ownerSubscriptionStatus: 'cancelled',
-                ownerSubscriptionPlan: 'none',
-                ownerSubscriptionExpiresAt: expiredISO,
-                lastCancellationReason: tempReason,
-                lastCancelledAt: nowISO,
-                updatedAt: Date.now()
-              });
-            });
-          }
-        } catch (e) {}
-      }
-
-      await batch.commit();
-
-      // 4. Reverse partner rewards linked to this payment/subscription
-      try {
-        await reversePartnerRewardForPayment({
-          referredUid: targetUserId,
-          paymentId: receipt.transactionId || receipt.id,
-          reason: tempReason,
-          adminIdentifier
-        });
-      } catch (revErr) {
-        console.warn("Could not reverse partner reward on receipt rejection:", revErr);
-      }
-
-      // 5. Notify backend API endpoint for server-side persistence and backup file synchronization
-      auth.currentUser?.getIdToken().then((adminToken) => {
-        fetch('/api/admin/cancel-subscription', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(adminToken ? { 'Authorization': `Bearer ${adminToken}` } : {})
-          },
-          body: JSON.stringify({
-            uid: targetUserId,
-            phone: userPhone,
-            allDocIds: [targetUserId, userPhone].filter(Boolean),
-            reason: tempReason
-          })
-        }).catch(apiErr => console.warn('Backend cancel-subscription sync non-fatal:', apiErr));
-      }).catch(() => {});
-
-      // 6. Notify the customer politely with stable ID
-      try {
-        const notifId = getStableNotificationId('sub_cancelled', receipt.id);
-        await createOrUpdateSystemNotification({
-          id: notifId,
-          targetUserUid: targetUserId,
-          title: '⚠️ Assinatura Cancelada / Pagamento Recusado',
-          body: `A sua assinatura foi cancelada porque o comprovante foi recusado: ${tempReason}. Aceda às configurações para renovar ou fale com o suporte.`,
-          type: 'subscription_cancelled',
-          category: 'sistema',
-          tag: notifId,
-          receiptId: receipt.id,
-          actionTab: 'configuracoes'
-        });
-      } catch (notifErr) {
-        console.warn("Could not send rejection notification:", notifErr);
-      }
-
-      // 7. Update local state in AdminTab
-      setUsers(prev => prev.map(u => {
-        if (u.firebaseUid === targetUserId || String(u.id) === String(targetUserId) || (userPhone && u.phone === userPhone)) {
-          return {
-            ...u,
-            subscriptionPlan: 'none',
-            subscriptionStatus: 'cancelled',
-            subscriptionExpiresAt: expiredISO,
-            lastCancellationReason: tempReason,
-            lastCancelledAt: nowISO,
-            lastCancelledByAdmin: adminIdentifier,
-            isCancelled: true
-          };
-        }
-        return u;
-      }));
-
-      setReceipts(prev => prev.map(r => {
-        if (r.id === receipt.id) {
-          return {
-            ...r,
-            status: 'cancelled',
-            rejectionReason: tempReason,
-            cancellationReason: tempReason,
-            cancelledAt: nowISO,
-            cancelledBy: adminIdentifier
-          };
-        }
-        return r;
-      }));
-
-      setSelectedReceipt(null);
-      setShowRejectDialog(false);
-      setRejectionReason('');
-      triggerProcessing('Comprovante rejeitado e plano cancelado com sucesso.', 2500, 'success');
-      logAdminAction("Pagamento recusado", receipt.userName || "Cliente", receipt.userId || "", `Pagamento e plano cancelados. Motivo: ${tempReason}`);
     } catch (err) {
       console.error("Error rejecting receipt:", err);
-      triggerProcessing('Erro ao rejeitar comprovante.', 3000, 'error');
+      triggerProcessing(err instanceof Error ? err.message : 'Erro ao rejeitar comprovante.', 3000, 'error');
     } finally {
       setAuditLoading(false);
     }
@@ -2389,12 +2179,12 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
             )}
           </h2>
           <p className="text-xs text-neutral-400 mt-1">
-            Gestão completa de utilizadores, subscrições de planos, códigos promocionais de teste e verificação inteligente de comprovantes.
+            Gestão completa de utilizadores, subscrições de planos, códigos promocionais de teste e revisão manual de comprovativos.
           </p>
         </div>
         
         {subTab === 'users' && (
-          <button 
+          <Button 
             onClick={loadUsers} 
             disabled={loading}
             className="px-4 py-2 bg-[#F97316] hover:bg-[#EA580C] disabled:opacity-50 text-white rounded-xl text-xs font-black tracking-wider uppercase transition-all shadow-md shadow-orange-500/10 flex items-center space-x-2 cursor-pointer"
@@ -2403,13 +2193,13 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
               <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
             ) : null}
             <span>Sincronizar Lista</span>
-          </button>
+          </Button>
         )}
       </div>
 
       {/* SUBTAB BAR */}
       <div className="flex bg-orange-50/60 p-1.5 rounded-xl border border-orange-200/80 mb-6 shrink-0 overflow-x-auto whitespace-nowrap scrollbar-hide shadow-2xs space-x-1.5">
-        <button
+        <Button
           onClick={() => setSubTab('users')}
           className={`px-4 py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center space-x-2 shrink-0 active:scale-95 ${
             subTab === 'users'
@@ -2431,8 +2221,8 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
               {pendingSalesUsersCount} vendas
             </span>
           )}
-        </button>
-        <button
+        </Button>
+        <Button
           onClick={() => setSubTab('checkout')}
           className={`px-4 py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center space-x-2 shrink-0 active:scale-95 ${
             subTab === 'checkout'
@@ -2442,8 +2232,8 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
         >
           <Settings2 className="w-4 h-4" />
           <span>Checkout</span>
-        </button>
-        <button
+        </Button>
+        <Button
           onClick={() => setSubTab('audits')}
           className={`px-4 py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center space-x-2 relative shrink-0 active:scale-95 ${
             subTab === 'audits'
@@ -2460,8 +2250,8 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
              )}
           </div>
           <span>Auditoria</span>
-        </button>
-        <button
+        </Button>
+        <Button
           onClick={() => setSubTab('preActivations')}
           className={`px-4 py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center space-x-2 shrink-0 active:scale-95 ${
             subTab === 'preActivations'
@@ -2471,8 +2261,8 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
         >
           <Sparkles className={`w-4 h-4 ${subTab === 'preActivations' ? 'animate-pulse text-white' : 'text-[#F97316]'}`} />
           <span>Pré-Ativação</span>
-        </button>
-        <button
+        </Button>
+        <Button
           onClick={() => setSubTab('system')}
           className={`px-4 py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center space-x-2 shrink-0 active:scale-95 ${
             subTab === 'system'
@@ -2482,8 +2272,8 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
         >
           <Info className="w-4 h-4" />
           <span>Sistema</span>
-        </button>
-        <button
+        </Button>
+        <Button
           onClick={() => setSubTab('lilas')}
           className={`px-4 py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center space-x-2 shrink-0 active:scale-95 ${
             subTab === 'lilas'
@@ -2493,8 +2283,8 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
         >
           <Coins className={`w-4 h-4 ${subTab === 'lilas' ? 'text-yellow-300 animate-pulse' : 'text-purple-600'}`} />
           <span>Gestão de Lilas</span>
-        </button>
-        <button
+        </Button>
+        <Button
           onClick={() => setSubTab('syncLogs')}
           className={`px-4 py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center space-x-2 shrink-0 active:scale-95 ${
             subTab === 'syncLogs'
@@ -2504,7 +2294,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
         >
           <Activity className={`w-4 h-4 ${subTab === 'syncLogs' ? 'text-white animate-pulse' : 'text-emerald-600'}`} />
           <span>Logs</span>
-        </button>
+        </Button>
       </div>
 
       {subTab === 'checkout' && <CheckoutSettingsTab />}
@@ -2658,20 +2448,20 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <button
+              <Button
                 onClick={handleCopyDemoLink}
                 className="flex-grow sm:flex-grow-0 px-4 py-2.5 border border-neutral-200 hover:bg-neutral-50 active:scale-95 text-neutral-700 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center justify-center space-x-1.5 cursor-pointer"
               >
                 {copiedDemoLink ? <Check className="w-3.5 h-3.5 text-green-500" /> : <Copy className="w-3.5 h-3.5" />}
                 <span>{copiedDemoLink ? 'Copiado!' : 'Copiar Link'}</span>
-              </button>
-              <button
+              </Button>
+              <Button
                 onClick={handleShareDemoLink}
                 className="flex-grow sm:flex-grow-0 px-4 py-2.5 bg-[#F97316] hover:bg-[#EA580C] active:scale-95 text-white rounded-xl text-xs font-black uppercase tracking-wider transition-all shadow-md shadow-orange-500/10 flex items-center justify-center space-x-1.5 cursor-pointer"
               >
                 <Share2 className="w-3.5 h-3.5" />
                 <span>Partilhar</span>
-              </button>
+              </Button>
             </div>
           </div>
 
@@ -2762,7 +2552,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
               </div>
 
               <div className="flex gap-2">
-                <button
+                <Button
                   onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
                   className={`px-4 py-3 border text-xs font-bold rounded-xl flex items-center space-x-1.5 transition-all cursor-pointer ${
                     showAdvancedFilters 
@@ -2773,7 +2563,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                   <SlidersHorizontal className="w-3.5 h-3.5" />
                   <span>Filtros e Ordenação Avançada</span>
                   <ChevronDown className={`w-3 h-3 transition-transform ${showAdvancedFilters ? 'rotate-180' : ''}`} />
-                </button>
+                </Button>
               </div>
             </div>
 
@@ -2851,18 +2641,18 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
             )}
             
             <div className="flex items-center gap-2 overflow-x-auto pb-1.5 max-w-full" id="admin-tab-filter-container">
-                <button onClick={() => setFilter('all')} className={`px-4 py-2 text-[11px] font-black uppercase tracking-wider rounded-full transition-all cursor-pointer whitespace-nowrap shrink-0 ${filter === 'all' ? 'bg-neutral-900 text-white shadow-md' : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-600'}`}>Todas ({metrics.total})</button>
-                <button onClick={() => setFilter('activity_active')} className={`px-4 py-2 text-[11px] font-black uppercase tracking-wider rounded-full transition-all cursor-pointer whitespace-nowrap shrink-0 ${filter === 'activity_active' ? 'bg-emerald-600 text-white shadow-md' : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200'}`}>🟢 Ativas ({metrics.activeActivityCount})</button>
-                <button onClick={() => setFilter('activity_low')} className={`px-4 py-2 text-[11px] font-black uppercase tracking-wider rounded-full transition-all cursor-pointer whitespace-nowrap shrink-0 ${filter === 'activity_low' ? 'bg-amber-600 text-white shadow-md' : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200'}`}>🟡 Pouca Atividade ({metrics.lowActivityCount})</button>
-                <button onClick={() => setFilter('no_use')} className={`px-4 py-2 text-[11px] font-black uppercase tracking-wider rounded-full transition-all cursor-pointer whitespace-nowrap shrink-0 ${filter === 'no_use' ? 'bg-neutral-700 text-white shadow-md' : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-700 border border-neutral-300'}`}>⚠️ Sem Uso ({metrics.noUseCount})</button>
-                <button onClick={() => setFilter('abandoned')} className={`px-4 py-2 text-[11px] font-black uppercase tracking-wider rounded-full transition-all cursor-pointer whitespace-nowrap shrink-0 ${filter === 'abandoned' ? 'bg-red-800 text-white shadow-md' : 'bg-red-50 hover:bg-red-100 text-red-800 border border-red-200'}`}>👻 Abandonadas ({metrics.abandonedCount})</button>
-                <button onClick={() => setFilter('plano_ativo')} className={`px-4 py-2 text-[11px] font-black uppercase tracking-wider rounded-full transition-all cursor-pointer whitespace-nowrap shrink-0 ${filter === 'plano_ativo' ? 'bg-teal-600 text-white shadow-md' : 'bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200'}`}>Assinatura Ativa ({users.filter(u => getUserAccountState(u, receipts).state === 'plano_ativo').length})</button>
-                <button onClick={() => setFilter('plano_teste')} className={`px-4 py-2 text-[11px] font-black uppercase tracking-wider rounded-full transition-all cursor-pointer whitespace-nowrap shrink-0 ${filter === 'plano_teste' ? 'bg-violet-600 text-white shadow-md' : 'bg-violet-50 hover:bg-violet-100 text-violet-800 border border-violet-200'}`}>🟣 Teste ({metrics.trialSubCount})</button>
-                <button onClick={() => setFilter('pagamento_em_analise')} className={`px-4 py-2 text-[11px] font-black uppercase tracking-wider rounded-full transition-all cursor-pointer whitespace-nowrap shrink-0 ${filter === 'pagamento_em_analise' ? 'bg-amber-600 text-white shadow-md' : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200'}`}>🟡 Em Análise ({metrics.pendingAnalysisCount})</button>
-                <button onClick={() => setFilter('aguardando_pagamento')} className={`px-4 py-2 text-[11px] font-black uppercase tracking-wider rounded-full transition-all cursor-pointer whitespace-nowrap shrink-0 ${filter === 'aguardando_pagamento' ? 'bg-sky-600 text-white shadow-md' : 'bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200'}`}>🔵 Aguardando ({metrics.awaitingPaymentCount})</button>
-                <button onClick={() => setFilter('novo_utilizador')} className={`px-4 py-2 text-[11px] font-black uppercase tracking-wider rounded-full transition-all cursor-pointer whitespace-nowrap shrink-0 ${filter === 'novo_utilizador' ? 'bg-slate-700 text-white shadow-md' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300'}`}>⚪ Novos ({metrics.newUserCount})</button>
-                <button onClick={() => setFilter('plano_expirado')} className={`px-4 py-2 text-[11px] font-black uppercase tracking-wider rounded-full transition-all cursor-pointer whitespace-nowrap shrink-0 ${filter === 'plano_expirado' ? 'bg-red-600 text-white shadow-md' : 'bg-red-50 hover:bg-red-100 text-red-800 border border-red-200'}`}>🔴 Expiradas ({metrics.expiredSubCount})</button>
-                <button onClick={() => setFilter('blocked')} className={`px-4 py-2 text-[11px] font-black uppercase tracking-wider rounded-full transition-all cursor-pointer whitespace-nowrap shrink-0 ${filter === 'blocked' ? 'bg-rose-900 text-white shadow-md' : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-600'}`}>🔒 Bloqueadas ({metrics.blockedCount})</button>
+                <Button onClick={() => setFilter('all')} className={`px-4 py-2 text-[11px] font-black uppercase tracking-wider rounded-full transition-all cursor-pointer whitespace-nowrap shrink-0 ${filter === 'all' ? 'bg-neutral-900 text-white shadow-md' : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-600'}`}>Todas ({metrics.total})</Button>
+                <Button onClick={() => setFilter('activity_active')} className={`px-4 py-2 text-[11px] font-black uppercase tracking-wider rounded-full transition-all cursor-pointer whitespace-nowrap shrink-0 ${filter === 'activity_active' ? 'bg-emerald-600 text-white shadow-md' : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200'}`}>🟢 Ativas ({metrics.activeActivityCount})</Button>
+                <Button onClick={() => setFilter('activity_low')} className={`px-4 py-2 text-[11px] font-black uppercase tracking-wider rounded-full transition-all cursor-pointer whitespace-nowrap shrink-0 ${filter === 'activity_low' ? 'bg-amber-600 text-white shadow-md' : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200'}`}>🟡 Pouca Atividade ({metrics.lowActivityCount})</Button>
+                <Button onClick={() => setFilter('no_use')} className={`px-4 py-2 text-[11px] font-black uppercase tracking-wider rounded-full transition-all cursor-pointer whitespace-nowrap shrink-0 ${filter === 'no_use' ? 'bg-neutral-700 text-white shadow-md' : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-700 border border-neutral-300'}`}>⚠️ Sem Uso ({metrics.noUseCount})</Button>
+                <Button onClick={() => setFilter('abandoned')} className={`px-4 py-2 text-[11px] font-black uppercase tracking-wider rounded-full transition-all cursor-pointer whitespace-nowrap shrink-0 ${filter === 'abandoned' ? 'bg-red-800 text-white shadow-md' : 'bg-red-50 hover:bg-red-100 text-red-800 border border-red-200'}`}>👻 Abandonadas ({metrics.abandonedCount})</Button>
+                <Button onClick={() => setFilter('plano_ativo')} className={`px-4 py-2 text-[11px] font-black uppercase tracking-wider rounded-full transition-all cursor-pointer whitespace-nowrap shrink-0 ${filter === 'plano_ativo' ? 'bg-teal-600 text-white shadow-md' : 'bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200'}`}>Assinatura Ativa ({users.filter(u => getUserAccountState(u, receipts).state === 'plano_ativo').length})</Button>
+                <Button onClick={() => setFilter('plano_teste')} className={`px-4 py-2 text-[11px] font-black uppercase tracking-wider rounded-full transition-all cursor-pointer whitespace-nowrap shrink-0 ${filter === 'plano_teste' ? 'bg-violet-600 text-white shadow-md' : 'bg-violet-50 hover:bg-violet-100 text-violet-800 border border-violet-200'}`}>🟣 Teste ({metrics.trialSubCount})</Button>
+                <Button onClick={() => setFilter('pagamento_em_analise')} className={`px-4 py-2 text-[11px] font-black uppercase tracking-wider rounded-full transition-all cursor-pointer whitespace-nowrap shrink-0 ${filter === 'pagamento_em_analise' ? 'bg-amber-600 text-white shadow-md' : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200'}`}>🟡 Em Análise ({metrics.pendingAnalysisCount})</Button>
+                <Button onClick={() => setFilter('aguardando_pagamento')} className={`px-4 py-2 text-[11px] font-black uppercase tracking-wider rounded-full transition-all cursor-pointer whitespace-nowrap shrink-0 ${filter === 'aguardando_pagamento' ? 'bg-sky-600 text-white shadow-md' : 'bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200'}`}>🔵 Aguardando ({metrics.awaitingPaymentCount})</Button>
+                <Button onClick={() => setFilter('novo_utilizador')} className={`px-4 py-2 text-[11px] font-black uppercase tracking-wider rounded-full transition-all cursor-pointer whitespace-nowrap shrink-0 ${filter === 'novo_utilizador' ? 'bg-slate-700 text-white shadow-md' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300'}`}>⚪ Novos ({metrics.newUserCount})</Button>
+                <Button onClick={() => setFilter('plano_expirado')} className={`px-4 py-2 text-[11px] font-black uppercase tracking-wider rounded-full transition-all cursor-pointer whitespace-nowrap shrink-0 ${filter === 'plano_expirado' ? 'bg-red-600 text-white shadow-md' : 'bg-red-50 hover:bg-red-100 text-red-800 border border-red-200'}`}>🔴 Expiradas ({metrics.expiredSubCount})</Button>
+                <Button onClick={() => setFilter('blocked')} className={`px-4 py-2 text-[11px] font-black uppercase tracking-wider rounded-full transition-all cursor-pointer whitespace-nowrap shrink-0 ${filter === 'blocked' ? 'bg-rose-900 text-white shadow-md' : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-600'}`}>🔒 Bloqueadas ({metrics.blockedCount})</Button>
             </div>
           </div>
 
@@ -3043,7 +2833,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                           {/* STICKY RIGHT COLUMN: ACTIONS */}
                           <td className="px-5 py-3.5 sticky right-0 z-20 bg-white group-hover:bg-neutral-50/90 transition-all text-right border-l border-neutral-100 shadow-[-2px_0_6px_rgba(0,0,0,0.03)]">
                             <div className="flex items-center justify-end space-x-1.5 flex-wrap gap-y-1">
-                              <button 
+                              <Button 
                                 onClick={() => {
                                   setSelectedUserForDetails(u);
                                   setDetailsTab('id');
@@ -3057,9 +2847,9 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                               >
                                 <Eye className="w-3 h-3" />
                                 <span>Ficha</span>
-                              </button>
+                              </Button>
 
-                              <button
+                              <Button
                                 onClick={() => {
                                   setUserToRenew(u);
                                   const currPlan = (u.subscriptionPlan || '').toLowerCase();
@@ -3076,24 +2866,24 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                               >
                                 <Calendar className="w-3 h-3" />
                                 <span>Renovar</span>
-                              </button>
+                              </Button>
 
                               {u.blocked ? (
-                                <button 
+                                <Button 
                                   onClick={() => handleUnblock(u)}
                                   className="px-2.5 py-1.5 bg-green-50 hover:bg-green-100 text-green-700 border border-green-200 rounded-xl text-[10px] font-black uppercase transition-all cursor-pointer"
                                   title="Desbloquear Conta"
                                 >
                                   Desbloquear
-                                </button>
+                                </Button>
                               ) : (
-                                <button 
+                                <Button 
                                   onClick={() => setUserToBlock(u)}
                                   className="px-2.5 py-1.5 bg-red-50 hover:bg-red-100 text-[#DC2626] border border-red-200 rounded-xl text-[10px] font-black uppercase transition-all cursor-pointer"
                                   title="Bloquear Acesso"
                                 >
                                   Bloquear
-                                </button>
+                                </Button>
                               )}
 
                               {showWhatsAppInactive && (
@@ -3243,7 +3033,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
 
                     {/* Action Bar (Finger friendly) */}
                     <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-neutral-100">
-                      <button
+                      <Button
                         onClick={() => {
                           setSelectedUserForDetails(u);
                           setDetailsTab('id');
@@ -3256,9 +3046,9 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                       >
                         <Eye className="w-3.5 h-3.5" />
                         <span>Ficha</span>
-                      </button>
+                      </Button>
 
-                      <button
+                      <Button
                         onClick={() => {
                           setUserToRenew(u);
                           const currPlan = (u.subscriptionPlan || '').toLowerCase();
@@ -3274,22 +3064,22 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                       >
                         <Calendar className="w-3.5 h-3.5" />
                         <span>Renovar</span>
-                      </button>
+                      </Button>
 
                       {u.blocked ? (
-                        <button
+                        <Button
                           onClick={() => handleUnblock(u)}
                           className="py-2.5 px-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-[10px] font-black uppercase tracking-wider text-center transition-all cursor-pointer flex items-center justify-center"
                         >
                           <span>Desbloquear</span>
-                        </button>
+                        </Button>
                       ) : (
-                        <button
+                        <Button
                           onClick={() => setUserToBlock(u)}
                           className="py-2.5 px-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-xl text-[10px] font-black uppercase tracking-wider text-center transition-all cursor-pointer flex items-center justify-center"
                         >
                           <span>Bloquear</span>
-                        </button>
+                        </Button>
                       )}
                     </div>
 
@@ -3322,13 +3112,13 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
             {[
               { id: "all", label: "Todos" },
               { id: "pending", label: "Pendentes" },
-              { id: "approved_ia", label: "Aprov. IA" },
-              { id: "rejected_ia", label: "Rej. IA" },
+              
+              
               { id: "error", label: "Erros" },
               { id: "confirmed", label: "Confirmados" },
               { id: "cancelled", label: "Cancelados" }
             ].map((opt) => (
-              <button
+              <Button
                 key={opt.id}
                 onClick={() => setReceiptFilter(opt.id as any)}
                 className={`px-3 py-2 text-[10px] font-black uppercase tracking-wider rounded-lg transition-all cursor-pointer whitespace-nowrap ${
@@ -3338,7 +3128,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                 }`}
               >
                 {opt.label}
-              </button>
+              </Button>
             ))}
           </div>
 
@@ -3352,7 +3142,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                     <th className="px-6 py-4">Banca / Utilizador</th>
                     <th className="px-6 py-4">Operação & Plano</th>
                     <th className="px-6 py-4">Valores (Esperado / Pago)</th>
-                    <th className="px-6 py-4">Análise Automática IA</th>
+                    <th className="px-6 py-4">Conferência Manual</th>
                     <th className="px-6 py-4">Status</th>
                     <th className="px-6 py-4 text-right">Ação</th>
                   </tr>
@@ -3390,7 +3180,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                               </div>
                               <div>
                                 <p className="font-bold text-neutral-800 flex items-center gap-2">
-                                  <span>{g.userName || "Sem titular"}</span>
+                                  <span>{r.holderName || g.userName || "Sem titular"}</span>
                                   {!g.hasUnviewedPending ? (
                                     <span className="inline-flex items-center text-[8px] font-black uppercase text-neutral-400 bg-neutral-50 border border-neutral-100 px-1 rounded-md">Visualizado</span>
                                   ) : (
@@ -3427,7 +3217,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                                 Esperado: <span className="font-bold text-neutral-800">{expAmount} {currencySymbol}</span>
                               </div>
                               <div className="text-neutral-500 font-medium">
-                                Pago (IA): <span className={`font-bold ${paidAmount >= expAmount ? 'text-green-600' : 'text-neutral-800'}`}>{paidAmount} {currencySymbol}</span>
+                                Conferido: <span className={`font-bold ${paidAmount >= expAmount ? 'text-green-600' : 'text-neutral-800'}`}>{paidAmount} {currencySymbol}</span>
                               </div>
                               <span className="text-[9px] text-neutral-400 font-sans block">{g.receipts.length} envio(s)</span>
                             </div>
@@ -3469,12 +3259,12 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                             </div>
                           </td>
                           <td className="px-6 py-4 text-right">
-                            <button
+                            <Button
                               onClick={() => {
                                 setSelectedAuditUser(g);
                                 // mark all pending and pending_payment as viewed for this user
                                 g.receipts.forEach(rcpt => {
-                                  if ((rcpt.status === 'pending' || rcpt.status === 'pending_payment') && !rcpt.adminViewed) {
+                                  if ((rcpt.status === 'pending_review' || rcpt.status === 'pending' || rcpt.status === 'pending_payment') && !rcpt.adminViewed) {
                                     markReceiptAsViewed(rcpt.id);
                                   }
                                 });
@@ -3482,7 +3272,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                               className="px-3 py-1.5 bg-neutral-900 hover:bg-neutral-800 text-white rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer inline-flex items-center space-x-1"
                             >
                               <span>Ver Histórico</span>
-                            </button>
+                            </Button>
                           </td>
                         </tr>
                       );
@@ -3524,7 +3314,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                           </div>
                           <div className="min-w-0">
                             <h4 className="font-bold text-neutral-800 text-xs flex items-center gap-2 flex-wrap">
-                              <span className="truncate">{g.userName || "Sem titular"}</span>
+                              <span className="truncate">{r.holderName || g.userName || "Sem titular"}</span>
                               {!g.hasUnviewedPending ? (
                                 <span className="text-[8px] font-black uppercase text-neutral-400 bg-neutral-50 border border-neutral-100 px-1 rounded">Visto</span>
                               ) : (
@@ -3578,7 +3368,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                       <div className="bg-neutral-50/80 p-2.5 rounded-xl border border-neutral-150 text-[10px] space-y-1">
                         <div className="flex items-center space-x-1 font-bold text-neutral-700">
                           <Sparkles className={`w-3.5 h-3.5 shrink-0 ${isAiApproved ? 'text-green-600' : (r.status === 'error' || r.status === 'rejected_ia') ? 'text-red-500' : 'text-amber-500'}`} />
-                          <span className="uppercase text-[8px] tracking-wider shrink-0">Extração IA (Último):</span>
+                          <span className="uppercase text-[8px] tracking-wider shrink-0">Revisão do Comprovativo:</span>
                           {isAiApproved ? (
                             <span className="text-[8px] text-green-700 bg-green-50 px-1 rounded font-black shrink-0">OK</span>
                           ) : r.status === 'error' ? (
@@ -3595,11 +3385,11 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                       </div>
 
                       <div className="flex justify-end pt-2">
-                        <button
+                        <Button
                           onClick={() => {
                             setSelectedAuditUser(g);
                             g.receipts.forEach(rcpt => {
-                              if ((rcpt.status === 'pending' || rcpt.status === 'pending_payment') && !rcpt.adminViewed) {
+                              if ((rcpt.status === 'pending_review' || rcpt.status === 'pending' || rcpt.status === 'pending_payment') && !rcpt.adminViewed) {
                                 markReceiptAsViewed(rcpt.id);
                               }
                             });
@@ -3607,7 +3397,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                           className="w-full py-2 bg-neutral-900 hover:bg-neutral-800 text-white rounded-xl text-[10px] font-black uppercase tracking-wider text-center transition-all cursor-pointer"
                         >
                           Ver Histórico Completo
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   );
@@ -3660,13 +3450,13 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                 </select>
               </div>
 
-              <button
+              <Button
                 type="submit"
                 disabled={preLoading}
                 className="w-full py-2.5 bg-[#F97316] hover:bg-[#EA580C] disabled:opacity-50 text-white rounded-xl text-xs font-black uppercase tracking-wider transition-all shadow-md shadow-orange-500/10 cursor-pointer"
               >
                 {preLoading ? "Gravando..." : "Criar Pré-Ativação"}
-              </button>
+              </Button>
             </form>
           </div>
 
@@ -3705,13 +3495,13 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                     </div>
 
                     {!p.activated && (
-                      <button
+                      <Button
                         onClick={() => handleDeletePreActivation(p.id)}
                         className="p-1.5 text-neutral-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all cursor-pointer"
                         title="Remover pré-ativação"
                       >
                         <Trash2 className="w-4 h-4" />
-                      </button>
+                      </Button>
                     )}
                   </div>
                 ))
@@ -3862,28 +3652,28 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                 {confirmClearLogs ? (
                   <div className="flex items-center space-x-2 bg-red-50 p-1.5 rounded-xl border border-red-100">
                     <span className="text-[9px] text-red-600 font-bold px-1.5">Tem a certeza?</span>
-                    <button
+                    <Button
                       onClick={handleClearSyncLogs}
                       className="px-2 py-1 bg-red-600 hover:bg-red-700 text-white rounded-lg text-[9px] font-bold transition-all cursor-pointer"
                     >
                       Sim, Limpar
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       onClick={() => setConfirmClearLogs(false)}
                       className="px-2 py-1 bg-neutral-200 hover:bg-neutral-300 text-neutral-700 rounded-lg text-[9px] font-bold transition-all cursor-pointer"
                     >
                       Cancelar
-                    </button>
+                    </Button>
                   </div>
                 ) : (
-                  <button
+                  <Button
                     onClick={() => setConfirmClearLogs(true)}
                     className="px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200/50 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 cursor-pointer shadow-xs"
                     title="Limpar todos os logs"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>Limpar Histórico</span>
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>
@@ -3936,12 +3726,12 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                   className="w-full pl-10 pr-4 py-2 bg-neutral-50 hover:bg-neutral-100 focus:bg-white border border-neutral-200 focus:border-[#F97316] rounded-2xl text-xs outline-none transition-all placeholder:text-neutral-400 font-medium"
                 />
                 {syncLogsSearch && (
-                  <button
+                  <Button
                     onClick={() => setSyncLogsSearch('')}
                     className="absolute right-3 top-1/2 -translate-y-1/2 p-0.5 hover:bg-neutral-200 rounded-full text-neutral-400 hover:text-neutral-600 cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
-                  </button>
+                  </Button>
                 )}
               </div>
 
@@ -4126,7 +3916,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                     </p>
                   </div>
                 </div>
-                <button
+                <Button
                   type="button"
                   onClick={() => {
                     if (!cancellationLoading) {
@@ -4139,7 +3929,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                   className="p-1 hover:bg-neutral-100 rounded-lg text-neutral-400 hover:text-neutral-600 cursor-pointer disabled:opacity-40"
                 >
                   <X className="w-4 h-4" />
-                </button>
+                </Button>
               </div>
 
               {/* Account summary banner */}
@@ -4260,7 +4050,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
 
               {/* Actions Footer */}
               <div className="flex justify-end items-center space-x-2 pt-2 border-t border-neutral-100">
-                <button
+                <Button
                   type="button"
                   onClick={() => {
                     if (isConfirmingCancel) {
@@ -4274,10 +4064,10 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                   className="px-4 py-2 text-neutral-500 hover:bg-neutral-100 rounded-xl text-xs font-bold cursor-pointer disabled:opacity-40"
                 >
                   {isConfirmingCancel ? 'Voltar e Rever Motivo' : 'Fechar'}
-                </button>
+                </Button>
 
                 {!isConfirmingCancel ? (
-                  <button
+                  <Button
                     type="button"
                     onClick={() => {
                       if (!cancellationReasonText.trim()) {
@@ -4291,9 +4081,9 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                     className="px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-black uppercase tracking-wider shadow-md shadow-red-500/20 cursor-pointer transition-all flex items-center space-x-1.5"
                   >
                     <span>Rever e Confirmar Cancelamento</span>
-                  </button>
+                  </Button>
                 ) : (
-                  <button
+                  <Button
                     type="button"
                     onClick={executeSubscriptionCancellation}
                     disabled={cancellationLoading}
@@ -4303,7 +4093,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                       <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
                     )}
                     <span>{cancellationLoading ? 'A Cancelar...' : 'Confirmar Cancelamento Definitivo'}</span>
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>
@@ -4324,12 +4114,12 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                 </h3>
                 <p className="text-[10px] text-neutral-400 mt-1">Insira o motivo formal para revogar os acessos.</p>
               </div>
-              <button 
+              <Button 
                 onClick={() => setUserToBlock(null)}
                 className="p-1 hover:bg-neutral-100 rounded-lg text-neutral-400 hover:text-neutral-600 cursor-pointer"
               >
                 <X className="w-4 h-4" />
-              </button>
+              </Button>
             </div>
 
             <form onSubmit={handleBlockSubmit} className="space-y-4">
@@ -4352,19 +4142,19 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
               )}
 
               <div className="flex justify-end space-x-2 pt-2 border-t border-neutral-100">
-                <button
+                <Button
                   type="button"
                   onClick={() => setUserToBlock(null)}
                   className="px-4 py-2 text-neutral-500 hover:bg-neutral-100 rounded-xl text-xs font-bold cursor-pointer"
                 >
                   Cancelar
-                </button>
-                <button
+                </Button>
+                <Button
                   type="submit"
                   className="px-5 py-2 bg-[#DC2626] hover:bg-red-700 text-white rounded-xl text-xs font-black uppercase tracking-wider shadow-md shadow-red-500/10 cursor-pointer transition-all"
                 >
                   Bloquear Acesso
-                </button>
+                </Button>
               </div>
             </form>
           </div>
@@ -4392,17 +4182,17 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                   <p className="text-[11px] text-neutral-500 font-semibold mt-0.5">{selectedUserForDetails.fullName || 'Sem titular cadastrado'}</p>
                 </div>
               </div>
-              <button 
+              <Button 
                 onClick={() => setSelectedUserForDetails(null)}
                 className="p-1.5 hover:bg-neutral-100 rounded-xl text-neutral-400 hover:text-neutral-700 transition-all cursor-pointer"
               >
                 <X className="w-5 h-5" />
-              </button>
+              </Button>
             </div>
 
             {/* Navigation Tabs */}
             <div className="flex items-center space-x-1 bg-neutral-100 p-1 rounded-2xl shrink-0 overflow-x-auto no-scrollbar">
-              <button
+              <Button
                 type="button"
                 onClick={() => setDetailsTab('id')}
                 className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer flex-1 ${
@@ -4410,8 +4200,8 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                 }`}
               >
                 Identificação
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 onClick={() => setDetailsTab('activity')}
                 className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer flex-1 ${
@@ -4419,8 +4209,8 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                 }`}
               >
                 Atividade & KPIs
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 onClick={() => setDetailsTab('plan')}
                 className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer flex-1 ${
@@ -4428,8 +4218,8 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                 }`}
               >
                 Plano & Acesso
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 onClick={() => setDetailsTab('devices')}
                 className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer flex-1 ${
@@ -4437,8 +4227,8 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                 }`}
               >
                 Dispositivos
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 onClick={() => setDetailsTab('onboarding')}
                 className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all whitespace-nowrap cursor-pointer flex-1 ${
@@ -4446,7 +4236,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                 }`}
               >
                 Onboarding
-              </button>
+              </Button>
             </div>
 
             {/* Tab Body */}
@@ -4696,14 +4486,14 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                       <p className="text-[11px] text-neutral-600 leading-relaxed">
                         Cancele imediatamente a assinatura desta conta, bloqueando operações comerciais protegidas e revertendo comissões associadas de parceiro.
                       </p>
-                      <button
+                      <Button
                         type="button"
                         onClick={() => openCancelSubscriptionModal(selectedUserForDetails)}
                         className="w-full py-2.5 px-4 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-black uppercase tracking-wider shadow-sm transition-all cursor-pointer flex items-center justify-center space-x-1.5"
                       >
                         <XCircle className="w-4 h-4" />
                         <span>Cancelar Assinatura</span>
-                      </button>
+                      </Button>
                     </div>
                   )}
 
@@ -4727,7 +4517,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                         <option value="anual">Plano Anual (365 Dias)</option>
                         <option value="bianual">Plano de 2 Anos (730 Dias)</option>
                       </select>
-                      <button
+                      <Button
                         type="button"
                         onClick={() => {
                           if (selectedUserForDetails?.firebaseUid) {
@@ -4737,7 +4527,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                         className="px-4 py-2.5 bg-[#F97316] hover:bg-[#EA580C] text-white font-black uppercase tracking-wider rounded-xl text-[10px] shadow-sm transition-all cursor-pointer shrink-0"
                       >
                         Ativar Agora
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 </div>
@@ -4832,7 +4622,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
 
             {/* Modal Footer */}
             <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-2 pt-3 border-t border-neutral-100 shrink-0">
-              <button
+              <Button
                 type="button"
                 onClick={() => {
                   setUserToRenew(selectedUserForDetails);
@@ -4849,14 +4639,14 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
               >
                 <Calendar className="w-4 h-4" />
                 <span>Painel de Renovação</span>
-              </button>
+              </Button>
 
-              <button
+              <Button
                 onClick={() => setSelectedUserForDetails(null)}
                 className="px-5 py-2.5 bg-neutral-900 hover:bg-neutral-800 text-white rounded-xl text-xs font-black uppercase tracking-wider shadow-md transition-all cursor-pointer text-center"
               >
                 Fechar Ficha
-              </button>
+              </Button>
             </div>
           </div>
           </div>
@@ -4876,12 +4666,12 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                     <span>Renovação Manual de Plano</span>
                   </h3>
                 </div>
-                <button
+                <Button
                   onClick={() => setUserToRenew(null)}
                   className="p-1.5 hover:bg-neutral-100 rounded-full text-neutral-400 hover:text-neutral-600 transition-all cursor-pointer"
                 >
                   <X className="w-4 h-4" />
-                </button>
+                </Button>
               </div>
 
               {/* Target User Info */}
@@ -4912,7 +4702,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                   Selecione o Período / Plano
                 </label>
                 <div className="grid grid-cols-2 gap-2 text-xs">
-                  <button
+                  <Button
                     type="button"
                     onClick={() => setRenewalPlan('trimestral')}
                     className={`p-3 rounded-xl border text-left font-bold transition-all cursor-pointer ${
@@ -4923,9 +4713,9 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                   >
                     <div className="text-[11px] font-black uppercase">Trimestral (90 Dias)</div>
                     <div className="text-[9px] text-neutral-400 font-normal mt-0.5">3 Meses completos</div>
-                  </button>
+                  </Button>
 
-                  <button
+                  <Button
                     type="button"
                     onClick={() => setRenewalPlan('semestral')}
                     className={`p-3 rounded-xl border text-left font-bold transition-all cursor-pointer ${
@@ -4936,9 +4726,9 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                   >
                     <div className="text-[11px] font-black uppercase">Semestral (180 Dias)</div>
                     <div className="text-[9px] text-neutral-400 font-normal mt-0.5">6 Meses completos</div>
-                  </button>
+                  </Button>
 
-                  <button
+                  <Button
                     type="button"
                     onClick={() => setRenewalPlan('anual')}
                     className={`p-3 rounded-xl border text-left font-bold transition-all cursor-pointer ${
@@ -4949,9 +4739,9 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                   >
                     <div className="text-[11px] font-black uppercase">Anual (365 Dias)</div>
                     <div className="text-[9px] text-neutral-400 font-normal mt-0.5">12 Meses completos</div>
-                  </button>
+                  </Button>
 
-                  <button
+                  <Button
                     type="button"
                     onClick={() => setRenewalPlan('bianual')}
                     className={`p-3 rounded-xl border text-left font-bold transition-all cursor-pointer ${
@@ -4962,9 +4752,9 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                   >
                     <div className="text-[11px] font-black uppercase">2 Anos (730 Dias)</div>
                     <div className="text-[9px] text-neutral-400 font-normal mt-0.5">24 Meses</div>
-                  </button>
+                  </Button>
 
-                  <button
+                  <Button
                     type="button"
                     onClick={() => setRenewalPlan('custom')}
                     className={`p-3 rounded-xl border text-left font-bold transition-all cursor-pointer ${
@@ -4975,7 +4765,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                   >
                     <div className="text-[11px] font-black uppercase">Personalizado</div>
                     <div className="text-[9px] text-neutral-400 font-normal mt-0.5">Definir número de dias</div>
-                  </button>
+                  </Button>
                 </div>
 
                 {renewalPlan === 'custom' && (
@@ -5078,15 +4868,15 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
 
               {/* Modal Actions */}
               <div className="flex justify-end gap-2 pt-3 border-t border-neutral-100">
-                <button
+                <Button
                   type="button"
                   onClick={() => setUserToRenew(null)}
                   disabled={isRenewing}
                   className="px-4 py-2.5 bg-neutral-100 hover:bg-neutral-200 text-neutral-600 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer"
                 >
                   Cancelar
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
                   onClick={handleExecuteRenewal}
                   disabled={isRenewing}
@@ -5100,7 +4890,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                       <span>Confirmar Renovação Manual</span>
                     </>
                   )}
-                </button>
+                </Button>
               </div>
             </div>
           </div>
@@ -5121,12 +4911,12 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                   Conta: <span className="font-bold text-neutral-700">{selectedAuditUser.userName || "Sem Titular"}</span> | Telefone/Conta: <span className="font-mono text-neutral-700">{selectedAuditUser.userPhone}</span> | ID: <span className="font-mono text-neutral-500">{selectedAuditUser.userId || "N/D"}</span>
                 </p>
               </div>
-              <button 
+              <Button 
                 onClick={() => setSelectedAuditUser(null)}
                 className="p-1 hover:bg-neutral-100 rounded-lg text-neutral-400 hover:text-neutral-600 transition-all cursor-pointer"
               >
                 <X className="w-4 h-4" />
-              </button>
+              </Button>
             </div>
             
             <div className="overflow-y-auto space-y-4 flex-1 pr-2">
@@ -5218,13 +5008,13 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                     </div>
 
                     <div className="flex justify-end pt-1 pl-2">
-                      <button
+                      <Button
                         onClick={() => setSelectedReceipt(r)}
                         className="px-4 py-2 bg-neutral-900 hover:bg-neutral-800 text-white rounded-xl text-[10px] font-black uppercase tracking-wider text-center transition-all cursor-pointer inline-flex items-center space-x-1.5"
                       >
                         <Eye className="w-3.5 h-3.5 mr-1" />
                         <span>Auditar Detalhes do Registro</span>
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 );
@@ -5232,12 +5022,12 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
             </div>
 
             <div className="flex justify-end pt-3 border-t border-neutral-100 shrink-0">
-               <button
+               <Button
                   onClick={() => setSelectedAuditUser(null)}
                   className="px-5 py-2.5 bg-neutral-100 hover:bg-neutral-200 text-neutral-600 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer"
                 >
                   Fechar Histórico
-                </button>
+                </Button>
             </div>
           </div>
         </div>
@@ -5256,19 +5046,19 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                 </h3>
                 <p className="text-[10px] text-neutral-400 mt-0.5">Analise os detalhes completos da solicitação e execute a auditoria.</p>
               </div>
-              <button 
+              <Button 
                 onClick={() => { setSelectedReceipt(null); setShowRejectDialog(false); }}
                 className="p-1 hover:bg-neutral-100 rounded-lg text-neutral-400 hover:text-neutral-600 transition-all cursor-pointer"
               >
                 <X className="w-4 h-4" />
-              </button>
+              </Button>
             </div>
             <div className="space-y-4 text-xs">
               {/* Metadata & Operation Type */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-neutral-50 p-4 rounded-2xl border border-neutral-100">
                 <div>
-                  <span className="text-[9px] text-neutral-400 font-black uppercase tracking-widest block">Utilizador & Conta</span>
-                  <p className="font-bold text-neutral-800 mt-0.5 text-sm">{selectedReceipt.userName || "Sem Titular"}</p>
+                  <span className="text-[9px] text-neutral-400 font-black uppercase tracking-widest block">Titular do Comprovativo & Conta</span>
+                  <p className="font-bold text-neutral-800 mt-0.5 text-sm">{selectedReceipt.holderName || selectedReceipt.userName || "Sem Titular"}</p>
                   <p className="text-[10px] text-neutral-600 font-mono mt-0.5 font-bold">Tel / Conta: {selectedReceipt.userPhone || selectedReceipt.accountNumber || "N/D"}</p>
                   <p className="text-[9px] text-neutral-400 font-mono truncate">UID: {selectedReceipt.userId || "N/D"}</p>
                   <p className="text-[10px] text-neutral-500 mt-0.5">{selectedReceipt.userCountry === 'BR' ? 'Brasil 🇧🇷' : 'Moçambique 🇲🇿'}</p>
@@ -5302,7 +5092,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                   </span>
                 </div>
                 <div className="bg-neutral-50 p-3 rounded-2xl border border-neutral-200 text-center">
-                  <span className="text-[9px] font-black uppercase tracking-wider text-neutral-400 block">Valor Pago (Extraído IA)</span>
+                  <span className="text-[9px] font-black uppercase tracking-wider text-neutral-400 block">Valor Conferido pelo Administrador</span>
                   <span className={`font-mono text-base font-black mt-0.5 block ${
                     (selectedReceipt.extractedAmount || selectedReceipt.paidAmount || selectedReceipt.iaResult?.amount || 0) >= (selectedReceipt.expectedAmount || selectedReceipt.amount || 0)
                       ? 'text-green-600'
@@ -5496,7 +5286,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                     placeholder="Adicione observações apenas visíveis para administradores..."
                  />
                  <div className="flex justify-end mt-1">
-                   <button onClick={handleSaveAdminNotes} className="px-3 py-1.5 bg-neutral-900 hover:bg-neutral-800 text-white rounded-lg text-[10px] font-black uppercase transition-all">Guardar Nota Interna</button>
+                   <Button onClick={handleSaveAdminNotes} className="px-3 py-1.5 bg-neutral-900 hover:bg-neutral-800 text-white rounded-lg text-[10px] font-black uppercase transition-all">Guardar Nota Interna</Button>
                  </div>
               </div>
 
@@ -5506,25 +5296,26 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                   <span className="text-[10px] font-black text-red-700 uppercase tracking-widest block">Motivo da Rejeição (Obrigatório)</span>
                   <input
                     type="text"
+                    maxLength={1000}
                     value={rejectionReason}
                     onChange={(e) => setRejectionReason(e.target.value)}
                     placeholder="Ex: Valor incorreto ou beneficiário inválido"
                     className="w-full bg-white border border-neutral-200 p-2.5 rounded-xl text-xs outline-none focus:ring-1 focus:ring-[#DC2626]"
                   />
                   <div className="flex justify-end space-x-2">
-                    <button
+                    <Button
                       onClick={() => setShowRejectDialog(false)}
                       className="px-3 py-1.5 bg-neutral-200 text-neutral-600 rounded-lg text-[10px] font-black uppercase"
                     >
                       Cancelar
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       onClick={() => handleRejectReceipt(selectedReceipt)}
                       disabled={auditLoading || !rejectionReason.trim()}
                       className="px-3 py-1.5 bg-[#DC2626] text-white rounded-lg text-[10px] font-black uppercase shadow-md shadow-red-500/10"
                     >
                       {auditLoading ? "Gravando..." : "Confirmar Rejeição"}
-                    </button>
+                    </Button>
                   </div>
                 </div>
               )}
@@ -5533,40 +5324,40 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
             <div className="flex justify-between items-center pt-3 border-t border-neutral-100 flex-wrap gap-2">
               {/* Left action if not cancelled: Cancel */}
               {selectedReceipt.status !== "cancelled" ? (
-                <button
-                  onClick={() => handleCancelSubscription(selectedReceipt)}
+                <Button
+                  onClick={() => { setShowRejectDialog(true); setRejectionReason(''); }}
                   disabled={auditLoading}
                   className="px-4 py-2.5 bg-red-50 hover:bg-red-100 text-[#DC2626] rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer"
                 >
                   Cancelar Plano
-                </button>
+                </Button>
               ) : <div />}
 
               {/* Right actions: Approve / Reject / Confirm */}
               <div className="flex space-x-2">
                 {selectedReceipt.status !== "cancelled" && selectedReceipt.status !== "confirmed" && !showRejectDialog && (
-                  <button
+                  <Button
                     onClick={() => setShowRejectDialog(true)}
                     className="px-4 py-2.5 bg-neutral-100 hover:bg-neutral-200 text-neutral-600 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer"
                   >
                     Rejeitar
-                  </button>
+                  </Button>
                 )}
                 {selectedReceipt.status !== "cancelled" && selectedReceipt.status !== "confirmed" && !showRejectDialog && (
-                  <button
+                  <Button
                     onClick={() => handleApproveReceipt(selectedReceipt)}
                     disabled={auditLoading}
                     className="px-5 py-2.5 bg-green-600 hover:bg-green-700 text-white rounded-xl text-xs font-black uppercase tracking-wider shadow-md shadow-green-500/10 transition-all cursor-pointer"
                   >
                     {auditLoading ? "Processando..." : "Confirmar Pagamento"}
-                  </button>
+                  </Button>
                 )}
-                <button
+                <Button
                   onClick={() => setSelectedReceipt(null)}
                   className="px-5 py-2.5 bg-neutral-900 hover:bg-neutral-800 text-white rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer"
                 >
                   Fechar Auditoria
-                </button>
+                </Button>
               </div>
             </div>
           </div>
@@ -5587,40 +5378,40 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center bg-neutral-900/80 border border-neutral-700 rounded-xl p-1.5 space-x-2 shadow-lg">
-              <button
+              <Button
                 onClick={() => setZoomScale(s => Math.min(s + 0.25, 4))}
                 className="p-2 hover:bg-neutral-800 rounded-lg text-white font-bold text-sm transition-all cursor-pointer"
                 title="Zoom +"
               >
                 +
-              </button>
+              </Button>
               <span className="text-white text-[11px] font-mono px-1 font-bold">
                 {Math.round(zoomScale * 100)}%
               </span>
-              <button
+              <Button
                 onClick={() => setZoomScale(s => Math.max(s - 0.25, 0.5))}
                 className="p-2 hover:bg-neutral-800 rounded-lg text-white font-bold text-sm transition-all cursor-pointer"
                 title="Zoom -"
               >
                 -
-              </button>
+              </Button>
               <div className="h-4 w-px bg-neutral-700" />
-              <button
+              <Button
                 onClick={() => { setZoomScale(1); setZoomPosition({ x: 0, y: 0 }); }}
                 className="px-2.5 py-1.5 hover:bg-neutral-800 rounded-lg text-white text-[10px] font-bold uppercase transition-all cursor-pointer"
                 title="Reset"
               >
                 Reset
-              </button>
+              </Button>
             </div>
 
-            <button
+            <Button
               onClick={() => setZoomImageSrc(null)}
               className="p-2.5 bg-neutral-900/85 border border-neutral-700 hover:bg-neutral-800 text-white rounded-xl shadow-lg cursor-pointer transition-all"
               title="Fechar (ESC)"
             >
               <X className="w-5 h-5" />
-            </button>
+            </Button>
           </div>
 
           {/* Draggable Image Stage */}
