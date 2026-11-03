@@ -18,7 +18,7 @@ import {
   notifyReferrerInviteeSignedUp,
 } from "../services/systemNotificationService";
 import { validatePartnerCode } from "../services/partnerService";
-import { db, clearAllData } from "../db/db";
+import { db, clearAllData, isolateLocalDataForPhone } from "../db/db";
 import { doc } from "@/app/shims/firestore";
 import { db as firestoreDb } from "../firebase";
 import Onboarding from "./Onboarding";
@@ -52,6 +52,8 @@ import {
   checkAccountExists,
   sendSMSVerification,
   ensureFirebaseAuth,
+  beginManualLogin,
+  endManualLogin,
   pullDataFromCloud,
   pullDataFromCloudIncrementally,
   getCanonicalUid,
