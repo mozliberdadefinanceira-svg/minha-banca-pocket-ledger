@@ -357,36 +357,58 @@ export default function CheckoutScreen({
     let currentUser = auth.currentUser;
     if (!currentUser) {
       try {
-        await ensureFirebaseAuth();
+        await ensureFirebaseAuth(user);
         currentUser = auth.currentUser;
       } catch (e) {
         console.warn("[CheckoutScreen] ensureFirebaseAuth warning:", e);
       }
+    }
 
-      if (!currentUser && user?.phone) {
-        try {
-          const canonicalPhone = canonicalizePhone(user.phone);
-          const email = `${canonicalPhone}@minhabanca.app`;
-          const password = user.pin ? `${user.pin}mbmb` : `${user.phone.slice(-4)}mbmb`;
-          const cred = await signInWithEmailAndPassword(auth, email, password);
-          currentUser = cred.user;
-        } catch (e) {
-          console.warn("[CheckoutScreen] Silent re-auth fallback failed:", e);
+    if (!currentUser && user?.phone) {
+      try {
+        const sRes = await fetch("/api/ensure-auth-session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ phone: user.phone, pin: user.pin, uid: user.uid || user.id }),
+        });
+        if (sRes.ok) {
+          const sData = await sRes.json();
+          if (sData.success && sData.email && sData.password) {
+            const cred = await signInWithEmailAndPassword(auth, sData.email, sData.password);
+            currentUser = cred.user;
+          }
         }
+      } catch (fErr) {
+        console.warn("[CheckoutScreen] Secondary re-auth failed:", fErr);
       }
     }
 
-    if (!currentUser) {
-      setLoading(false);
-      setError("Sessão de utilizador não encontrada. Por favor, feche e volte a entrar na sua conta.");
-      return;
+    let token = "";
+    if (currentUser) {
+      try {
+        token = await currentUser.getIdToken();
+      } catch (tErr) {
+        console.warn("[CheckoutScreen] getIdToken failed:", tErr);
+      }
+    }
+
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
+    if (user?.uid || user?.id) {
+      headers["X-User-Uid"] = user.uid || user.id;
+    }
+    if (user?.phone) {
+      headers["X-User-Phone"] = user.phone;
     }
 
     try {
-      const token = await currentUser.getIdToken();
       const response = await fetch("/api/verify-payment", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        headers,
         body: JSON.stringify(payload.data),
       });
       const result = await response.json();

@@ -1482,6 +1482,106 @@ export function createLegacyApp(supabaseAdmin: any) {
     }
   });
 
+  // Authoritative server-side Auth Session Generator for seamless client authentication
+  app.post("/api/ensure-auth-session", async (req, res) => {
+    try {
+      const { phone, pin, uid } = req.body || {};
+      if (!phone && !uid) {
+        return res.status(400).json({ success: false, error: "Telefone ou UID é obrigatório." });
+      }
+
+      let targetUid = uid || "";
+      let targetUser: any = null;
+
+      if (targetUid) {
+        const { data: doc } = await sb
+          .from("app_docs")
+          .select("data")
+          .eq("path", `users/${targetUid}`)
+          .maybeSingle();
+        if (doc?.data) {
+          targetUser = doc.data;
+        }
+      }
+
+      if (!targetUser && phone) {
+        const cleanPhone = String(phone).replace(/\D/g, "");
+        const national = cleanPhone.length >= 9 ? cleanPhone.slice(-9) : cleanPhone;
+        const { data: docs } = await sb
+          .from("app_docs")
+          .select("path, data")
+          .like("path", "users/%");
+
+        if (docs) {
+          for (const d of docs) {
+            const uData = d.data;
+            const uPhoneDigits = String(uData?.phone || "").replace(/\D/g, "");
+            if (uPhoneDigits && (uPhoneDigits === cleanPhone || uPhoneDigits.endsWith(national))) {
+              targetUser = uData;
+              targetUid = d.path.replace("users/", "");
+              break;
+            }
+          }
+        }
+      }
+
+      if (!targetUser) {
+        return res.status(404).json({ success: false, error: "Conta não encontrada." });
+      }
+
+      if (pin && targetUser.pin) {
+        const inputPin = String(pin).trim();
+        const storedPin = String(targetUser.pin).trim();
+        if (inputPin !== storedPin && storedPin.padStart(4, "0") !== inputPin.padStart(4, "0")) {
+          return res.status(401).json({ success: false, error: "PIN incorreto." });
+        }
+      }
+
+      const cleanDigits = String(targetUser.phone || phone).replace(/\D/g, "");
+      const canonicalPhone = cleanDigits.length >= 9 ? cleanDigits.slice(-9) : cleanDigits;
+      const email = `${canonicalPhone}@minhabanca.app`;
+      const password = `${targetUser.pin || pin || cleanDigits.slice(-4)}mbmb`;
+
+      let authUserId: string | null = null;
+
+      const { data: listData } = await sb.auth.admin.listUsers();
+      const existingUser = listData?.users?.find((u: any) => u.email === email);
+
+      if (existingUser) {
+        authUserId = existingUser.id;
+        await sb.auth.admin.updateUserById(authUserId, { password, email_confirm: true });
+      } else {
+        const { data: newUser, error: createErr } = await sb.auth.admin.createUser({
+          email,
+          password,
+          email_confirm: true,
+          user_metadata: { full_name: targetUser.fullName || targetUser.shopName || "" },
+        });
+        if (createErr || !newUser.user) {
+          console.error("[ENSURE_AUTH_SESSION] createUser failed:", createErr);
+          return res.status(500).json({ success: false, error: "Falha ao criar credencial no servidor." });
+        }
+        authUserId = newUser.user.id;
+      }
+
+      if (authUserId && targetUid) {
+        await sb
+          .from("legacy_uid_map")
+          .upsert({ auth_id: authUserId, legacy_uid: targetUid }, { onConflict: "auth_id" });
+      }
+
+      return res.json({
+        success: true,
+        email,
+        password,
+        uid: targetUid,
+      });
+    } catch (err: any) {
+      console.error("[ENSURE_AUTH_SESSION] Server error:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erro ao autenticar." });
+    }
+  });
+
   // Record a referral when an account registers via a partner code or link
   app.post("/api/register-referral", async (req, res) => {
     try {

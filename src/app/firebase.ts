@@ -784,7 +784,7 @@ export function waitForAuthInit(timeoutMs = 6000): Promise<void> {
  * If local Dexie data exists, it logs in with Email/Password seamlessly.
  * Otherwise, it uses Anonymous Auth for guest browsing.
  */
-export async function ensureFirebaseAuth(): Promise<string | null> {
+export async function ensureFirebaseAuth(userInfo?: any): Promise<string | null> {
   // Wait for Firebase Auth to finish its initial state restoration
   await waitForAuthInit();
 
@@ -795,55 +795,72 @@ export async function ensureFirebaseAuth(): Promise<string | null> {
   const isForceLoggedOut = safeLocalStorage.getItem("force_logged_out") === "true";
 
   if (!isForceLoggedOut) {
-    try {
-      const localUsers = await dexieDb.users.toArray();
-      if (localUsers.length > 0) {
-        const user = localUsers[0];
-        if (user.phone && user.pin) {
-          const canonicalPhone = canonicalizePhone(user.phone);
-          const email = `${canonicalPhone}@minhabanca.app`;
-          const password = `${user.pin}mbmb`;
-          try {
-            const cred = await signInWithEmailAndPassword(auth, email, password);
-            return cred.user.uid;
-          } catch (e) {
-            console.warn("Silent re-auth with primary email failed:", e);
-          }
-        }
-      }
-    } catch (e) {
-      console.warn("Could not read Dexie during auth check:", e);
-    }
+    let phone = userInfo?.phone;
+    let pin = userInfo?.pin;
+    let uid = userInfo?.uid || userInfo?.id;
 
-    const savedUserStr = safeLocalStorage.getItem("minha_banca_user");
-    if (savedUserStr) {
+    if (!phone || !pin) {
       try {
-        const parsed = JSON.parse(savedUserStr);
-        if (parsed && parsed.phone && parsed.pin) {
-          const canonicalPhone = canonicalizePhone(parsed.phone);
-          const email = `${canonicalPhone}@minhabanca.app`;
-          const password = `${parsed.pin}mbmb`;
-          try {
-            const cred = await signInWithEmailAndPassword(auth, email, password);
+        const localUsers = await dexieDb.users.toArray();
+        if (localUsers.length > 0) {
+          const user = localUsers[0];
+          phone = phone || user.phone;
+          pin = pin || user.pin;
+          uid = uid || user.id;
+        }
+      } catch (e) {
+        console.warn("Could not read Dexie during auth check:", e);
+      }
+    }
+
+    if (!phone || !pin) {
+      const savedUserStr = safeLocalStorage.getItem("minha_banca_user");
+      if (savedUserStr) {
+        try {
+          const parsed = JSON.parse(savedUserStr);
+          if (parsed) {
+            phone = phone || parsed.phone;
+            pin = pin || parsed.pin;
+            uid = uid || parsed.uid || parsed.id;
+          }
+        } catch (e) {}
+      }
+    }
+
+    if (phone) {
+      const canonicalPhone = canonicalizePhone(phone);
+      const email = `${canonicalPhone}@minhabanca.app`;
+      const password = pin ? `${pin}mbmb` : `${phone.slice(-4)}mbmb`;
+
+      // 1. Try direct signInWithEmailAndPassword
+      try {
+        const cred = await signInWithEmailAndPassword(auth, email, password);
+        return cred.user.uid;
+      } catch (e) {
+        console.warn("[ensureFirebaseAuth] Direct signInWithEmailAndPassword failed, calling /api/ensure-auth-session...", e);
+      }
+
+      // 2. Call /api/ensure-auth-session to create/update Supabase Auth user on server
+      try {
+        const sRes = await fetch("/api/ensure-auth-session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ phone, pin, uid }),
+        });
+        if (sRes.ok) {
+          const sData = await sRes.json();
+          if (sData.success && sData.email && sData.password) {
+            const cred = await signInWithEmailAndPassword(auth, sData.email, sData.password);
             return cred.user.uid;
-          } catch (e) {
-            console.warn("Silent re-auth with saved localStorage user failed:", e);
           }
         }
-      } catch (e) {}
+      } catch (serverErr) {
+        console.warn("[ensureFirebaseAuth] /api/ensure-auth-session failed:", serverErr);
+      }
     }
   }
 
-  // Fallback: Ensure an anonymous Firebase Auth session.
-  // This satisfies Firestore Security Rules (isAuthenticated()) so that
-  // admin views, phone mapping checks, and live synchronization never fail with permission-denied.
-  try {
-    const anonCred = await signInAnonymously(auth);
-    return anonCred.user.uid;
-  } catch (anonErr) {
-    console.warn("Anonymous auth fallback error:", anonErr);
-    return null;
-  }
+  return auth.currentUser?.uid || null;
 }
 
 let recaptchaVerifierInstance: RecaptchaVerifier | null = null;
