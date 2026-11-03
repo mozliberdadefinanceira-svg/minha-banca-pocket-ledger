@@ -1324,6 +1324,16 @@ export async function completePhoneAuthLoginOrMigration(phone: string, firebaseU
 
       // Build guaranteed user profile object
       const userProfile: any = {
+        paymentStatus: userData.paymentStatus,
+        temporaryPlan: userData.temporaryPlan,
+        temporaryAccessStartedAt: userData.temporaryAccessStartedAt,
+        temporaryAccessExpiresAt: userData.temporaryAccessExpiresAt,
+        pendingReceiptId: userData.pendingReceiptId,
+        subscriptionStartedAt: userData.subscriptionStartedAt,
+        subscriptionActivatedAt: userData.subscriptionActivatedAt,
+        lastCancellationReason: userData.lastCancellationReason,
+        lastCancelledAt: userData.lastCancelledAt,
+        isCancelled: userData.isCancelled,
         fullName: userData.fullName || localUser?.fullName || '',
         shopName: userData.shopName || localUser?.shopName || '',
         phone: userData.phone || phone,
