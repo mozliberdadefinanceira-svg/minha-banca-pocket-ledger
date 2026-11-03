@@ -330,6 +330,9 @@ export class MinhaBancaDB extends Dexie {
       if (effectiveUid && String(effectiveUid).startsWith("demo-uid-")) {
         return; // Do not queue demo records into cloud outbox
       }
+      if (String(bancaId || safePayload.bancaId || "").startsWith("demo-")) {
+        return; // Demo shop data must never reach a real account in the cloud
+      }
 
       const opRecord: OutboxOperation = {
         operationId,
@@ -1003,6 +1006,62 @@ export async function clearAllData() {
     activeSyncsCounter = 0;
     isLiveSyncingFromCloud = false;
   }
+}
+
+const last9 = (v: unknown) => String(v ?? "").replace(/\D/g, "").slice(-9);
+
+/**
+ * Wipes every local table when this device holds data of an account other
+ * than `phone` (previous login, demo session). Cloud is the source of truth, so the
+ * account being opened is pulled again afterwards. Returns true if a wipe happened.
+ */
+export async function isolateLocalDataForPhone(phone: string): Promise<boolean> {
+  const target = last9(phone);
+  if (!target) return false;
+  let foreign = false;
+  try {
+    const users = await db.users.toArray();
+    foreign = users.some((u: any) => last9(u.phone) !== target);
+    if (!foreign) {
+      const demoBanca = await db.bancas.filter((b: any) => String(b.id || "").startsWith("demo-")).count();
+      const demoProducts = await db.products
+        .filter((p: any) => String(p.bancaId || "").startsWith("demo-"))
+        .count();
+      foreign = demoBanca + demoProducts > 0;
+    }
+  } catch (e) {
+    console.warn("[Isolation] Could not inspect local data:", e);
+  }
+  try {
+    const saved = JSON.parse(safeLocalStorage.getItem("minha_banca_user") || "null");
+    if (saved?.phone && last9(saved.phone) !== target) foreign = true;
+  } catch (e) {}
+  if (!foreign) return false;
+
+  console.log("[Isolation] Local data belongs to another account; wiping before login.");
+  isLiveSyncingFromCloud = true;
+  try {
+    const tables = [
+      db.users, db.products, db.sales, db.debts, db.history, db.documents, db.metrics,
+      db.bancas, db.memberships, db.invitations, db.outbox, db.syncLogs, db.lilas_movements,
+    ].filter(Boolean);
+    for (const t of tables) await t.clear().catch(() => {});
+    for (const k of [
+      "minha_banca_user",
+      "minha_banca_active_banca_id",
+      "minha_banca_last_sync_time",
+      "minha_banca_last_sync_status",
+      "minha_banca_canonical_uid",
+      "minha_banca_real_user_backup",
+      "minha_banca_deleted_records",
+    ])
+      safeLocalStorage.removeItem(k);
+    invalidateLiveQueryCache();
+  } finally {
+    activeSyncsCounter = 0;
+    isLiveSyncingFromCloud = false;
+  }
+  return true;
 }
 
 // In-memory cache for Live Query results to prevent momentary "00" flicker on tab switches or component re-renders

@@ -22,26 +22,7 @@ export function registerManualPayments(app: MiniApp, sb: any, getAuth: any) {
         }
         return caller;
       } catch (err) {
-        console.warn("[verify-payment] Bearer token verification failed, attempting fallback identity...", err);
-      }
-    }
-
-    // Fallback identity check via X-User-Uid / X-User-Phone headers
-    const userUid = (req.headers["x-user-uid"] as string) || (req.headers["x-user-phone"] as string);
-    if (userUid) {
-      const cleanUid = userUid.trim();
-      const { data: doc } = await sb
-        .from("app_docs")
-        .select("data")
-        .eq("path", `users/${cleanUid}`)
-        .maybeSingle();
-      if (doc?.data) {
-        return {
-          uid: cleanUid,
-          email: doc.data.email || null,
-          admin: false,
-          phone_number: doc.data.phone || null,
-        };
+        console.warn("[verify-payment] Bearer token verification failed", err);
       }
     }
 

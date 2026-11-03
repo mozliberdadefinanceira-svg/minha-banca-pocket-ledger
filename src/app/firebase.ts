@@ -784,6 +784,8 @@ export function waitForAuthInit(timeoutMs = 6000): Promise<void> {
  * If local Dexie data exists, it logs in with Email/Password seamlessly.
  * Otherwise, it uses Anonymous Auth for guest browsing.
  */
+let ensureAuthInFlight: Promise<string | null> | null = null;
+
 export async function ensureFirebaseAuth(userInfo?: any): Promise<string | null> {
   // Wait for Firebase Auth to finish its initial state restoration
   await waitForAuthInit();
@@ -792,75 +794,102 @@ export async function ensureFirebaseAuth(userInfo?: any): Promise<string | null>
     return auth.currentUser.uid;
   }
 
+  // Many background tasks call this at once; never fire parallel sign-ins.
+  if (ensureAuthInFlight) return ensureAuthInFlight;
+  ensureAuthInFlight = silentReauth(userInfo).finally(() => {
+    ensureAuthInFlight = null;
+  });
+  return ensureAuthInFlight;
+}
+
+async function silentReauth(userInfo?: any): Promise<string | null> {
   const isForceLoggedOut = safeLocalStorage.getItem("force_logged_out") === "true";
+  if (isForceLoggedOut || isManualLoginInProgress()) {
+    return (auth.currentUser as any)?.uid || null;
+  }
 
-  if (!isForceLoggedOut) {
-    let phone = userInfo?.phone;
-    let pin = userInfo?.pin;
-    let uid = userInfo?.uid || userInfo?.id;
+  // Only ever re-authenticate the account of the ACTIVE session. Never pick
+  // "the first user found on this device": after an account switch that would
+  // silently sign the previous account back in.
+  let phone = userInfo?.phone;
+  let pin = userInfo?.pin;
+  let uid = userInfo?.uid || userInfo?.id;
 
-    if (!phone || !pin) {
+  if (!phone) {
+    const savedUserStr = safeLocalStorage.getItem("minha_banca_user");
+    if (savedUserStr) {
       try {
-        const localUsers = await dexieDb.users.toArray();
-        if (localUsers.length > 0) {
-          const user = localUsers[0];
-          phone = phone || user.phone;
-          pin = pin || user.pin;
-          uid = uid || user.id;
+        const parsed = JSON.parse(savedUserStr);
+        if (parsed && !String(parsed.firebaseUid || "").startsWith("demo-uid-")) {
+          phone = parsed.phone;
+          pin = pin || parsed.pin;
+          uid = uid || parsed.firebaseUid || parsed.uid || parsed.id;
         }
-      } catch (e) {
-        console.warn("Could not read Dexie during auth check:", e);
-      }
-    }
-
-    if (!phone || !pin) {
-      const savedUserStr = safeLocalStorage.getItem("minha_banca_user");
-      if (savedUserStr) {
-        try {
-          const parsed = JSON.parse(savedUserStr);
-          if (parsed) {
-            phone = phone || parsed.phone;
-            pin = pin || parsed.pin;
-            uid = uid || parsed.uid || parsed.id;
-          }
-        } catch (e) {}
-      }
-    }
-
-    if (phone) {
-      const canonicalPhone = canonicalizePhone(phone);
-      const email = `${canonicalPhone}@minhabanca.app`;
-      const password = pin ? `${pin}mbmb` : `${phone.slice(-4)}mbmb`;
-
-      // 1. Try direct signInWithEmailAndPassword
-      try {
-        const cred = await signInWithEmailAndPassword(auth, email, password);
-        return cred.user.uid;
-      } catch (e) {
-        console.warn("[ensureFirebaseAuth] Direct signInWithEmailAndPassword failed, calling /api/ensure-auth-session...", e);
-      }
-
-      // 2. Call /api/ensure-auth-session to create/update Supabase Auth user on server
-      try {
-        const sRes = await fetch("/api/ensure-auth-session", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ phone, pin, uid }),
-        });
-        if (sRes.ok) {
-          const sData = await sRes.json();
-          if (sData.success && sData.email && sData.password) {
-            const cred = await signInWithEmailAndPassword(auth, sData.email, sData.password);
-            return cred.user.uid;
-          }
-        }
-      } catch (serverErr) {
-        console.warn("[ensureFirebaseAuth] /api/ensure-auth-session failed:", serverErr);
-      }
+      } catch (e) {}
     }
   }
 
+  if (!phone) return null;
+
+  if (!pin) {
+    try {
+      for (const pVar of getPhoneVariations(phone)) {
+        const localUser = await dexieDb.users.where("phone").equals(pVar).first();
+        if (localUser?.pin) {
+          pin = localUser.pin;
+          break;
+        }
+      }
+    } catch (e) {
+      console.warn("Could not read Dexie during auth check:", e);
+    }
+  }
+
+  if (!pin) return null;
+
+  const canonicalPhone = canonicalizePhone(phone);
+  const email = `${canonicalPhone}@minhabanca.app`;
+  const password = `${pin}mbmb`;
+
+  // 1. Try direct signInWithEmailAndPassword
+  try {
+    const cred = await signInWithEmailAndPassword(auth, email, password);
+    return cred.user.uid;
+  } catch (e) {
+    console.warn("[ensureFirebaseAuth] Direct sign-in failed, calling /api/ensure-auth-session...", e);
+  }
+
+  // 2. Call /api/ensure-auth-session to create/update the auth user on server
+  try {
+    const sRes = await fetch("/api/ensure-auth-session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ phone, pin, uid }),
+    });
+    if (sRes.ok) {
+      const sData = await sRes.json();
+      if (sData.success && sData.email && sData.password) {
+        const cred = await signInWithEmailAndPassword(auth, sData.email, sData.password);
+        return cred.user.uid;
+      }
+    }
+  } catch (serverErr) {
+    console.warn("[ensureFirebaseAuth] /api/ensure-auth-session failed:", serverErr);
+  }
+
   return (auth.currentUser as any)?.uid || null;
+}
+
+let manualLoginDepth = 0;
+/** Blocks background silent re-auth while the user is typing a new phone + PIN. */
+export function beginManualLogin() {
+  manualLoginDepth++;
+}
+export function endManualLogin() {
+  manualLoginDepth = Math.max(0, manualLoginDepth - 1);
+}
+function isManualLoginInProgress() {
+  return manualLoginDepth > 0;
 }
 
 let recaptchaVerifierInstance: RecaptchaVerifier | null = null;

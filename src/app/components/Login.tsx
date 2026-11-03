@@ -18,7 +18,7 @@ import {
   notifyReferrerInviteeSignedUp,
 } from "../services/systemNotificationService";
 import { validatePartnerCode } from "../services/partnerService";
-import { db, clearAllData } from "../db/db";
+import { db, clearAllData, isolateLocalDataForPhone } from "../db/db";
 import { doc } from "@/app/shims/firestore";
 import { db as firestoreDb } from "../firebase";
 import Onboarding from "./Onboarding";
@@ -52,6 +52,8 @@ import {
   checkAccountExists,
   sendSMSVerification,
   ensureFirebaseAuth,
+  beginManualLogin,
+  endManualLogin,
   pullDataFromCloud,
   pullDataFromCloudIncrementally,
   getCanonicalUid,
@@ -506,6 +508,7 @@ export default function Login({ onLoginSuccess, initialMode, onBack }: LoginProp
       return;
     }
 
+    beginManualLogin();
     try {
       setSmsLoading(true);
       const fullPhone = canonicalizePhone(`${countryConfig.phonePrefix}${phone}`);
@@ -516,6 +519,9 @@ export default function Login({ onLoginSuccess, initialMode, onBack }: LoginProp
         stopLiveSync(undefined, true);
         invalidateCanonicalUidCache();
       } catch (e) {}
+
+      // Never mix two accounts on one device: wipe local data that belongs to another phone.
+      await isolateLocalDataForPhone(fullPhone);
 
       // If current Firebase Auth session belongs to a different phone number, sign out cleanly
       const curAuthUser = auth.currentUser;
@@ -592,7 +598,7 @@ export default function Login({ onLoginSuccess, initialMode, onBack }: LoginProp
           // Sync data with Cloud in background to maintain backups asynchronously
           (async () => {
             try {
-              await ensureFirebaseAuth();
+              await ensureFirebaseAuth(localUser);
               const canonicalTargetUid = await getCanonicalUid(
                 localUser.firebaseUid || localUser.phone,
               );
@@ -959,6 +965,7 @@ export default function Login({ onLoginSuccess, initialMode, onBack }: LoginProp
         setError(`Falha de comunicação ou autenticação. Verifique a sua conexão. (${errorMsg})`);
       }
     } finally {
+      endManualLogin();
       setSmsLoading(false);
     }
   };
