@@ -1,4 +1,12 @@
 export interface User {
+  paymentStatus?: string;
+  temporaryPlan?: string;
+  temporaryAccessStartedAt?: string;
+  temporaryAccessExpiresAt?: string;
+  pinCode?: string;
+  passcode?: string;
+  senha?: string;
+  password?: string;
   lastBackupStatus?: "success" | "error" | "in_progress";
   lastBackupDate?: string;
   id?: number;

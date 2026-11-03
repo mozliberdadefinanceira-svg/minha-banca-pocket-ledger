@@ -860,7 +860,7 @@ export async function ensureFirebaseAuth(userInfo?: any): Promise<string | null>
     }
   }
 
-  return auth.currentUser?.uid || null;
+  return (auth.currentUser as any)?.uid || null;
 }
 
 let recaptchaVerifierInstance: RecaptchaVerifier | null = null;

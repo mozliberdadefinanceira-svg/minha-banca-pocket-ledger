@@ -185,7 +185,7 @@ export default function App() {
     if (isDemoRoute && embedCountry) {
       let active = true;
       import("./lib/demoData")
-        .then(({ setupDemoDatabase }) => setupDemoDatabase(embedCountry, isEmbedMode))
+        .then(({ setupDemoDatabase }) => setupDemoDatabase(embedCountry as "BR" | "MZ", isEmbedMode))
         .then((demoUser) => {
           if (active && demoUser) {
             setUser(demoUser);
