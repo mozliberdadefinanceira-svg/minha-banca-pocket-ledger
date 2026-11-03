@@ -12,4 +12,14 @@ export default defineConfig({
     // nitro/vite builds from this
     server: { entry: "server" },
   },
+  react: {
+    jsxRuntime: "automatic",
+    jsxDev: false,
+  },
+  vite: {
+    esbuild: {
+      jsxDev: false,
+    },
+  },
 });
+
