@@ -74,7 +74,7 @@ import {
   pullDataFromCloudIncrementally,
   isOfflineError,
 } from "./firebase";
-import { db as dexieDb, useLiveQuery } from "./db/db";
+import { db as dexieDb, useLiveQuery, isolateLocalDataForPhone } from "./db/db";
 import { safeLocalStorage } from "./lib/safeStorage";
 import { getPhoneVariations } from "./lib/pinUtils";
 import { safeParseDate, safeToISOString } from "./lib/dateUtils";
