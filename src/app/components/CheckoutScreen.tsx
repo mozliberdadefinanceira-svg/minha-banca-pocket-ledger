@@ -43,6 +43,8 @@ interface CheckoutScreenProps {
   user: any;
   onLogout: () => void;
   onSubscriptionActivated: (updatedUser: any) => void;
+  /** Applies a new profile state without leaving the checkout (e.g. temporary access). */
+  onUserUpdate?: (updatedUser: any) => void;
   onClose?: () => void;
 }
 
@@ -50,6 +52,7 @@ export default function CheckoutScreen({
   user,
   onLogout,
   onSubscriptionActivated,
+  onUserUpdate,
   onClose,
 }: CheckoutScreenProps) {
   const isUserPending = user?.paymentStatus === "pending_review" || temporaryAccess(user);
@@ -357,6 +360,14 @@ export default function CheckoutScreen({
     setLoading(true);
 
     let currentUser = auth.currentUser;
+    // The receipt must be filed under the account on screen, never a leftover session.
+    const last9 = (v: unknown) => String(v ?? "").replace(/\D/g, "").slice(-9);
+    if (currentUser && user?.phone && last9(currentUser.email?.split("@")[0]) !== last9(user.phone)) {
+      try {
+        await auth.signOut();
+      } catch (e) {}
+      currentUser = null;
+    }
     if (!currentUser) {
       try {
         await ensureFirebaseAuth(user);
@@ -385,6 +396,12 @@ export default function CheckoutScreen({
       }
     }
 
+    if (!currentUser) {
+      setLoading(false);
+      setError("A sua sessão expirou. Saia da conta e entre novamente com o seu número e PIN.");
+      return;
+    }
+
     let token = "";
     if (currentUser) {
       try {
@@ -400,12 +417,6 @@ export default function CheckoutScreen({
     if (token) {
       headers["Authorization"] = `Bearer ${token}`;
     }
-    if (user?.uid || user?.id) {
-      headers["X-User-Uid"] = user.uid || user.id;
-    }
-    if (user?.phone) {
-      headers["X-User-Phone"] = user.phone;
-    }
 
     try {
       const response = await fetch("/api/verify-payment", {
@@ -418,7 +429,10 @@ export default function CheckoutScreen({
         throw new Error(
           result.error || "Não foi possível guardar o comprovativo. Tente novamente.",
         );
-      setPendingActivatedUser({ ...user, ...result.user });
+      const activated = { ...user, ...result.user };
+      setPendingActivatedUser(activated);
+      // Unlock the 24-hour temporary access right away, even before "Aceder ao Painel".
+      onUserUpdate?.(activated);
       setStep("success");
       setSuccessMsg(
         "Comprovativo recebido! Tem acesso temporário completo ao plano escolhido por 24 horas enquanto aguarda aprovação manual. O período contratado só começa após a aprovação. Se houver rejeição ou o prazo terminar, o acesso temporário termina, mas os seus dados são preservados.",

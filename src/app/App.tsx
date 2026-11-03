@@ -1451,6 +1451,7 @@ export default function App() {
           handleUserUpdate(updatedUser);
           setViewingPlans(false);
         }}
+        onUserUpdate={handleUserUpdate}
         onClose={() => setViewingPlans(false)}
       />
     );
