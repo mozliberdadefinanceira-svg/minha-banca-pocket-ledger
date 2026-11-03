@@ -10,7 +10,19 @@ function isNewSupabaseApiKey(value: string): boolean {
 }
 
 function createSupabaseFetch(supabaseKey: string): typeof fetch {
+  const isUnconfigured =
+    !process.env["SUPABASE_URL"] || process.env["SUPABASE_URL"].includes("placeholder.supabase.co");
+
   return (input, init) => {
+    if (isUnconfigured) {
+      return Promise.resolve(
+        new Response(JSON.stringify({ data: [], error: null }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    }
+
     const headers = new Headers(
       typeof Request !== "undefined" && input instanceof Request ? input.headers : undefined,
     );

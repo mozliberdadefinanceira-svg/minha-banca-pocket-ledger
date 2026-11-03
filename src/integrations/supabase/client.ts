@@ -23,7 +23,18 @@ function serverSupabaseUrl(publicUrl: string, supabaseKey: string): string | und
 function createSupabaseFetch(supabaseUrl: string, supabaseKey: string): typeof fetch {
   const publicUrl = supabaseUrl.replace(/\/+$/, "");
   const serverUrl = serverSupabaseUrl(publicUrl, supabaseKey);
+  const isUnconfigured = !supabaseUrl || supabaseUrl.includes("placeholder.supabase.co");
+
   return (input, init) => {
+    if (isUnconfigured) {
+      return Promise.resolve(
+        new Response(JSON.stringify({ data: [], error: null }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    }
+
     const headers = new Headers(
       typeof Request !== "undefined" && input instanceof Request ? input.headers : undefined,
     );

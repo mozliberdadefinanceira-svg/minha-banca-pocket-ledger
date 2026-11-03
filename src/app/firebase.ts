@@ -1026,7 +1026,7 @@ export async function checkAccountExists(
         phoneVars.map(async (pVar) => {
           try {
             const phoneMappingRef = doc(db, "phone_mappings", pVar);
-            const mappingSnap = await getDocWithTimeout(phoneMappingRef, 15000);
+            const mappingSnap = await getDocWithTimeout(phoneMappingRef, 3000);
             if (mappingSnap && mappingSnap.exists()) return { pVar, snap: mappingSnap };
           } catch {}
           return null;
@@ -1072,12 +1072,12 @@ export async function checkAccountExists(
             try {
               // Check if doc ID is the phone number
               const userDocRef = doc(db, "users", pVar);
-              const userSnap = await getDocWithTimeout(userDocRef, 15000);
+              const userSnap = await getDocWithTimeout(userDocRef, 3000);
               if (userSnap && userSnap.exists()) return pVar;
 
               // Also query by phone field
               const q = query(collection(db, "users"), where("phone", "==", pVar), limit(1));
-              const qSnap = await getDocsWithTimeout(q, 15000);
+              const qSnap = await getDocsWithTimeout(q, 3000);
               if (qSnap && !qSnap.empty) return pVar;
             } catch {}
             return null;
@@ -1217,7 +1217,7 @@ export async function completePhoneAuthLoginOrMigration(
       phoneVars.map(async (pVar) => {
         try {
           const mRef = doc(db, "phone_mappings", pVar);
-          const snap = await getDocWithTimeout(mRef, 15000);
+          const snap = await getDocWithTimeout(mRef, 3000);
           if (snap && snap.exists()) return { pVar, snap };
         } catch (err) {
           console.warn("Failed to read phone mapping for variation:", pVar, err);
@@ -1291,7 +1291,7 @@ export async function completePhoneAuthLoginOrMigration(
     for (const cUid of candidateUids) {
       try {
         const userDocRef = doc(db, "users", cUid as string);
-        const snap = await getDocWithTimeout(userDocRef, 15000);
+        const snap = await getDocWithTimeout(userDocRef, 3000);
         if (snap && snap.exists()) {
           const sData = snap.data();
           const sPhone = sData?.phone || sData?.profile?.phone;
@@ -1370,7 +1370,7 @@ export async function completePhoneAuthLoginOrMigration(
         phoneVars.map(async (pVar) => {
           try {
             const legacyDocRef = doc(db, "users", pVar);
-            const snap = await getDocWithTimeout(legacyDocRef, 15000);
+            const snap = await getDocWithTimeout(legacyDocRef, 3000);
             if (snap && snap.exists()) return { pVar, snap };
           } catch (err) {
             console.warn("Failed to check legacy profile variation:", pVar, err);
@@ -1393,7 +1393,7 @@ export async function completePhoneAuthLoginOrMigration(
           phoneVars.map(async (pVar) => {
             try {
               const q = query(collection(db, "users"), where("phone", "==", pVar), limit(1));
-              const qSnap = await getDocsWithTimeout(q, 15000);
+              const qSnap = await getDocsWithTimeout(q, 3000);
               if (qSnap && !qSnap.empty) return qSnap;
             } catch (err) {
               console.warn("Fallback query failed for variation:", pVar, err);
@@ -1818,7 +1818,7 @@ export async function registerAccountInCloud(
     const mappingRef = doc(db, "phone_mappings", phone);
     let mappingSnap;
     try {
-      mappingSnap = await getDocWithTimeout(mappingRef, 15000);
+      mappingSnap = await getDocWithTimeout(mappingRef, 3000);
     } catch (e) {
       return {
         success: false,
@@ -1837,7 +1837,7 @@ export async function registerAccountInCloud(
         // Verify if it's a ghost mapping (user profile is missing)
         let isGhost = false;
         try {
-          const uSnap = await getDocWithTimeout(doc(db, "users", existingData.uid), 15000);
+          const uSnap = await getDocWithTimeout(doc(db, "users", existingData.uid), 3000);
           if (!uSnap || !uSnap.exists()) {
             isGhost = true;
             console.log(`[CREATE_ACCOUNT] 3. GHOST MAPPING DETECTED for ${phone}. Overwriting it.`);
@@ -1870,7 +1870,7 @@ export async function registerAccountInCloud(
     try {
       console.log("[CREATE_ACCOUNT] 4. Checking pre-activations...");
       const preActivationRef = doc(db, "pre_activations", phone);
-      const preActivationSnap = await getDocWithTimeout(preActivationRef, 15000);
+      const preActivationSnap = await getDocWithTimeout(preActivationRef, 3000);
       if (preActivationSnap && preActivationSnap.exists()) {
         const preData = preActivationSnap.data();
         if (preData && !preData.activated) {
@@ -2193,7 +2193,7 @@ export async function updateUserPin(phone: string, newPin: string): Promise<bool
     let targetUid = currentUid || phone;
     try {
       const mappingRef = doc(db, "phone_mappings", phone);
-      const mappingSnap = await getDocWithTimeout(mappingRef, 15000);
+      const mappingSnap = await getDocWithTimeout(mappingRef, 3000);
       if (mappingSnap && mappingSnap.exists()) {
         targetUid = mappingSnap.data().uid;
       }
@@ -2462,7 +2462,7 @@ export async function syncDataToCloud(uid: string, isSilent = false): Promise<bo
         await Promise.all(
           phoneVars.map(async (pVar) => {
             try {
-              const existingSnap = await getDocWithTimeout(doc(db, "phone_mappings", pVar), 15000);
+              const existingSnap = await getDocWithTimeout(doc(db, "phone_mappings", pVar), 3000);
               const existingLinked = existingSnap?.data()?.uid;
               const uidToWrite =
                 existingLinked && !existingLinked.startsWith("+") && isNaN(Number(existingLinked))
@@ -2659,7 +2659,7 @@ export async function syncDataToCloud(uid: string, isSilent = false): Promise<bo
     let cloudUserObj: any = null;
 
     try {
-      const userDocSnap = await getDocWithTimeout(userDocRef, 15000);
+      const userDocSnap = await getDocWithTimeout(userDocRef, 3000);
       if (userDocSnap && userDocSnap.exists()) {
         const cloudData = userDocSnap.data();
         cloudUserObj = cloudData;
@@ -4135,7 +4135,7 @@ export async function startLiveSync(
 export async function checkShopNameAvailability(shopName: string): Promise<boolean> {
   try {
     const q = query(collection(db, "users"), where("shopName", "==", shopName), limit(1));
-    const snap = await getDocsWithTimeout(q, 15000);
+    const snap = await getDocsWithTimeout(q, 3000);
     return !snap || snap.empty;
   } catch (e) {
     return true; // Assume available if offline
@@ -4313,7 +4313,7 @@ export async function clearCloudUserCollection(_uid: string) {
 export async function getAllUsersFromCloud(): Promise<any[]> {
   try {
     await ensureFirebaseAuth();
-    const usersSnap = await getDocsWithTimeout(collection(db, "users"), 15000);
+    const usersSnap = await getDocsWithTimeout(collection(db, "users"), 3000);
     if (usersSnap && usersSnap.docs && usersSnap.docs.length > 0) {
       return usersSnap.docs.map((doc: any) => ({
         ...doc.data(),
@@ -4344,7 +4344,7 @@ export async function getAllUsersFromCloud(): Promise<any[]> {
 export async function getAllReceiptsFromCloud(): Promise<any[]> {
   try {
     await ensureFirebaseAuth();
-    const receiptsSnap = await getDocsWithTimeout(collection(db, "receipts"), 15000);
+    const receiptsSnap = await getDocsWithTimeout(collection(db, "receipts"), 3000);
     if (receiptsSnap && receiptsSnap.docs && receiptsSnap.docs.length > 0) {
       const list = receiptsSnap.docs.map((doc: any) => ({
         id: doc.id,
