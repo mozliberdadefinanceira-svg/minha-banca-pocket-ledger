@@ -1384,6 +1384,39 @@ export function generateSmartAlerts(params: {
     // 8. DÍVIDAS & FIADOS (Atrasos e Impacto na Caixa)
     // -------------------------------------------------------------
     if (permissions.canViewDebts) {
+      const cat = analysis.categories;
+      if (cat.debtRiskLevel === "critico" || cat.debtRiskLevel === "alto") {
+        alerts.push({
+          id: "debts-risk-stop-credit",
+          importance: cat.debtRiskLevel === "critico" ? "urgente" : "atencao",
+          category: "dividas",
+          title:
+            cat.debtRiskLevel === "critico"
+              ? "🛑 Pare de vender fiado: risco de quebrar a banca"
+              : "⚠️ Fiados muito altos: evite novos fiados",
+          explanation: `Os clientes devem ${formatCurrencyWithSymbol(cat.clientDebtTotal, countryCode)}, cerca de ${Math.round(cat.debtRiskRatio * 100)}% do capital da banca (caixa + stock). Não aceite mais fiado até os clientes reduzirem o valor devido, senão faltará dinheiro para repor a mercadoria.`,
+          actionLabel: "Cobrar Dívidas",
+          actionTab: "dividas",
+        });
+      }
+      if (cat.oldestDebtors.length > 0) {
+        const list = cat.oldestDebtors
+          .slice(0, 3)
+          .map(
+            (d) =>
+              `${d.name} (${formatCurrencyWithSymbol(d.remaining, countryCode)}, há ${d.daysOpen} dia${d.daysOpen === 1 ? "" : "s"}${d.overdue ? ", vencida" : ""})`,
+          )
+          .join("; ");
+        alerts.push({
+          id: "debts-oldest-debtors",
+          importance: "atencao",
+          category: "dividas",
+          title: "👀 Cuidado com clientes que não pagam há muito tempo",
+          explanation: `Priorize a cobrança de: ${list}. Evite vender fiado a estas pessoas até pagarem.`,
+          actionLabel: "Ver Dívidas",
+          actionTab: "dividas",
+        });
+      }
       if (analysis.debtsOverdueAmount > 0) {
         alerts.push({
           id: "debts-overdue-alert",
