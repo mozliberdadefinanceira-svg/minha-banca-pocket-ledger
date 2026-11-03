@@ -29,6 +29,20 @@
       "when": 1793605459733,
       "tag": "0003_storage_owner_bound",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1793683949774,
+      "tag": "0004_manual_receipt_review",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1793684048159,
+      "tag": "0005_manual_review_access_propagation",
+      "breakpoints": true
     }
   ]
 }

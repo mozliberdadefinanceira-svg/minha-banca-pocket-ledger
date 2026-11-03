@@ -153,6 +153,9 @@ export interface CrossBorderPartnerConfig {
 }
 
 export interface ReferralItem {
+  paymentReviewStatus?: string;
+  rejectionReason?: string;
+  pendingReceiptId?: string;
   id: string; // referredUid
   referredUid: string;
   referredPhone: string;

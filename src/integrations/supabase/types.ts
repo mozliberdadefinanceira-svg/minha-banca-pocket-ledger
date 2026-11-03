@@ -97,6 +97,10 @@ export type Database = {
       }
       app_doc_data: { Args: { _path: string }; Returns: Json }
       app_is_admin: { Args: never; Returns: boolean }
+      app_manual_payment: {
+        Args: { _action: string; _payload: Json; _uid: string }
+        Returns: Json
+      }
       app_uid: { Args: never; Returns: string }
       has_role: {
         Args: {

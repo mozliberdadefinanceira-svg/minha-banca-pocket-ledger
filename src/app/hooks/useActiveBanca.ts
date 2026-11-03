@@ -397,6 +397,12 @@ export function useActiveBanca(user: User | null): ActiveBancaState {
     // Default to true for members so they are not blocked on startup
     return true;
   });
+  const [ownerDeadline, setOwnerDeadline] = useState(0);
+  const [accessNow, setAccessNow] = useState(Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setAccessNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (!user) {
@@ -459,6 +465,8 @@ export function useActiveBanca(user: User | null): ActiveBancaState {
           if (cancelled) return;
           if (snap.exists()) {
             const bData = snap.data();
+            const deadline = new Date(bData.ownerAccessExpiresAt || bData.ownerSubscriptionExpiresAt || 0).getTime();
+            setOwnerDeadline(Number.isFinite(deadline) ? deadline : 0);
             if (bData.ownerHasActivePlan !== undefined) {
               setOwnerHasActivePlan(bData.ownerHasActivePlan);
             } else if (bData.ownerSubscriptionStatus) {
@@ -493,6 +501,7 @@ export function useActiveBanca(user: User | null): ActiveBancaState {
       return isAdmin(user) || getSubscriptionDetails(user).isActive;
     }
     // For invited member / employee:
+    if (ownerDeadline && ownerDeadline <= accessNow) return false;
     // If membership is active, they inherit the owner's plan (default true unless explicitly marked false)
     if (currentMembership && currentMembership.status === 'active') {
       if (ownerHasActivePlan !== undefined) return ownerHasActivePlan;
@@ -500,7 +509,7 @@ export function useActiveBanca(user: User | null): ActiveBancaState {
       return true;
     }
     return ownerHasActivePlan !== false;
-  }, [isOwner, user, ownerHasActivePlan, currentMembership]);
+  }, [isOwner, user, ownerHasActivePlan, currentMembership, ownerDeadline, accessNow]);
 
   // Effective Permissions calculated reactively from active membership or owner role
   const effectivePermissions = useMemo(() => {

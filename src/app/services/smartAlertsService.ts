@@ -695,7 +695,7 @@ export function generateSmartAlerts(params: {
         importance: 'info',
         category: 'assinatura',
         title: '⏳ Pagamento em Análise',
-        explanation: 'O seu comprovativo de pagamento foi recebido e está em validação. A sua conta será ativada automaticamente em instantes.',
+        explanation: 'Comprovativo recebido para aprovação manual. Tem acesso temporário por 24 horas; o período contratado só começa quando o administrador aprovar. Os dados ficam preservados se o prazo terminar ou o pagamento for rejeitado.',
         actionLabel: 'Ver Estado',
         actionTab: 'configuracoes'
       });

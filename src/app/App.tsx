@@ -953,18 +953,12 @@ export default function App() {
     };
   }, []);
 
-  // Auto-expire logic: if the date has passed, ensure the status reflects it
+  // Re-evaluate time-bound access without overwriting authoritative payment state.
+  const [, setAccessClock] = useState(0);
   useEffect(() => {
-    if (user && !isAdmin(user)) {
-      const sub = getSubscriptionDetails(user);
-      if (!sub.isActive && user.subscriptionStatus !== 'expired') {
-        // Only auto-update if they actually had a plan or trial that expired
-        if (user.subscriptionPlan || user.subscriptionExpiresAt) {
-          handleUserUpdate({ ...user, subscriptionStatus: 'expired' });
-        }
-      }
-    }
-  }, [user?.subscriptionStatus, user?.subscriptionExpiresAt, user?.subscriptionPlan, user?.role]);
+    const timer = setInterval(() => setAccessClock(t => t + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const handleLoginSuccess = async (loggedInUser: any) => {
     if (!loggedInUser) return;

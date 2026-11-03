@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef } from "react";
+import { Button } from "@/components/ui/button";
+import { manualPaymentSchema } from "../lib/manualPayment";
 import { 
   Upload, 
   Sparkles, 
@@ -55,6 +57,7 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [receiptBase64, setReceiptBase64] = useState<string>("");
   const [receiptText, setReceiptText] = useState("");
+  const [holderName, setHolderName] = useState("");
   
   // Processing & Error States
   const [loading, setLoading] = useState(false);
@@ -157,7 +160,7 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
         }
       });
 
-      if (activeDocData && hasStateChanged) {
+      if (activeDocData && hasStateChanged && activeDocData.paymentStatus !== "pending_review") {
         // Activated or extended! Trigger callback with the valid active subscription data
         onSubActivatedRef.current({ ...user, ...activeDocData });
       }
@@ -179,79 +182,7 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
 
   const handleSelectPlan = async (plan: string) => {
     setSelectedPlan(plan);
-    setStep("checkout");
-    
-    try {
-      const planDetails = getPlanDetails(plan);
-      const defaultPrice = country === "BR" ? planDetails.priceBR : planDetails.priceMZ;
-      const customPrice = checkoutConfig[country]?.[plan]?.price ?? 
-                          (plan === "dois_anos" ? checkoutConfig[country]?.bianual?.price : undefined);
-      const planPrice = (customPrice !== undefined && customPrice > 0) ? customPrice : defaultPrice;
-      const planName = planDetails.name;
-      const durationText = planDetails.durationDays 
-        ? `${planDetails.durationDays} dias` 
-        : `${planDetails.durationMonths} meses`;
-
-      const isRenewal = Boolean(
-        user.subscriptionExpiresAt || 
-        user.subscriptionPlan || 
-        user.subscriptionStartedAt || 
-        user.usedTestCode || 
-        (user.subscriptionStatus && user.subscriptionStatus !== 'new')
-      );
-      const opType = isRenewal ? "renovacao" : "nova_ativacao";
-      const opLabel = isRenewal ? "Renovação de Plano" : "Nova Ativação";
-
-      const effectiveUid = user?.firebaseUid || (user as any)?.uid || user?.id || auth.currentUser?.uid || user?.phone || "usuario_minhabanca";
-
-      // Update user document
-      const userRef = doc(firestoreDb, "users", effectiveUid);
-      await setDoc(userRef, {
-        chosenPlan: plan,
-        chosenPlanAt: new Date().toISOString(),
-        paymentStatus: "pending",
-        updatedAt: Date.now()
-      }, { merge: true });
-
-      // Create or update a receipts record representing the "pending payment" state
-      const receiptId = `receipt_${effectiveUid}_${plan}_${Date.now()}`;
-      await setDoc(doc(firestoreDb, "receipts", receiptId), {
-        id: receiptId,
-        userId: effectiveUid,
-        userName: user.fullName || user.shopName || "Sem titular",
-        userPhone: user.phone || "",
-        accountNumber: user.phone || effectiveUid,
-        userCountry: country,
-        operationType: opType,
-        operationTypeLabel: opLabel,
-        planId: plan,
-        planName: planName,
-        amount: planPrice,
-        expectedAmount: planPrice,
-        extractedAmount: 0,
-        paidAmount: 0,
-        duration: durationText,
-        timestamp: new Date().toISOString(),
-        fileData: "", // No file yet
-        fileName: "",
-        fileType: "",
-        textContent: "",
-        iaResult: { approved: false, explanation: `O utilizador iniciou a ${opLabel.toLowerCase()} para o ${planName}. Aguardando envio de comprovante.` },
-        status: "pending_payment", // Awaiting payment
-        timeline: [
-          {
-            timestamp: new Date().toISOString(),
-            action: "escolha_plano",
-            message: `${opLabel}: Utilizador escolheu o plano ${planName}. Aguardando envio de comprovante.`,
-            actor: "utilizador"
-          }
-        ],
-        adminNotes: "",
-        adminViewed: false
-      });
-    } catch (err) {
-      console.error("Error storing plan selection in Firestore:", err);
-    }
+    setStep('checkout');
   };
 
   const handleDrag = (e: React.DragEvent) => {
@@ -326,7 +257,12 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
   };
 
   const processFile = async (file: File) => {
+    if (!['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      setError('Envie JPG, PNG, WEBP ou PDF com até 5 MB.'); return;
+    }
+    setError('');
     setReceiptFile(file);
+    setReceiptBase64('');
     if (file.type.startsWith('image/')) {
       try {
         const compressed = await compressImage(file);
@@ -358,432 +294,29 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
 
   const handleAnalyzePayment = async () => {
     setError("");
+    const payload = manualPaymentSchema.safeParse({
+      planId: selectedPlan, holderName, text: receiptText,
+      image: receiptBase64 || null,
+      mimeType: receiptBase64.startsWith('data:image/jpeg;') ? 'image/jpeg' : (receiptFile?.type || null),
+      fileName: receiptFile?.name || '', paymentMethod,
+    });
+    if (!payload.success) { setError(payload.error.issues[0]?.message || 'Verifique os dados.'); return; }
+    if (!auth.currentUser) { setError('Entre na sua conta para enviar o comprovativo.'); return; }
     setLoading(true);
-
-    if (!receiptFile && !receiptText.trim()) {
-      setError("Por favor, faça upload de um ficheiro de comprovante ou cole a confirmação de texto do SMS.");
-      setLoading(false);
-      return;
-    }
-
-    const planDetails = getPlanDetails(selectedPlan);
-    const defaultPrice = country === "BR" ? planDetails.priceBR : planDetails.priceMZ;
-    const currentPlanConfig = checkoutConfig[country]?.[selectedPlan || "trimestral"] || (selectedPlan === "dois_anos" ? checkoutConfig[country]?.["bianual"] : undefined);
-    const planPrice = defaultPrice;
-    
-    const planName = planDetails.name;
-    const durationText = planDetails.durationDays 
-      ? `${planDetails.durationDays} dias` 
-      : `${planDetails.durationMonths} meses`;
-
-    const isRenewal = Boolean(
-      user.subscriptionExpiresAt || 
-      user.subscriptionPlan || 
-      user.subscriptionStartedAt || 
-      user.usedTestCode || 
-      (user.subscriptionStatus && user.subscriptionStatus !== 'new')
-    );
-    const opType = isRenewal ? "renovacao" : "nova_ativacao";
-    const opLabel = isRenewal ? "Renovação de Plano" : "Nova Ativação";
-
-    let expectedRecipient = "";
-    if (country === "BR") {
-      expectedRecipient = currentPlanConfig?.pixKey || "financeiro@minhabanca.com.br";
-    } else {
-      if (paymentMethod === "mpesa") {
-        expectedRecipient = `${currentPlanConfig?.mpesaName || "DURCERTO / Alisma"} / ${currentPlanConfig?.mpesaPhone || "841291074"}`;
-      } else if (paymentMethod === "mmola") {
-        expectedRecipient = `${currentPlanConfig?.mmolaName || "DUCERTO ARLINDO MUCHIUA"} / ${currentPlanConfig?.mmolaPhone || "878030659"}`;
-      } else {
-        expectedRecipient = `${currentPlanConfig?.bancoName || "DUCERTO ARLINDO MUCHIUA"} / ${currentPlanConfig?.bancoNumber || "962933260"}`;
-      }
-    }
-
-    const effectiveUid = user?.firebaseUid || (user as any)?.uid || user?.id || auth.currentUser?.uid || user?.phone || "usuario_minhabanca";
-
     try {
-      // 1. Call server API to perform server-side Gemini receipt analysis
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 20000); // 20 seconds timeout for fetch
-      
-      let res;
-      try {
-        res = await fetch("/api/verify-payment", {
-          method: "POST",
-          signal: controller.signal,
-          headers: {
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            image: receiptBase64 || null,
-            mimeType: receiptFile?.type || null,
-            text: receiptText,
-            expectedAmount: planPrice,
-            expectedRecipient,
-            expectedPlan: selectedPlan === "teste" ? "TESTE_7_DIAS" : selectedPlan,
-            planId: selectedPlan || "trimestral",
-            planName: planName,
-            duration: durationText,
-            country,
-            currency: country === "BR" ? "BRL" : "MT",
-            paymentMethod,
-            userId: effectiveUid,
-            operationType: opType
-          })
-        });
-      } finally {
-        clearTimeout(timeoutId);
-      }
-
-      // Check if response is valid JSON
-      const contentType = res.headers.get("content-type");
-      let evaluation;
-      if (!contentType || !contentType.includes("application/json")) {
-        const text = await res.text();
-        console.error("Non-JSON response:", res.status, text.slice(0, 200));
-        
-        if (res.status === 413) {
-          throw new Error("O ficheiro enviado é demasiado grande. Por favor, envie uma imagem menor (limite: 1MB).");
-        }
-        
-        if (res.status === 503 || res.status === 502 || res.status === 504) {
-          throw new Error("AI_UNAVAILABLE");
-        }
-        
-        throw new Error("Não foi possível processar a validação automática neste momento.");
-      } else {
-        evaluation = (await res.json()) as any;
-      }
-
-      if (!res.ok) {
-        throw new Error(evaluation.error || "Falha ao comunicar com o servidor de validação inteligente.");
-      }
-
-      setAiEvaluation(evaluation);
-
-      // Create Receipt document in Firestore for audit trail
-      const receiptId = `receipt_${effectiveUid}_${selectedPlan || "trimestral"}_${Date.now()}`;
-      const extractedAmountNum = Number(evaluation.amount) || 0;
-      const receiptStatus = evaluation.approved 
-        ? "approved_ia" 
-        : (evaluation.status === "pending_review" ? "pending_review" : (evaluation.status === "error" ? "error" : "rejected_ia"));
-
-      const receiptData = {
-        id: receiptId,
-        userId: effectiveUid,
-        userName: user.fullName || user.shopName || "Sem Titular",
-        userPhone: user.phone || "",
-        accountNumber: user.phone || effectiveUid,
-        userCountry: country,
-        operationType: opType,
-        operationTypeLabel: opLabel,
-        planId: selectedPlan || "trimestral",
-        planName: planName,
-        amount: planPrice,
-        expectedAmount: planPrice,
-        extractedAmount: extractedAmountNum,
-        paidAmount: extractedAmountNum,
-        transactionId: evaluation.transactionId || "",
-        duration: durationText,
-        timestamp: new Date().toISOString(),
-        fileData: receiptBase64 && receiptBase64.length > 100000 ? receiptBase64.slice(0, 100000) : (receiptBase64 || ""),
-        fileName: receiptFile?.name || "",
-        fileType: receiptFile?.type || "",
-        textContent: receiptText,
-        iaResult: evaluation,
-        status: receiptStatus,
-        adminViewed: false,
-        timeline: [
-          {
-            timestamp: new Date().toISOString(),
-            action: "escolha_plano",
-            message: `${opLabel}: O utilizador escolheu o plano ${planName} (${planPrice} ${country === 'BR' ? 'R$' : 'MT'}).`,
-            actor: "utilizador"
-          },
-          {
-            timestamp: new Date().toISOString(),
-            action: "envio_comprovante",
-            message: `Comprovante enviado pelo cliente (${receiptFile?.name || "texto SMS"}).`,
-            actor: "utilizador"
-          },
-          evaluation.approved ? {
-            timestamp: new Date().toISOString(),
-            action: "ia_analise",
-            message: `A IA validou e aprovou a ${opLabel.toLowerCase()} automaticamente de forma inteligente.`,
-            actor: "ia"
-          } : {
-            timestamp: new Date().toISOString(),
-            action: "ia_rejeicao",
-            message: `A IA recusou a ${opLabel.toLowerCase()} automaticamente. Motivo: ${evaluation.explanation}`,
-            actor: "ia"
-          },
-          ...(evaluation.approved ? [{
-            timestamp: new Date().toISOString(),
-            action: "ativacao",
-            message: `Assinatura (${opLabel}) ativada automaticamente pelo sistema.`,
-            actor: "sistema"
-          }] : [])
-        ],
-        adminNotes: ""
-      };
-
-      try {
-        await Promise.race([
-          setDoc(doc(firestoreDb, "receipts", receiptId), receiptData),
-          new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout saving receipt")), 5000))
-        ]);
-
-        // Dispatch background admin notifications
-        notifyAdminNewReceiptUploaded({
-          id: receiptId,
-          userName: user.fullName || user.shopName,
-          userPhone: user.phone,
-          amount: planPrice,
-          currency: country === 'BR' ? 'BRL' : 'MT',
-          planName
-        });
-
-        if (evaluation.approved) {
-          notifyAdminIaApprovedReceipt({
-            id: receiptId,
-            userName: user.fullName || user.shopName,
-            userPhone: user.phone,
-            amount: planPrice,
-            currency: country === 'BR' ? 'BRL' : 'MT',
-            autoActivated: true
-          });
-          notifyAdminPaymentConfirmedAndActivated(receiptId, user);
-        } else {
-          notifyAdminIaRejectedReceipt({
-            id: receiptId,
-            userName: user.fullName || user.shopName,
-            userPhone: user.phone,
-            amount: planPrice,
-            currency: country === 'BR' ? 'BRL' : 'MT',
-          }, evaluation.explanation || evaluation.reason || evaluation.error || 'Comprovativo não corresponde aos critérios exigidos');
-        }
-      } catch (receiptErr) {
-        console.warn("Não foi possível salvar registro de comprovante no Firestore:", receiptErr);
-      }
-
-      if (evaluation.approved) {
-        // Automatically activate/renew subscription & unlock user account!
-        // CORE RENEWAL RULE: CURRENT_EXPIRY + DURATION (or NOW + DURATION if expired)
-        const { newExpiryDate, isRenewal: wasActiveRenewal } = calculateRenewalExpiry(
-          user.subscriptionExpiresAt,
-          selectedPlan || 'trimestral'
-        );
-        const expiresAtISO = newExpiryDate.toISOString();
-        const startedAtISO = wasActiveRenewal && user.subscriptionStartedAt ? user.subscriptionStartedAt : new Date().toISOString();
-        const userRef = doc(firestoreDb, "users", effectiveUid);
-
-        const nowMs = Date.now();
-        const updatePayload = {
-          subscriptionPlan: selectedPlan,
-          subscriptionStatus: selectedPlan === "teste" ? "trial" : "active",
-          subscriptionExpiresAt: expiresAtISO,
-          subscriptionStartedAt: startedAtISO,
-          usedTestCode: selectedPlan === "teste" ? true : (user.usedTestCode || false),
-          blocked: false,
-          blockedReason: null,
-          blockedAt: null,
-          updatedAt: nowMs
-        };
-
-        // Use setDoc with merge to be completely safe for new accounts as well as renewals
-        try {
-          await Promise.race([
-            setDoc(userRef, updatePayload, { merge: true }),
-            new Promise((_, reject) => setTimeout(() => reject(new Error("Client setDoc delayed")), 3000))
-          ]);
-        } catch (uErr) {
-          console.warn("Client-side user setDoc timed out or skipped (backend server already handles activation):", uErr);
-        }
-
-        // Process partner reward if user was referred by a partner
-        processPartnerRewardForPayment({
-          referredUid: effectiveUid,
-          paymentId: evaluation.transactionId || receiptId,
-          paymentAmount: planPrice,
-          planId: selectedPlan || 'trimestral',
-          planName,
-          currency: country === 'BR' ? 'BRL' : 'MT'
-        }).catch(pErr => console.warn('Could not process partner reward:', pErr));
-        
-        // Trigger push notification to user
-        fetch('/api/notify-event', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            eventName: 'PLAN_ACTIVATED',
-            uid: effectiveUid,
-            data: { planName: planName, operationType: opType }
-          })
-        }).catch(e => console.error('Subscription active push failed:', e));
-
-        // Notify Admin of receipt approval
-        fetch('/api/notify-event', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            eventName: 'RECEIPT_APPROVED_IA',
-            uid: effectiveUid,
-            data: {
-              userName: user.fullName || user.shopName || "Cliente",
-              planName: planName,
-              amount: planPrice,
-              currency: country === 'BR' ? 'BRL' : 'MZN',
-              operationType: opType
-            }
-          })
-        }).catch(e => console.error('Receipt approved push failed:', e));
-
-        const updatedUserObj = { ...user, ...updatePayload };
-        setPendingActivatedUser(updatedUserObj);
-        setStep("success");
-        setSuccessMsg(
-          isRenewal 
-            ? "A renovação do seu plano foi aprovada de forma inteligente e a validade foi estendida com sucesso!" 
-            : "O seu pagamento foi aprovado de forma inteligente e instantânea! O seu plano já está ativo."
-        );
-
-        // Auto-navigate to unlocked dashboard after a brief delay if user doesn't click
-        setTimeout(() => {
-          onSubscriptionActivated(updatedUserObj);
-        }, 3200);
-      } else {
-        // Notify Admin of receipt submission
-        fetch('/api/notify-event', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            eventName: 'RECEIPT_SUBMITTED',
-            uid: effectiveUid,
-            data: {
-              userName: user.fullName || user.shopName || "Cliente",
-              planName: planName,
-              amount: planPrice,
-              currency: country === 'BR' ? 'BRL' : 'MZN',
-              operationType: opType
-            }
-          })
-        }).catch(e => console.error('Receipt submitted push failed:', e));
-
-        // Notify user about IA automatic rejection
-        fetch('/api/notify-event', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            eventName: 'RECEIPT_REJECTED_IA',
-            uid: effectiveUid,
-            data: { reason: evaluation.explanation || "Divergência de valores ou beneficiário." }
-          })
-        }).catch(e => console.error('Receipt IA rejected push failed:', e));
-
-        if (evaluation.status === "pending_review") {
-          setStep("pending_review");
-        } else {
-          setStep("rejected");
-        }
-      }
-
-    } catch (err: any) {
-      console.error("Payment analysis exception:", err);
-      
-      const errorMsg = err?.message && !err.message.includes("Object") 
-        ? err.message 
-        : "Não foi possível validar o seu comprovante automaticamente. Não se preocupe, registamos a sua solicitação e ela foi enviada para análise e auditoria manual da nossa equipa.";
-      setError(errorMsg);
-      
-      // Fallback: save persistent record in receipts for audit trail with error details
-      try {
-        const receiptId = `receipt_${effectiveUid}_${selectedPlan || "trimestral"}_${Date.now()}`;
-        const fallbackReceiptData = {
-          id: receiptId,
-          userId: effectiveUid,
-          userName: user.fullName || user.shopName || "Sem Titular",
-          userPhone: user.phone || "",
-          accountNumber: user.phone || effectiveUid,
-          userCountry: country,
-          operationType: opType,
-          operationTypeLabel: opLabel,
-          planId: selectedPlan || "trimestral",
-          planName: planName,
-          amount: planPrice,
-          expectedAmount: planPrice,
-          extractedAmount: 0,
-          paidAmount: 0,
-          transactionId: "N/D",
-          duration: durationText,
-          timestamp: new Date().toISOString(),
-          fileData: receiptBase64 && receiptBase64.length > 100000 ? receiptBase64.slice(0, 100000) : (receiptBase64 || ""),
-          fileName: receiptFile?.name || "",
-          fileType: receiptFile?.type || "",
-          textContent: receiptText,
-          iaResult: { 
-            approved: false, 
-            explanation: `Erro técnico na análise (${err?.message || "Falha de comunicação/servidor"}). Comprovante armazenado para auditoria manual do administrador.`,
-            amount: 0,
-            amountMatches: false,
-            recipientName: "N/D",
-            recipientMatches: false,
-            transactionId: "N/D",
-            transactionDate: "N/D",
-            potentialFraud: false
-          },
-          status: "error",
-          adminViewed: false,
-          timeline: [
-            {
-              timestamp: new Date().toISOString(),
-              action: "escolha_plano",
-              message: `${opLabel}: O utilizador escolheu o plano ${planName}.`,
-              actor: "utilizador"
-            },
-            {
-              timestamp: new Date().toISOString(),
-              action: "envio_comprovante",
-              message: `Comprovante enviado pelo cliente (${receiptFile?.name || "texto SMS"}).`,
-              actor: "utilizador"
-            },
-            {
-              timestamp: new Date().toISOString(),
-              action: "ia_erro",
-              message: `Erro na análise automática (${err?.message || "Falha no servidor"}). Comprovante guardado para auditoria administrativa.`,
-              actor: "sistema"
-            }
-          ],
-          adminNotes: ""
-        };
-        await Promise.race([
-          setDoc(doc(firestoreDb, "receipts", receiptId), fallbackReceiptData),
-          new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout saving fallback receipt")), 5000))
-        ]);
-
-        // Notify Admin of receipt submission
-        fetch('/api/notify-event', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            eventName: 'RECEIPT_SUBMITTED',
-            uid: user.firebaseUid,
-            data: {
-              userName: user.fullName || user.shopName || "Cliente",
-              planName: planName,
-              amount: planPrice,
-              currency: country === 'BR' ? 'BRL' : 'MZN',
-              operationType: opType
-            }
-          })
-        }).catch(e => console.error('Fallback receipt submitted push failed:', e));
-
-        setStep("pending_review");
-      } catch (saveErr) {
-        console.error("Failed fallback receipt save:", saveErr);
-      }
-    } finally {
-      setLoading(false);
-    }
+      const token = await auth.currentUser.getIdToken();
+      const response = await fetch('/api/verify-payment', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify(payload.data),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.error || 'Não foi possível guardar o comprovativo. Tente novamente.');
+      setPendingActivatedUser({ ...user, ...result.user });
+      setStep('success');
+      setSuccessMsg('Comprovativo recebido! Tem acesso temporário completo ao plano escolhido por 24 horas enquanto aguarda aprovação manual. O período contratado só começa após a aprovação. Se houver rejeição ou o prazo terminar, o acesso temporário termina, mas os seus dados são preservados.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível enviar. Tente novamente.');
+    } finally { setLoading(false); }
   };
 
   return (
@@ -803,31 +336,31 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
         </div>
         <div className="flex items-center space-x-2">
           {onClose && (
-            <button 
+            <Button 
               onClick={onClose}
               className="px-4 py-2 bg-[#F97316] hover:bg-[#EA580C] text-white rounded-xl text-xs font-bold transition-all cursor-pointer mr-2 shadow-xs active:scale-95 flex items-center gap-1.5"
             >
               <ArrowLeft className="w-3.5 h-3.5 stroke-[2.5]" />
               <span>Voltar ao Aplicativo</span>
-            </button>
+            </Button>
           )}
-          <button 
+          <Button 
             onClick={onLogout}
             className="px-4 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-600 rounded-xl text-xs font-bold transition-all cursor-pointer"
           >
             Sair da Conta
-          </button>
+          </Button>
         </div>
       </header>
 
       {/* FLOATING WHATSAPP BUTTON */}
-      <button
+      <Button
         onClick={() => handleOpenWhatsApp(`Olá Suporte, preciso de ajuda com o pagamento da minha conta Minha Banca (${user.phone})`)}
         className="fixed bottom-6 right-6 bg-[#25D366] hover:bg-[#128C7E] text-white p-4 rounded-full shadow-lg shadow-green-200 z-50 flex items-center justify-center cursor-pointer transition-all active:scale-95"
         title="Falar com o Suporte"
       >
         <MessageSquare className="w-6 h-6 stroke-[2.5]" />
-      </button>
+      </Button>
 
       {/* COPIED TOAST FEEDBACK */}
       {copied && (
@@ -839,6 +372,8 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
 
       {/* MAIN CONTENT AREA */}
       <main className="flex-1 max-w-5xl w-full mx-auto flex flex-col justify-start py-6 sm:py-8">
+        {user.lastCancellationReason && user.paymentStatus === 'rejected' && <div role="alert" className="mb-4 rounded-lg border border-destructive p-4 text-destructive">Pagamento rejeitado: {user.lastCancellationReason}. O acesso temporário foi encerrado; os seus dados estão preservados.</div>}
+        {user.paymentStatus === 'pending_review' && new Date(user.temporaryAccessExpiresAt || 0).getTime() <= Date.now() && <div role="status" className="mb-4 rounded-lg border border-border p-4 text-foreground">As 24 horas de acesso temporário terminaram. O comprovativo continua em revisão manual e os seus dados estão preservados.</div>}
         <AnimatePresence mode="wait">
           {/* STEP 1: SELECT PLAN */}
           {step === "select_plan" && (
@@ -878,7 +413,7 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                   const btnClass = plan.buttonClass || "bg-[#F97316] text-white";
 
                   return (
-                    <button
+                    <Button
                       key={plan.id}
                       id={`checkout-plan-${plan.id}-button`}
                       onClick={() => handleSelectPlan(plan.id)}
@@ -921,7 +456,7 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                       <div className={`mt-6 w-full py-3 ${btnClass} rounded-xl text-center text-xs font-black uppercase tracking-wider transition-all`}>
                         {user.subscriptionPlan === plan.id ? 'Continuar com este plano' : 'Escolher este plano'}
                       </div>
-                    </button>
+                    </Button>
                   );
                 })}
               </div>
@@ -955,13 +490,13 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
               className="space-y-6"
             >
               <div className="flex items-center space-x-3 pb-3 border-b border-neutral-200">
-                <button
+                <Button
                   onClick={() => setStep("select_plan")}
                   className="p-2 hover:bg-neutral-200/60 bg-neutral-100 rounded-xl text-neutral-600 cursor-pointer transition-all flex items-center space-x-1 text-xs font-bold"
                 >
                   <ArrowLeft className="w-4 h-4" />
                   <span>Trocar Plano</span>
-                </button>
+                </Button>
                 <div>
                   <h3 className="text-base font-black text-neutral-800 uppercase tracking-wider">
                     Instruções de Pagamento — {getPlanDetails(selectedPlan).name}
@@ -1009,14 +544,14 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                                 <p className="flex-1 text-xs font-mono font-medium text-neutral-800 select-all overflow-hidden text-ellipsis whitespace-nowrap mr-2">
                                   {activePixKey}
                                 </p>
-                                <button
+                                <Button
                                   onClick={() => handleCopyText(activePixKey)}
                                   className="px-3 py-2 bg-[#F97316] hover:bg-[#EA580C] text-white rounded-lg cursor-pointer transition-all shrink-0 font-bold text-xs flex items-center space-x-1 shadow-sm"
                                   title="Copiar Código Pix"
                                 >
                                   <Copy className="w-3.5 h-3.5" />
                                   <span>Copiar</span>
-                                </button>
+                                </Button>
                               </div>
                             </div>
                           </div>
@@ -1043,7 +578,7 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                       <div>
                         <label className="text-[10px] font-black text-neutral-400 uppercase tracking-widest block mb-2">Selecione a Forma de Envio</label>
                         <div className="grid grid-cols-3 gap-2">
-                          <button
+                          <Button
                             onClick={() => setPaymentMethod("mpesa")}
                             className={`py-3 rounded-2xl text-xs font-black uppercase tracking-wider transition-all border cursor-pointer ${
                               paymentMethod === "mpesa"
@@ -1052,8 +587,8 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                             }`}
                           >
                             M-Pesa
-                          </button>
-                          <button
+                          </Button>
+                          <Button
                             onClick={() => setPaymentMethod("mmola")}
                             className={`py-3 rounded-2xl text-xs font-black uppercase tracking-wider transition-all border cursor-pointer ${
                               paymentMethod === "mmola"
@@ -1062,8 +597,8 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                             }`}
                           >
                             M-Mola
-                          </button>
-                          <button
+                          </Button>
+                          <Button
                             onClick={() => setPaymentMethod("banco")}
                             className={`py-3 rounded-2xl text-xs font-black uppercase tracking-wider transition-all border cursor-pointer ${
                               paymentMethod === "banco"
@@ -1072,7 +607,7 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                             }`}
                           >
                             Banco
-                          </button>
+                          </Button>
                         </div>
                       </div>
 
@@ -1109,7 +644,7 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                                 })()}
                               </p>
                             </div>
-                            <button
+                            <Button
                               onClick={() => {
                                 const mzConfig = checkoutConfig.MZ?.[selectedPlan || "trimestral"] || (selectedPlan === "dois_anos" ? checkoutConfig.MZ?.["bianual"] : checkoutConfig.MZ?.trimestral || checkoutConfig.MZ?.mensal);
                                 const textToCopy = paymentMethod === "mpesa" 
@@ -1123,7 +658,7 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                             >
                               <Copy className="w-3.5 h-3.5" />
                               <span>Copiar</span>
-                            </button>
+                            </Button>
                           </div>
                         </div>
                       </div>
@@ -1156,16 +691,16 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                     </div>
                   </div>
 
-                  <button
+                  <Button
                     onClick={() => setStep("upload_receipt")}
                     className="w-full py-4 bg-[#F97316] hover:bg-[#EA580C] text-white rounded-2xl text-xs font-black uppercase tracking-wider shadow-lg shadow-orange-500/20 transition-all flex items-center justify-center space-x-2 cursor-pointer active:scale-98"
                   >
                     <span>Já fiz o pagamento</span>
                     <ChevronRight className="w-4 h-4 stroke-[2.5]" />
-                  </button>
+                  </Button>
 
                   <p className="text-[10px] text-neutral-400 text-center leading-relaxed">
-                    Ao clicar em "Já fiz o pagamento", você avançará para o envio do comprovante para liberação instantânea da sua conta.
+                    Ao clicar em "Já fiz o pagamento", você avançará para o envio do comprovante para acesso temporário de 24 horas enquanto aguarda aprovação manual.
                   </p>
                 </div>
               </div>
@@ -1182,18 +717,18 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
               className="space-y-6"
             >
               <div className="flex items-center space-x-3 pb-3 border-b border-neutral-200">
-                <button
+                <Button
                   onClick={() => setStep("checkout")}
                   className="p-2 hover:bg-neutral-200/60 bg-neutral-100 rounded-xl text-neutral-600 cursor-pointer transition-all flex items-center space-x-1 text-xs font-bold"
                 >
                   <ArrowLeft className="w-4 h-4" />
                   <span>Voltar às Instruções</span>
-                </button>
+                </Button>
                 <div>
                   <h3 className="text-base font-black text-neutral-800 uppercase tracking-wider">
                     Enviar Comprovante de Pagamento
                   </h3>
-                  <p className="text-xs text-neutral-400 font-medium">Validação automática por Inteligência Artificial.</p>
+                  <p className="text-xs text-neutral-400 font-medium">Revisão manual pelo administrador.</p>
                 </div>
               </div>
 
@@ -1204,6 +739,13 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                 </div>
               )}
 
+              <div className="space-y-2">
+                <label htmlFor="receipt-holder" className="text-sm font-bold text-foreground">Nome do titular no comprovativo (obrigatório)</label>
+                <input id="receipt-holder" required maxLength={150} value={holderName} onChange={e => setHolderName(e.target.value)}
+                  placeholder="Nome que consta no extrato, M-Pesa, e-Mola ou Pix"
+                  className="w-full rounded-lg border border-input bg-background p-3 text-foreground" />
+              </div>
+              {user.lastCancellationReason && <p role="alert" className="text-destructive">Pagamento rejeitado: {user.lastCancellationReason}. Os seus dados foram preservados.</p>}
               {/* Desktop 2-Column Upload Form */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
                 {/* Left: Drag & Drop File Upload */}
@@ -1241,9 +783,9 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                       <div className="mt-3 flex items-center space-x-2 bg-neutral-100 rounded-xl px-3 py-2 text-xs font-bold text-neutral-700 border border-neutral-200">
                         <FileText className="w-4 h-4 text-[#F97316]" />
                         <span className="truncate max-w-[200px]">{receiptFile.name}</span>
-                        <button onClick={() => { setReceiptFile(null); setReceiptBase64(""); }} className="text-red-500 hover:text-red-700 cursor-pointer ml-1">
+                        <Button onClick={() => { setReceiptFile(null); setReceiptBase64(""); }} className="text-red-500 hover:text-red-700 cursor-pointer ml-1">
                           <X className="w-3.5 h-3.5" />
-                        </button>
+                        </Button>
                       </div>
                     )}
                   </div>
@@ -1252,7 +794,7 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                 {/* Right: Text / SMS Copy Paste */}
                 <div className="lg:col-span-6 bg-white p-6 sm:p-8 rounded-3xl border border-neutral-200 shadow-sm space-y-4">
                   <span className="text-[10px] font-black text-neutral-400 uppercase tracking-widest block">
-                    Opção 2: {country === "BR" ? "Comprovante em Texto / Pix" : "SMS Copiado"}
+                    Opção 2: Texto / ID da transação
                   </span>
                   <textarea
                     placeholder={
@@ -1263,27 +805,28 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                     value={receiptText}
                     onChange={(e) => setReceiptText(e.target.value)}
                     rows={5}
+                    maxLength={10000}
                     className="w-full bg-neutral-50/60 border border-neutral-200 p-3.5 rounded-2xl text-xs outline-none focus:ring-2 focus:ring-[#F97316] focus:border-transparent transition-all"
                   />
 
                   {/* SUBMIT BUTTON */}
-                  <button
+                  <Button
                     onClick={handleAnalyzePayment}
-                    disabled={loading || (!receiptFile && !receiptText.trim())}
+                    disabled={loading || !holderName.trim() || (!receiptBase64 && !receiptText.trim())}
                     className="w-full py-4 bg-[#F97316] hover:bg-[#EA580C] disabled:opacity-50 text-white rounded-2xl text-xs font-black uppercase tracking-wider shadow-lg shadow-orange-500/20 transition-all flex items-center justify-center space-x-2 cursor-pointer active:scale-98"
                   >
                     {loading ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>IA Analisando Comprovante...</span>
+                        <span>A enviar comprovativo...</span>
                       </>
                     ) : (
                       <>
                         <Sparkles className="w-4 h-4" />
-                        <span>Analisar e Ativar Conta</span>
+                        <span>Enviar para Revisão Manual</span>
                       </>
                     )}
-                  </button>
+                  </Button>
                 </div>
               </div>
             </motion.div>
@@ -1316,19 +859,19 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
               )}
 
               <div className="pt-4 border-t border-neutral-100 w-full flex flex-col space-y-3">
-                <button
+                <Button
                   onClick={() => handleOpenWhatsApp(`Olá Administrador, enviei o meu comprovante de pagamento para o plano ${selectedPlan} (${user.phone}) e aguardo ativação.`)}
                   className="w-full py-3.5 bg-[#25D366] hover:bg-[#128C7E] text-white rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center space-x-2 cursor-pointer shadow-md shadow-green-500/10"
                 >
                   <MessageSquare className="w-4 h-4" />
                   <span>Acelerar pelo WhatsApp</span>
-                </button>
-                <button
+                </Button>
+                <Button
                   onClick={() => setStep("select_plan")}
                   className="text-xs text-neutral-400 hover:text-neutral-600 font-bold uppercase cursor-pointer py-1"
                 >
                   Voltar ao Início
-                </button>
+                </Button>
               </div>
             </motion.div>
           )}
@@ -1348,7 +891,7 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
               <div className="space-y-2">
                 <h3 className="text-2xl font-black text-neutral-800 tracking-tight">Comprovante Não Aprovado</h3>
                 <p className="text-xs text-neutral-500 max-w-sm">
-                  A validação automática identificou uma inconsistência no comprovante enviado.
+                  O administrador rejeitou o pagamento. Os seus dados estão preservados.
                 </p>
               </div>
 
@@ -1360,28 +903,28 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
               )}
 
               <div className="pt-4 border-t border-neutral-100 w-full flex flex-col space-y-3">
-                <button
+                <Button
                   onClick={() => setStep("upload_receipt")}
                   className="w-full py-3.5 bg-[#F97316] hover:bg-[#EA580C] text-white rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center space-x-2 cursor-pointer shadow-md shadow-orange-500/10"
                 >
                   <Upload className="w-4 h-4" />
                   <span>Reenviar Comprovante Correto</span>
-                </button>
+                </Button>
 
-                <button
+                <Button
                   onClick={() => handleOpenWhatsApp(`Olá Suporte, o meu pagamento de assinatura do plano ${selectedPlan} (${user.phone}) apresentou a seguinte observação: "${aiEvaluation?.explanation || 'Comprovante não aprovado'}". Preciso de ajuda.`)}
                   className="w-full py-3.5 bg-[#25D366] hover:bg-[#128C7E] text-white rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center space-x-2 cursor-pointer shadow-md shadow-green-500/10"
                 >
                   <MessageSquare className="w-4 h-4" />
                   <span>Falar com o Suporte no WhatsApp</span>
-                </button>
+                </Button>
 
-                <button
+                <Button
                   onClick={() => setStep("select_plan")}
                   className="text-xs text-neutral-400 hover:text-neutral-600 font-bold uppercase cursor-pointer py-1"
                 >
                   Escolher Outro Plano
-                </button>
+                </Button>
               </div>
             </motion.div>
           )}
@@ -1401,9 +944,9 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
               <div className="space-y-2">
                 <span className="inline-flex items-center space-x-1.5 px-3 py-1 bg-emerald-100/80 text-emerald-800 rounded-full text-[10px] font-black uppercase tracking-wider">
                   <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Aprovado Instantaneamente pela IA</span>
+                  <span>Enviado • Acesso temporário de 24 horas</span>
                 </span>
-                <h3 className="text-2xl sm:text-3xl font-black text-neutral-800 tracking-tight">Pagamento Confirmado!</h3>
+                <h3 className="text-2xl sm:text-3xl font-black text-neutral-800 tracking-tight">Comprovativo Enviado!</h3>
                 <p className="text-xs text-neutral-500 max-w-sm">
                   {successMsg || "O seu comprovante foi validado com sucesso e a sua conta está 100% desbloqueada."}
                 </p>
@@ -1434,7 +977,7 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
               )}
 
               <div className="pt-4 border-t border-neutral-100 w-full">
-                <button
+                <Button
                   onClick={() => {
                     if (pendingActivatedUser) {
                       onSubscriptionActivated(pendingActivatedUser);
@@ -1448,7 +991,7 @@ export default function CheckoutScreen({ user, onLogout, onSubscriptionActivated
                 >
                   <Sparkles className="w-4 h-4" />
                   <span>Aceder ao Meu Painel Agora</span>
-                </button>
+                </Button>
               </div>
             </motion.div>
           )}

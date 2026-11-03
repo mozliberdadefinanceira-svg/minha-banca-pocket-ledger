@@ -1403,7 +1403,7 @@ export default function PartnerProgramTab({ user, onUserUpdate }: PartnerProgram
         <div className="bg-white p-6 rounded-2xl border border-neutral-100 shadow-sm space-y-4">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <h3 className="text-base font-black text-neutral-800 tracking-tight">
-              Minhas Indicações ({referrals.length})
+              Minhas Indicações ({referrals.length}) • {referrals.filter(r => r.paymentReviewStatus === 'pending_review').length} aguardando aprovação manual
             </h3>
 
             {/* Search Input */}
@@ -1470,7 +1470,11 @@ export default function PartnerProgramTab({ user, onUserUpdate }: PartnerProgram
                         {safeFormatDate(item.createdAt) || '-'}
                       </td>
                       <td className="py-3.5 px-3">
-                        {item.firstSubscriptionPaid ? (
+                        {item.paymentReviewStatus === 'pending_review' ? (
+                          <span className="font-bold text-foreground">Pagamento enviado • Aguardando aprovação manual</span>
+                        ) : item.paymentReviewStatus === 'rejected' ? (
+                          <span className="font-bold text-destructive">Pagamento rejeitado: {item.rejectionReason}. Sem comissão.</span>
+                        ) : item.firstSubscriptionPaid ? (
                           <div className="space-y-1">
                             <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
                               <CheckCircle2 className="w-3 h-3 mr-1" />
@@ -1498,7 +1502,7 @@ export default function PartnerProgramTab({ user, onUserUpdate }: PartnerProgram
                         {item.planName || 'Sem plano'}
                       </td>
                       <td className="py-3.5 px-3 text-right font-black text-emerald-600 font-mono">
-                        {formatPartnerCurrency(item.totalRewardsAmount || 0, item.paymentCurrency || (item.referredCountry === 'BR' ? 'BRL' : 'MZN'))}
+                        {item.paymentReviewStatus === 'pending_review' && !item.firstSubscriptionPaid ? '—' : formatPartnerCurrency(item.totalRewardsAmount || 0, item.paymentCurrency || (item.referredCountry === 'BR' ? 'BRL' : 'MZN'))}
                       </td>
                     </tr>
                   ))}
@@ -1521,7 +1525,7 @@ export default function PartnerProgramTab({ user, onUserUpdate }: PartnerProgram
               <DollarSign className="w-12 h-12 mx-auto text-neutral-300" />
               <p className="text-xs font-bold">Ainda não recebeu nenhuma recompensa.</p>
               <p className="text-[11px] text-neutral-400 max-w-sm mx-auto">
-                Quando as pessoas indicadas efetuarem pagamentos válidos, as suas comissões aparecerão aqui imediatamente.
+                Após aprovação manual do administrador, a comissão fica em retenção por 24 horas antes de estar disponível.
               </p>
             </div>
           ) : (
