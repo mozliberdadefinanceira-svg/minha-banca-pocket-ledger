@@ -875,16 +875,21 @@ export default function App() {
           const uid = firebaseUser.uid;
           let phoneHint: string | undefined = undefined;
 
+          // The signed-in account decides whose data this device shows.
+          if (firebaseUser.email?.includes("@minhabanca.app")) {
+            phoneHint = firebaseUser.email.split("@")[0];
+            try {
+              await isolateLocalDataForPhone(phoneHint);
+            } catch (e) {}
+          }
+
           // 1. Check local storage and Dexie for existing session
           const savedUserStr = safeLocalStorage.getItem("minha_banca_user");
-          if (savedUserStr) {
+          if (!phoneHint && savedUserStr) {
             try {
               const p = JSON.parse(savedUserStr);
               if (p?.phone) phoneHint = p.phone;
             } catch (e) {}
-          }
-          if (!phoneHint && firebaseUser.email?.includes("@minhabanca.app")) {
-            phoneHint = firebaseUser.email.split("@")[0];
           }
 
           let targetUid = uid;
@@ -1040,9 +1045,6 @@ export default function App() {
                       .where("firebaseUid")
                       .equals(targetUid)
                       .first();
-                    if (!restoredUser) {
-                      restoredUser = await dexieDb.users.toCollection().first();
-                    }
                     if (restoredUser && active) {
                       if (
                         !restoredUser.country ||
