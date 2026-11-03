@@ -201,7 +201,7 @@ export default function SmartAlerts({
                 {formatCurrencyWithSymbol(analysis.categories.replacementCapital, countryCode)}
               </div>
               <p className="text-[9.5px] text-orange-800/80 leading-tight">
-                Capital para recomprar os produtos vendidos hoje.
+                Valor investido no stock ativo (preço de custo).
               </p>
             </div>
 
@@ -239,9 +239,62 @@ export default function SmartAlerts({
                 {formatCurrencyWithSymbol(analysis.categories.availableProfit, countryCode)}
               </div>
               <p className="text-[9.5px] text-emerald-800/80 leading-tight">
-                Lucro livre após cobrir custos e reposição.
+                Lucro realizado ainda não retirado.
               </p>
             </div>
+          </div>
+
+          {/* RISCO DE FIADOS */}
+          {(analysis.categories.debtRiskLevel === "alto" ||
+            analysis.categories.debtRiskLevel === "critico") && (
+            <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-[11px] text-red-800 leading-snug">
+              <strong>
+                {analysis.categories.debtRiskLevel === "critico" ? "🛑 Risco crítico: " : "⚠️ Risco alto: "}
+              </strong>
+              fiados equivalem a {Math.round(analysis.categories.debtRiskRatio * 100)}% do capital da
+              banca. Não aceite mais fiado até os clientes reduzirem a dívida.
+            </div>
+          )}
+          {analysis.categories.oldestDebtors.length > 0 && (
+            <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 space-y-1">
+              <p className="font-bold">👀 Clientes há mais tempo sem pagar (cobre primeiro):</p>
+              <ul className="space-y-0.5">
+                {analysis.categories.oldestDebtors.map((d, i) => (
+                  <li key={i} className="flex justify-between gap-2">
+                    <span className="truncate">
+                      {d.name} · {d.daysOpen} dia{d.daysOpen === 1 ? "" : "s"}
+                      {d.overdue ? " · vencida" : ""}
+                    </span>
+                    <span className="font-bold shrink-0">
+                      {formatCurrencyWithSymbol(d.remaining, countryCode)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {/* CONSELHO DE LUCRO */}
+          <div className="p-2.5 rounded-xl bg-neutral-50 border border-neutral-200 text-[11px] text-neutral-700 space-y-1">
+            <p className="font-bold text-neutral-900">
+              {analysis.categories.trend === "crescer"
+                ? "📈 A banca está a crescer"
+                : analysis.categories.trend === "cair"
+                  ? "📉 A banca está a cair"
+                  : analysis.categories.trend === "estavel"
+                    ? "➖ A banca está estável"
+                    : "📊 Pouco histórico para tendência"}
+              {" · "}Reinvestir {analysis.categories.reinvestPct}% / Retirar até{" "}
+              {analysis.categories.withdrawPct}%
+            </p>
+            <p>{analysis.categories.reinvestmentGuidance}</p>
+            {analysis.categories.trendReasons.length > 0 && (
+              <ul className="list-disc pl-4 space-y-0.5 text-neutral-600">
+                {analysis.categories.trendReasons.map((r, i) => (
+                  <li key={i}>{r}</li>
+                ))}
+              </ul>
+            )}
           </div>
 
           {/* DETALHAMENTO EXPANSÍVEL DA ESTRATÉGIA */}

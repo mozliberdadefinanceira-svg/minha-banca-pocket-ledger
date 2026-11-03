@@ -46,6 +46,14 @@ export interface MoneyCategories {
   suggestedReinvestmentRate: number; // ex: 0.25 (25%)
   suggestedReinvestmentAmount: number;
   reinvestmentGuidance: string;
+  reinvestPct: number;
+  withdrawPct: number;
+  trend: "crescer" | "estavel" | "cair" | "sem_dados";
+  trendReasons: string[];
+  debtRiskLevel: "baixo" | "moderado" | "alto" | "critico";
+  debtRiskRatio: number;
+  clientDebtTotal: number;
+  oldestDebtors: { name: string; phone?: string; remaining: number; daysOpen: number; overdue: boolean }[];
 }
 
 /**
@@ -649,41 +657,124 @@ export function analyzeBusinessData(params: {
   const maturity = evaluateHistoryMaturity(historyDays);
 
   // 16. As 3 Categorias de Dinheiro
-  // Categoria 1: Capital de Reposição (dinheiro para repor as mercadorias vendidas)
-  const catReplacement = replacementCapital;
-  const replacementExplanation = `Valor estritamente necessário para voltar a comprar os produtos vendidos hoje e manter o stock abastecido.`;
+  // Categoria 1: Capital de Reposição = valor real investido no stock ativo (preço de custo).
+  // Se o stock estiver vazio, usa o custo das mercadorias vendidas hoje (valor para repor).
+  const catReplacement = roundAmount(stockInvestment > 0 ? stockInvestment : replacementCapital);
+  const replacementExplanation = `Valor investido nas mercadorias em stock (a preço de custo). É o capital que mantém a banca abastecida.`;
 
   // Categoria 2: Reserva e Compromissos
-  // Reserva operacional recomendada para cobrir despesas fixas ou amortizar inadimplência
   const businessReserve = roundAmount(Math.max(todayExpenses * 3, pendingCommitments * 0.2));
   const reserveExplanation = `Fundo de segurança para cobrir despesas imprevistas e absorver o impacto dos fiados pendentes (${formatCurrencyWithSymbol(pendingCommitments, countryCode)}).`;
 
-  // Categoria 3: Lucro Efetivo Disponível
-  // Lucro apurado real em caixa após proteger reposição
-  const availableProfit = roundAmount(
-    Math.max(0, Math.min(estimatedProfit, cashBalance - catReplacement)),
-  );
-  const profitExplanation = `Lucro líquido real apurado que pode ser retirado como pró-labore ou reinvestido no crescimento da banca.`;
+  // Categoria 3: Lucro Real Disponível = lucro total realizado menos o que já foi retirado para uso pessoal
+  const personalWithdrawalsAll = activeLogs
+    .filter((l) => l.type === "saque" && parseWithdrawalReason(l.description || l.title).isPersonal)
+    .reduce((sum, l) => sum + Math.abs(Number(l.amount || l.balanceImpact || 0)), 0);
+  const availableProfit = roundAmount(Math.max(0, estimatedProfit - personalWithdrawalsAll));
+  const profitExplanation = `Lucro realizado da banca que ainda não foi retirado e pode ser reinvestido ou levantado.`;
 
-  // Percentagem de Reinvestimento Adaptativa (20% a 30% do lucro disponível)
+  // Tendência: lucro dos últimos 30 dias vs 30 dias anteriores
+  const last60dMs = nowMs - 60 * 86400000;
+  const saleProfit = (s: Sale) => Number(s.profitAllocated || s.initialProfit || 0);
+  const saleTime = (s: Sale) => new Date(s.timestamp).getTime();
+  const profitLast30d = roundAmount(
+    activeSales.filter((s) => saleTime(s) >= last30dMs).reduce((a, s) => a + saleProfit(s), 0),
+  );
+  const profitPrev30d = roundAmount(
+    activeSales
+      .filter((s) => saleTime(s) >= last60dMs && saleTime(s) < last30dMs)
+      .reduce((a, s) => a + saleProfit(s), 0),
+  );
+
+  // Risco de fiados
+  const clientDebts = activeDebts.filter((d) => d.type !== "minha");
+  const clientDebtTotal = roundAmount(
+    clientDebts.reduce(
+      (s, d) => s + Math.max(0, Number(d.totalAmount || 0) - Number(d.amountPaid || 0)),
+      0,
+    ),
+  );
+  const bancaCapital = Math.max(0, cashBalance) + stockInvestment;
+  const debtRiskRatio = bancaCapital > 0 ? clientDebtTotal / bancaCapital : clientDebtTotal > 0 ? 1 : 0;
+  const debtRiskLevel: "baixo" | "moderado" | "alto" | "critico" =
+    clientDebtTotal <= 0
+      ? "baixo"
+      : debtRiskRatio >= 0.5 || clientDebtTotal > Math.max(0, cashBalance) * 2
+        ? "critico"
+        : debtRiskRatio >= 0.3
+          ? "alto"
+          : debtRiskRatio >= 0.15
+            ? "moderado"
+            : "baixo";
+
+  const oldestDebtors = clientDebts
+    .map((d) => {
+      const created = new Date(d.debtCreatedAt || d.timestamp).getTime();
+      const remaining = Math.max(0, Number(d.totalAmount || 0) - Number(d.amountPaid || 0));
+      const overdue = !!d.dueDate && new Date(d.dueDate) < todayStart;
+      return {
+        name: d.customerName || "Cliente",
+        phone: d.customerPhone,
+        remaining: roundAmount(remaining),
+        daysOpen: Number.isFinite(created) ? Math.max(0, Math.floor((nowMs - created) / 86400000)) : 0,
+        overdue,
+      };
+    })
+    .filter((d) => d.remaining > 0 && (d.overdue || d.daysOpen >= 15))
+    .sort((a, b) => b.daysOpen - a.daysOpen)
+    .slice(0, 5);
+
+  // Tendência e motivos
+  const trendReasons: string[] = [];
+  let trend: "crescer" | "estavel" | "cair" | "sem_dados" = "sem_dados";
+  if (profitPrev30d > 0) {
+    const change = (profitLast30d - profitPrev30d) / profitPrev30d;
+    trend = change > 0.1 ? "crescer" : change < -0.1 ? "cair" : "estavel";
+    trendReasons.push(
+      `Lucro dos últimos 30 dias: ${formatCurrencyWithSymbol(profitLast30d, countryCode)} contra ${formatCurrencyWithSymbol(profitPrev30d, countryCode)} nos 30 dias anteriores (${change >= 0 ? "+" : ""}${Math.round(change * 100)}%).`,
+    );
+  } else if (profitLast30d > 0) {
+    trend = "crescer";
+    trendReasons.push(`A banca já gerou ${formatCurrencyWithSymbol(profitLast30d, countryCode)} de lucro nos últimos 30 dias.`);
+  }
+  if (debtRiskLevel === "alto" || debtRiskLevel === "critico") {
+    if (trend === "crescer") trend = "estavel";
+    trendReasons.push(`Muito dinheiro preso em fiados (${formatCurrencyWithSymbol(clientDebtTotal, countryCode)}), o que trava a reposição.`);
+  }
+  if (estimatedProfit > 0 && personalWithdrawalsTotal30d > profitLast30d && profitLast30d > 0) {
+    trend = "cair";
+    trendReasons.push(`Retiradas pessoais dos últimos 30 dias (${formatCurrencyWithSymbol(personalWithdrawalsTotal30d, countryCode)}) maiores que o lucro gerado.`);
+  }
+  if (stockInvestment <= 0 && activeProducts.length > 0) {
+    trendReasons.push(`O stock está vazio: sem mercadoria não há vendas.`);
+  }
+
+  // Percentual recomendado de reinvestimento vs retirada
+  let reinvestPct = 50;
+  if (trend === "cair" || debtRiskLevel === "critico" || stockInvestment <= 0) reinvestPct = 80;
+  else if (debtRiskLevel === "alto") reinvestPct = 70;
+  else if (trend === "estavel" || debtRiskLevel === "moderado") reinvestPct = 60;
+  else if (trend === "crescer") reinvestPct = 50;
+  const withdrawPct = 100 - reinvestPct;
+
   let reinvestmentRate: number | null = null;
   let reinvestmentAmount: number | null = null;
   let reinvestmentGuidance = "";
-
-  if (availableProfit > 0 && availableAfterCommitments > 0) {
-    if (pendingCommitments > availableProfit * 0.5 || cashBalance < catReplacement * 1.5) {
-      reinvestmentRate = 0.2; // 20% mais cauteloso
-      reinvestmentAmount = roundAmount(availableProfit * 0.2);
-      reinvestmentGuidance = `Como existem compromissos de fiados a receber, recomendamos um reinvestimento prudente de 20% do lucro disponível (${formatCurrencyWithSymbol(reinvestmentAmount, countryCode)}) para reforçar o stock de maior rotação.`;
-    } else {
-      reinvestmentRate = 0.25; // 25% padrão equilibrado
-      reinvestmentAmount = roundAmount(availableProfit * 0.25);
-      reinvestmentGuidance = `A sua banca está saudável. Sugerimos reinvestir 25% do lucro disponível (${formatCurrencyWithSymbol(reinvestmentAmount, countryCode)}) para diversificar mercadorias ou aumentar o volume de compra com melhores margens.`;
-    }
+  if (availableProfit > 0) {
+    reinvestmentRate = reinvestPct / 100;
+    reinvestmentAmount = roundAmount(availableProfit * reinvestmentRate);
+    const withdrawAmount = roundAmount(availableProfit - reinvestmentAmount);
+    const trendText =
+      trend === "crescer"
+        ? "A banca está a crescer"
+        : trend === "cair"
+          ? "A banca está a cair"
+          : trend === "estavel"
+            ? "A banca está estável"
+            : "Ainda há pouco histórico";
+    reinvestmentGuidance = `${trendText}. Use ${reinvestPct}% do lucro (${formatCurrencyWithSymbol(reinvestmentAmount, countryCode)}) para repor e aumentar a mercadoria, e retire no máximo ${withdrawPct}% (${formatCurrencyWithSymbol(withdrawAmount, countryCode)}) para uso pessoal.`;
   } else {
-    reinvestmentRate = null;
-    reinvestmentAmount = null;
-    reinvestmentGuidance = `Priorize primeiro proteger o capital de reposição e cobrar os fiados pendentes antes de realizar novas retiradas ou investimentos adicionais.`;
+    reinvestmentGuidance = `Ainda não há lucro livre para retirar. Mantenha todo o dinheiro na banca, proteja o capital de reposição e cobre os fiados pendentes.`;
   }
 
   const categories: MoneyCategories = {
@@ -697,6 +788,14 @@ export function analyzeBusinessData(params: {
     suggestedReinvestmentRate: reinvestmentRate || 0,
     suggestedReinvestmentAmount: reinvestmentAmount || 0,
     reinvestmentGuidance,
+    reinvestPct,
+    withdrawPct,
+    trend,
+    trendReasons,
+    debtRiskLevel,
+    debtRiskRatio: roundAmount(debtRiskRatio),
+    clientDebtTotal,
+    oldestDebtors,
   };
 
   return {
@@ -1285,6 +1384,39 @@ export function generateSmartAlerts(params: {
     // 8. DÍVIDAS & FIADOS (Atrasos e Impacto na Caixa)
     // -------------------------------------------------------------
     if (permissions.canViewDebts) {
+      const cat = analysis.categories;
+      if (cat.debtRiskLevel === "critico" || cat.debtRiskLevel === "alto") {
+        alerts.push({
+          id: "debts-risk-stop-credit",
+          importance: cat.debtRiskLevel === "critico" ? "urgente" : "atencao",
+          category: "dividas",
+          title:
+            cat.debtRiskLevel === "critico"
+              ? "🛑 Pare de vender fiado: risco de quebrar a banca"
+              : "⚠️ Fiados muito altos: evite novos fiados",
+          explanation: `Os clientes devem ${formatCurrencyWithSymbol(cat.clientDebtTotal, countryCode)}, cerca de ${Math.round(cat.debtRiskRatio * 100)}% do capital da banca (caixa + stock). Não aceite mais fiado até os clientes reduzirem o valor devido, senão faltará dinheiro para repor a mercadoria.`,
+          actionLabel: "Cobrar Dívidas",
+          actionTab: "dividas",
+        });
+      }
+      if (cat.oldestDebtors.length > 0) {
+        const list = cat.oldestDebtors
+          .slice(0, 3)
+          .map(
+            (d) =>
+              `${d.name} (${formatCurrencyWithSymbol(d.remaining, countryCode)}, há ${d.daysOpen} dia${d.daysOpen === 1 ? "" : "s"}${d.overdue ? ", vencida" : ""})`,
+          )
+          .join("; ");
+        alerts.push({
+          id: "debts-oldest-debtors",
+          importance: "atencao",
+          category: "dividas",
+          title: "👀 Cuidado com clientes que não pagam há muito tempo",
+          explanation: `Priorize a cobrança de: ${list}. Evite vender fiado a estas pessoas até pagarem.`,
+          actionLabel: "Ver Dívidas",
+          actionTab: "dividas",
+        });
+      }
       if (analysis.debtsOverdueAmount > 0) {
         alerts.push({
           id: "debts-overdue-alert",
