@@ -330,6 +330,9 @@ export class MinhaBancaDB extends Dexie {
       if (effectiveUid && String(effectiveUid).startsWith("demo-uid-")) {
         return; // Do not queue demo records into cloud outbox
       }
+      if (String(bancaId || safePayload.bancaId || "").startsWith("demo-")) {
+        return; // Demo shop data must never reach a real account in the cloud
+      }
 
       const opRecord: OutboxOperation = {
         operationId,

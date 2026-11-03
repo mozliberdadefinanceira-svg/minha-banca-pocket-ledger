@@ -584,6 +584,7 @@ export async function executeSyncCycle(
 
       let pendingOps = outboxOps.filter((op) => {
         if (op.state === "SYNCED") return false;
+        if (String(op.bancaId || op.payload?.bancaId || "").startsWith("demo-")) return false;
         // Multi-tenant outbox isolation:
         // Never push operations created by another account under this session!
         if (op.userId && allowedUids.size > 0 && !allowedUids.has(op.userId)) {
