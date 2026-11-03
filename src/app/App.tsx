@@ -32,6 +32,8 @@ import NotificationCenterModal from "./components/NotificationCenterModal";
 import PrintModal from "./components/PrintModal";
 import BancaInvitationBanner from "./components/BancaInvitationBanner";
 import BancaSwitcher from "./components/BancaSwitcher";
+import { PendingReviewBanner } from "./components/PendingReviewBanner";
+import { temporaryAccess } from "./lib/manualPayment";
 import { useActiveBanca } from "./hooks/useActiveBanca";
 import { forceUnlockScroll } from "./lib/scrollLock";
 import SupportModule from "./components/SupportModule";
@@ -1631,8 +1633,15 @@ export default function App() {
           {/* BANNER DE CONVITES PENDENTES DE BANCAS */}
           <BancaInvitationBanner user={user} />
 
+          {/* BANNER DE COMPROVATIVO EM REVISÃO MANUAL COM CONTAGEM REGRESSIVA */}
+          {(user.paymentStatus === "pending_review" || temporaryAccess(user)) && (
+            <PendingReviewBanner user={user} onViewPlans={() => setViewingPlans(true)} />
+          )}
+
           {!effectiveIsSubscribed &&
             !isAdmin(user) &&
+            user.paymentStatus !== "pending_review" &&
+            !temporaryAccess(user) &&
             (() => {
               const cancelNotice = getCancellationNotice(user);
               const activeTeamMembership = memberBancas.find(

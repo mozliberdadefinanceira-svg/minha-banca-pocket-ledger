@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
-import { manualPaymentSchema } from "../lib/manualPayment";
+import { manualPaymentSchema, temporaryAccess } from "../lib/manualPayment";
+import { PendingReviewBanner } from "./PendingReviewBanner";
 import {
   Upload,
   Sparkles,
@@ -51,9 +52,10 @@ export default function CheckoutScreen({
   onSubscriptionActivated,
   onClose,
 }: CheckoutScreenProps) {
+  const isUserPending = user?.paymentStatus === "pending_review" || temporaryAccess(user);
   const [step, setStep] = useState<
     "select_plan" | "checkout" | "upload_receipt" | "pending_review" | "rejected" | "success"
-  >("select_plan");
+  >(isUserPending ? "pending_review" : "select_plan");
   const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<"pix" | "mpesa" | "mmola" | "banco">("mpesa");
   const [checkoutConfig, setCheckoutConfig] = useState<any>(DEFAULT_CONFIGS);
@@ -1154,50 +1156,55 @@ export default function CheckoutScreen({
               initial={{ opacity: 0, y: 15 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -15 }}
-              className="max-w-xl mx-auto space-y-6 bg-white p-8 sm:p-10 rounded-3xl border border-neutral-200 text-center flex flex-col items-center shadow-sm"
+              className="max-w-xl mx-auto space-y-6 bg-white p-6 sm:p-8 rounded-3xl border border-amber-200 text-center flex flex-col items-center shadow-sm w-full"
             >
-              <div className="w-16 h-16 bg-amber-50 text-amber-500 rounded-full flex items-center justify-center animate-pulse">
-                <Clock className="w-8 h-8 stroke-[2.5]" />
+              <div className="w-full">
+                <PendingReviewBanner user={user} />
               </div>
-              <div className="space-y-2">
-                <h3 className="text-2xl font-black text-neutral-800 tracking-tight">
-                  Sob Análise Manual
+
+              <div className="space-y-2 pt-2">
+                <h3 className="text-xl sm:text-2xl font-black text-neutral-900 tracking-tight">
+                  Aguardando Aprovação do Administrador
                 </h3>
-                <p className="text-xs text-neutral-500 max-w-sm">
-                  O seu comprovante foi guardado e está a ser verificado de forma manual pela nossa
-                  equipe de administração.
+                <p className="text-xs text-neutral-600 max-w-md mx-auto leading-relaxed">
+                  O seu comprovativo foi recebido com sucesso e está registado para revisão manual.
+                  Foi-lhe concedido acesso completo e ilimitado de 24 horas a todas as funcionalidades do sistema enquanto a verificação é realizada.
                 </p>
               </div>
 
               {aiEvaluation && (
-                <div className="bg-amber-50 border border-amber-100 rounded-2xl p-4 text-left text-xs text-neutral-600 max-w-sm w-full space-y-1">
-                  <span className="text-[9px] font-black text-amber-500 uppercase tracking-widest block">
-                    Nota do Validador
+                <div className="bg-amber-50 border border-amber-200/80 rounded-2xl p-4 text-left text-xs text-neutral-700 max-w-md w-full space-y-1">
+                  <span className="text-[9px] font-black text-amber-600 uppercase tracking-widest block">
+                    Nota do Validador:
                   </span>
-                  <p>
+                  <p className="font-semibold">
                     {aiEvaluation.explanation ||
-                      "O sistema registou o seu comprovante para auditoria manual rápida."}
+                      "O comprovativo está na fila de auditoria manual prioritária."}
                   </p>
                 </div>
               )}
 
               <div className="pt-4 border-t border-neutral-100 w-full flex flex-col space-y-3">
+                {onClose ? (
+                  <Button
+                    onClick={onClose}
+                    className="w-full py-3.5 bg-[#F97316] hover:bg-[#EA580C] text-white rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center space-x-2 cursor-pointer shadow-md shadow-orange-500/10 active:scale-98 transition-all"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    <span>Ir para o Meu Painel Comercial</span>
+                  </Button>
+                ) : null}
+
                 <Button
                   onClick={() =>
                     handleOpenWhatsApp(
-                      `Olá Administrador, enviei o meu comprovante de pagamento para o plano ${selectedPlan} (${user.phone}) e aguardo ativação.`,
+                      `Olá Administrador, enviei o meu comprovante de pagamento para o plano ${selectedPlan || user?.temporaryPlan || "escolhido"} (${user.phone}) e aguardo ativação.`,
                     )
                   }
                   className="w-full py-3.5 bg-[#25D366] hover:bg-[#128C7E] text-white rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center space-x-2 cursor-pointer shadow-md shadow-green-500/10"
                 >
                   <MessageSquare className="w-4 h-4" />
-                  <span>Acelerar pelo WhatsApp</span>
-                </Button>
-                <Button
-                  onClick={() => setStep("select_plan")}
-                  className="text-xs text-neutral-400 hover:text-neutral-600 font-bold uppercase cursor-pointer py-1"
-                >
-                  Voltar ao Início
+                  <span>Acelerar Ativação pelo WhatsApp</span>
                 </Button>
               </div>
             </motion.div>
