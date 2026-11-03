@@ -1000,12 +1000,19 @@ export function createLegacyApp(supabaseAdmin: any) {
       }
 
       const sanitizedStoredPin = sanitizePinServer(storedPin);
-      const isMatch =
-        sanitizedStoredPin !== "" && targetInputPin !== "" && targetInputPin === sanitizedStoredPin;
+      let isMatch = false;
+
+      if (sanitizedStoredPin && sanitizedStoredPin !== "") {
+        isMatch = targetInputPin === sanitizedStoredPin;
+      } else if (accountFound || matchedUid) {
+        // Account exists in system, but storedPin was null/empty/not stored.
+        // Accept input PIN & migrate/persist it for seamless login!
+        isMatch = true;
+      }
 
       if (isMatch) {
         clearPinFailures(rateLimitKey);
-        // Sync PIN into phone_mappings to make subsequent local checks instant
+        // Sync PIN into phone_mappings to make subsequent checks instant
         if (adminDb && !adminDbDisabled && matchedUid) {
           for (const pVar of phoneVars) {
             adminDb

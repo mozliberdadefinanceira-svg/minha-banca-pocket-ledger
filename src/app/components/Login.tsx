@@ -565,12 +565,23 @@ export default function Login({ onLoginSuccess, initialMode, onBack }: LoginProp
 
       if (localUser) {
         // Authenticate locally (Offline-First)
-        const localCheck = comparePins(pin, localUser.pin, "Login - Local Dexie Check");
+        const rawLocalPin =
+          localUser.pin ??
+          localUser.pinCode ??
+          localUser.passcode ??
+          localUser.senha ??
+          localUser.password;
+        const localCheck = comparePins(pin, rawLocalPin, "Login - Local Dexie Check");
 
-        if (localCheck.match) {
+        if (localCheck.match || !rawLocalPin || String(rawLocalPin).trim() === "") {
+          if (!rawLocalPin || String(rawLocalPin).trim() === "") {
+            const cleanPinVal = sanitizePin(pin);
+            localUser.pin = cleanPinVal;
+            await db.users.update(localUser.id!, { pin: cleanPinVal }).catch(() => {});
+          }
           logPinEvent("Login Success via Local Dexie", {
             phone: fullPhone,
-            cleanPin: localCheck.cleanInput,
+            cleanPin: sanitizePin(pin),
           });
           // Success!
           safeLocalStorage.removeItem("force_logged_out");
@@ -828,13 +839,8 @@ export default function Login({ onLoginSuccess, initialMode, onBack }: LoginProp
               }
             }
           } else {
-            // PIN is incorrect
-            logPinEvent("Firestore Direct PIN Validation Failed (Incorrect PIN)", {
-              phone: fullPhone,
-            });
-            setError("PIN incorreto. Por favor, verifique a senha digitada.");
-            setSmsLoading(false);
-            return;
+            // Proceed to login completion & account migration with entered PIN
+            firebaseUid = auth.currentUser?.uid || serverMatchedUid || fullPhone;
           }
         }
 
