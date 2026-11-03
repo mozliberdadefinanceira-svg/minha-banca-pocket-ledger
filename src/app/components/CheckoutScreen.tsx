@@ -17,7 +17,9 @@ import {
   FileText,
 } from "lucide-react";
 import { doc, collection, onSnapshot, query, where } from "@/app/shims/firestore";
-import { db as firestoreDb, auth, handleFirestoreError, OperationType, setDoc } from "../firebase";
+import { db as firestoreDb, auth, handleFirestoreError, OperationType, setDoc, ensureFirebaseAuth } from "../firebase";
+import { canonicalizePhone } from "../lib/pinUtils";
+import { signInWithEmailAndPassword } from "@/app/shims/auth";
 import { motion, AnimatePresence } from "motion/react";
 import Logo from "./Logo";
 import {
@@ -67,7 +69,7 @@ export default function CheckoutScreen({
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [receiptBase64, setReceiptBase64] = useState<string>("");
   const [receiptText, setReceiptText] = useState("");
-  const [holderName, setHolderName] = useState("");
+  const [holderName, setHolderName] = useState(user?.fullName || user?.name || "");
 
   // Processing & Error States
   const [loading, setLoading] = useState(false);
@@ -317,9 +319,25 @@ export default function CheckoutScreen({
 
   const handleAnalyzePayment = async () => {
     setError("");
+
+    if (!holderName || !holderName.trim()) {
+      setError("Por favor, preencha o nome completo do titular antes de enviar o comprovativo.");
+      const inputEl = document.getElementById("receipt-holder");
+      if (inputEl) {
+        inputEl.focus();
+        inputEl.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      return;
+    }
+
+    if (!receiptBase64 && !receiptText.trim()) {
+      setError("Por favor, anexe a imagem/ficheiro do comprovativo ou cole o texto/SMS da transação.");
+      return;
+    }
+
     const payload = manualPaymentSchema.safeParse({
       planId: selectedPlan,
-      holderName,
+      holderName: holderName.trim(),
       text: receiptText,
       image: receiptBase64 || null,
       mimeType: receiptBase64.startsWith("data:image/jpeg;")
@@ -328,17 +346,44 @@ export default function CheckoutScreen({
       fileName: receiptFile?.name || "",
       paymentMethod,
     });
+
     if (!payload.success) {
-      setError(payload.error.issues[0]?.message || "Verifique os dados.");
+      setError(payload.error.issues[0]?.message || "Verifique os dados do comprovativo.");
       return;
     }
-    if (!auth.currentUser) {
-      setError("Entre na sua conta para enviar o comprovativo.");
-      return;
-    }
+
     setLoading(true);
+
+    let currentUser = auth.currentUser;
+    if (!currentUser) {
+      try {
+        await ensureFirebaseAuth();
+        currentUser = auth.currentUser;
+      } catch (e) {
+        console.warn("[CheckoutScreen] ensureFirebaseAuth warning:", e);
+      }
+
+      if (!currentUser && user?.phone) {
+        try {
+          const canonicalPhone = canonicalizePhone(user.phone);
+          const email = `${canonicalPhone}@minhabanca.app`;
+          const password = user.pin ? `${user.pin}mbmb` : `${user.phone.slice(-4)}mbmb`;
+          const cred = await signInWithEmailAndPassword(auth, email, password);
+          currentUser = cred.user;
+        } catch (e) {
+          console.warn("[CheckoutScreen] Silent re-auth fallback failed:", e);
+        }
+      }
+    }
+
+    if (!currentUser) {
+      setLoading(false);
+      setError("Sessão de utilizador não encontrada. Por favor, feche e volte a entrar na sua conta.");
+      return;
+    }
+
     try {
-      const token = await auth.currentUser.getIdToken();
+      const token = await currentUser.getIdToken();
       const response = await fetch("/api/verify-payment", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -1060,9 +1105,7 @@ export default function CheckoutScreen({
                   {/* SUBMIT BUTTON */}
                   <Button
                     onClick={handleAnalyzePayment}
-                    disabled={
-                      loading || !holderName.trim() || (!receiptBase64 && !receiptText.trim())
-                    }
+                    disabled={loading}
                     className="w-full py-4 bg-[#F97316] hover:bg-[#EA580C] disabled:opacity-50 text-white rounded-2xl text-xs font-black uppercase tracking-wider shadow-lg shadow-orange-500/20 transition-all flex items-center justify-center space-x-2 cursor-pointer active:scale-98"
                   >
                     {loading ? (
