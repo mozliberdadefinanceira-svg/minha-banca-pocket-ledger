@@ -1,4 +1,6 @@
 # Minha Banca migration
+- [ ] Revisão manual: três ações por conta, titular visível, texto completo, imagem/PDF e zoom
+- [ ] Verificar aprovação e rejeição reais, notificações e fim do acesso temporário
 - [x] App screens and visual running on Lovable Cloud
 - [x] Login by phone + PIN kept (no email login)
 - [x] Backup data and 27 accounts imported
