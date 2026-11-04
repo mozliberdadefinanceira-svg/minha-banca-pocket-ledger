@@ -13,3 +13,5 @@
 - [x] Parceiros: comissão só após aprovação e retenção de 24 horas
 - [x] Administração: destaque dos pendentes e validação protegida
 - [ ] Teste completo de aprovação/rejeição no painel admin — aguarda sessão administrativa no preview
+- [x] Sair/entrar noutra conta abre a conta certa, sem misturar dados entre contas
+- [x] Comprovativo: acesso de 24h ativado na hora e comprovativo visível ao administrador
