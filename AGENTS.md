@@ -16,3 +16,5 @@
 - The original Express `/api/*` endpoints run unchanged via `src/lib/legacy-api/` behind the `src/routes/api/$.ts` catch-all route.
 - Receipt submission and manual review use authenticated legacy API handlers and one service-role-only transactional database function; subscription dates, temporary access and commissions must never be derived from client approval flags.
 - Temporary access uses separate plan and expiry fields, leaving purchased subscription dates untouched until approval; all access checks must evaluate the temporary deadline as well as paid access.
+- The device's local database holds one account at a time: sign-in wipes local data belonging to another phone (or demo data) and background re-auth only uses the active session's phone, because stale local data was being pushed into the wrong cloud account.
+- The database guard discards non-admin profile writes whose phone differs from the signed-in account and rejects demo shop data, as a server-side backstop for the rule above.
