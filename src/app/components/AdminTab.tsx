@@ -71,6 +71,9 @@ import {
   reversePartnerRewardForPayment,
 } from "../services/partnerService";
 import PortalModal from "./PortalModal";
+import ReceiptReviewList from "./ReceiptReviewList";
+import ReceiptProofViewer from "./ReceiptProofViewer";
+import { hasReceiptProof, canReviewReceipt } from "../lib/receiptReview";
 import { AdminLilasManagement } from "./AdminLilasManagement";
 import {
   approveLilasPurchaseReceipt,
@@ -258,11 +261,9 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
     "all" | "pending" | "approved_ia" | "confirmed" | "rejected_ia" | "error" | "cancelled"
   >("all");
   const [selectedReceipt, setSelectedReceipt] = useState<any | null>(null);
-  const [selectedAuditUser, setSelectedAuditUser] = useState<any | null>(null);
   const [rejectionReason, setRejectionReason] = useState("");
   const [showRejectDialog, setShowRejectDialog] = useState(false);
   const [auditLoading, setAuditLoading] = useState(false);
-  const [adminNotesTemp, setAdminNotesTemp] = useState("");
 
   // Manual Plan Renewal Modal States
   const [userToRenew, setUserToRenew] = useState<User | null>(null);
@@ -886,15 +887,6 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
     }
   };
 
-  const duplicateReceipts = useMemo(() => {
-    if (!selectedReceipt || !selectedReceipt.iaResult || !selectedReceipt.iaResult.transactionId)
-      return [];
-    return receipts.filter(
-      (r) =>
-        r.id !== selectedReceipt.id &&
-        r.iaResult?.transactionId === selectedReceipt.iaResult.transactionId,
-    );
-  }, [selectedReceipt, receipts]);
 
   const unviewedUsersCount = useMemo(() => {
     return users.filter((u) => !u.adminViewed).length;
@@ -1217,7 +1209,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
 
     receipts.forEach((r) => {
       // Excluir comprovantes de Lilas da área de assinaturas de planos
-      if (r.type === "lilas_purchase") return;
+      if (r.type === "lilas_purchase" || !hasReceiptProof(r)) return;
 
       // Find the user associated with this receipt canonically to group them correctly and prevent duplication
       const matchedUser = users.find(
@@ -1299,14 +1291,6 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
     return list;
   }, [receipts, users, receiptFilter]);
 
-  // Handle selectedReceipt adminNotesTemp sync
-  useEffect(() => {
-    if (selectedReceipt) {
-      setAdminNotesTemp(selectedReceipt.adminNotes || "");
-    } else {
-      setAdminNotesTemp("");
-    }
-  }, [selectedReceipt]);
 
   // Tab 4: Pre-activations State & Manual Selectors
   const [preActivations, setPreActivations] = useState<any[]>([]);
@@ -2174,49 +2158,9 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
     }
   };
 
-  // Save administrative notes independently
-  const handleSaveAdminNotes = async () => {
-    if (!selectedReceipt) return;
-    setAuditLoading(true);
-    try {
-      const existingTimeline = Array.isArray(selectedReceipt.timeline)
-        ? selectedReceipt.timeline
-        : [];
-      const updatedTimeline = [
-        ...existingTimeline,
-        {
-          timestamp: new Date().toISOString(),
-          action: "nota_interna",
-          message: adminNotesTemp.trim()
-            ? `Administrador guardou notas administrativas: "${adminNotesTemp}"`
-            : "Administrador limpou as notas administrativas.",
-          actor: "administrador",
-        },
-      ];
-
-      await updateDoc(doc(firestoreDb, "receipts", selectedReceipt.id), {
-        adminNotes: adminNotesTemp,
-        timeline: updatedTimeline,
-      });
-
-      // Update selectedReceipt state locally so the timeline updates in real-time
-      setSelectedReceipt({
-        ...selectedReceipt,
-        adminNotes: adminNotesTemp,
-        timeline: updatedTimeline,
-      });
-
-      triggerProcessing("Notas guardadas com sucesso.", 2000, "success");
-    } catch (err) {
-      console.error("Error saving admin notes:", err);
-      alert("Erro ao guardar notas administrativas.");
-    } finally {
-      setAuditLoading(false);
-    }
-  };
-
   // Manual Receipt Approval
   const handleApproveReceipt = async (receipt: any) => {
+    if (auditLoading || !canReviewReceipt(receipt)) return;
     setAuditLoading(true);
     try {
       if (receipt.type === "lilas_purchase") {
@@ -2236,15 +2180,16 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
         return;
       }
 
-      if (!auth.currentUser) throw new Error("Sessão inválida");
-      const token = await auth.currentUser.getIdToken();
+      await ensureFirebaseAuth(_user);
+      if (!auth.currentUser) throw new Error("Sessão inválida. Entre novamente na conta administrativa.");
+      const token = await auth.currentUser.getIdToken(true);
       const response = await fetch("/api/admin/review-receipt", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ receiptId: receipt.id, action: "approve" }),
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Não foi possível aprovar.");
+      const result = await response.json().catch(() => ({ error: "Não foi possível contactar a revisão manual. Tente novamente." }));
+      if (!response.ok || !result.success) throw new Error(result.error || "Não foi possível aprovar.");
       setUsers((prev) =>
         prev.map((u) => (u.firebaseUid === receipt.userId ? { ...u, ...result.user } : u)),
       );
@@ -2256,6 +2201,8 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
         ),
       );
       setSelectedReceipt(null);
+      void loadUsers();
+      void loadReceipts();
       triggerProcessing("Pagamento aprovado. O período contratado começa agora.", 3000, "success");
     } catch (err) {
       console.error("Error approving receipt:", err);
@@ -2291,8 +2238,9 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
       }
 
       if (!rejectionReason.trim()) throw new Error("Informe o motivo da rejeição.");
-      if (!auth.currentUser) throw new Error("Sessão inválida");
-      const token = await auth.currentUser.getIdToken();
+      await ensureFirebaseAuth(_user);
+      if (!auth.currentUser) throw new Error("Sessão inválida. Entre novamente na conta administrativa.");
+      const token = await auth.currentUser.getIdToken(true);
       const response = await fetch("/api/admin/review-receipt", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -2302,8 +2250,8 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
           reason: rejectionReason.trim(),
         }),
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Não foi possível rejeitar.");
+      const result = await response.json().catch(() => ({ error: "Não foi possível contactar a revisão manual. Tente novamente." }));
+      if (!response.ok || !result.success) throw new Error(result.error || "Não foi possível rejeitar.");
       setUsers((prev) =>
         prev.map((u) => (u.firebaseUid === receipt.userId ? { ...u, ...result.user } : u)),
       );
@@ -2315,6 +2263,8 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
       setSelectedReceipt(null);
       setShowRejectDialog(false);
       setRejectionReason("");
+      void loadUsers();
+      void loadReceipts();
       triggerProcessing(
         "Pagamento rejeitado. Cliente e parceiro notificados; dados preservados.",
         3000,
@@ -3897,377 +3847,10 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
             ))}
           </div>
 
-          {/* Receipts list - Desktop Table / Mobile Cards */}
-          <div className="bg-white rounded-2xl border border-neutral-200 overflow-hidden flex-1 flex flex-col">
-            {/* Desktop Table View */}
-            <div className="hidden md:block overflow-y-auto flex-1">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-neutral-50/50 border-b border-neutral-200 text-[10px] font-black uppercase tracking-wider text-neutral-400">
-                    <th className="px-6 py-4">Banca / Utilizador</th>
-                    <th className="px-6 py-4">Operação & Plano</th>
-                    <th className="px-6 py-4">Valores (Esperado / Pago)</th>
-                    <th className="px-6 py-4">Conferência Manual</th>
-                    <th className="px-6 py-4">Status</th>
-                    <th className="px-6 py-4 text-right">Ação</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-neutral-100 text-xs text-neutral-600 font-medium">
-                  {groupedAuditUsers.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} className="px-6 py-12 text-center text-neutral-400 font-bold">
-                        Nenhum comprovante de pagamento registado.
-                      </td>
-                    </tr>
-                  ) : (
-                    groupedAuditUsers.map((g, gIdx) => {
-                      const r = g.latestReceipt;
-                      const isAiApproved = r.iaResult?.approved;
-                      const isRenewal =
-                        r.operationType === "renovacao" ||
-                        (r.operationTypeLabel &&
-                          r.operationTypeLabel.toLowerCase().includes("renov"));
-                      const currencySymbol =
-                        (r.userCountry || g.userCountry) === "BR" ? "R$" : "MT";
-                      const expAmount =
-                        r.expectedAmount !== undefined ? r.expectedAmount : r.amount || 0;
-                      const paidAmount =
-                        r.extractedAmount !== undefined
-                          ? r.extractedAmount
-                          : r.paidAmount !== undefined
-                            ? r.paidAmount
-                            : r.iaResult?.amount || 0;
-
-                      return (
-                        <tr
-                          key={
-                            g.userId
-                              ? `audit-user-${g.userId}`
-                              : `audit-user-phone-${g.userPhone || gIdx}`
-                          }
-                          className={`hover:bg-neutral-50/35 transition-all ${g.hasUnviewedPending ? "bg-orange-50/20" : ""}`}
-                        >
-                          <td className="px-6 py-4">
-                            <div className="flex items-center space-x-3">
-                              <div className="shrink-0">
-                                {!g.hasUnviewedPending ? (
-                                  <div
-                                    className="w-7 h-7 rounded-full bg-neutral-100 flex items-center justify-center text-neutral-400"
-                                    title="Visualizado"
-                                  >
-                                    <Eye className="w-4 h-4" />
-                                  </div>
-                                ) : (
-                                  <div
-                                    className="w-7 h-7 rounded-full bg-orange-100 flex items-center justify-center text-[#F97316] animate-pulse"
-                                    title="Novo Envio"
-                                  >
-                                    <Bell className="w-3.5 h-3.5" />
-                                  </div>
-                                )}
-                              </div>
-                              <div>
-                                <p className="font-bold text-neutral-800 flex items-center gap-2">
-                                  <span>{r.holderName || g.userName || "Sem titular"}</span>
-                                  {!g.hasUnviewedPending ? (
-                                    <span className="inline-flex items-center text-[8px] font-black uppercase text-neutral-400 bg-neutral-50 border border-neutral-100 px-1 rounded-md">
-                                      Visualizado
-                                    </span>
-                                  ) : (
-                                    <span className="inline-flex items-center text-[8px] font-black uppercase text-orange-600 bg-orange-50 border border-orange-100 px-1 rounded-md animate-pulse">
-                                      Novo
-                                    </span>
-                                  )}
-                                </p>
-                                <span className="text-[10px] text-neutral-400 block mt-0.5">
-                                  {g.userPhone} (
-                                  {(g.userCountry || "MZ") === "BR" ? "Brasil 🇧🇷" : "Moçambique 🇲🇿"}
-                                  )
-                                </span>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="px-6 py-4">
-                            <div className="space-y-1">
-                              <div>
-                                {isRenewal ? (
-                                  <span className="inline-flex items-center space-x-1 bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded text-[8px] font-black uppercase border border-indigo-200">
-                                    <RefreshCw className="w-2.5 h-2.5 mr-0.5 animate-spin-slow" />
-                                    <span>Renovação</span>
-                                  </span>
-                                ) : (
-                                  <span className="inline-flex items-center space-x-1 bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded text-[8px] font-black uppercase border border-emerald-200">
-                                    <Sparkles className="w-2.5 h-2.5 mr-0.5" />
-                                    <span>Nova Ativação</span>
-                                  </span>
-                                )}
-                              </div>
-                              <span className="font-bold uppercase text-[#F97316] text-[11px] block">
-                                Plano {r.planId || r.planName || "Trimestral"}
-                              </span>
-                            </div>
-                          </td>
-                          <td className="px-6 py-4">
-                            <div className="space-y-0.5 font-mono text-[11px]">
-                              <div className="text-neutral-500 font-medium">
-                                Esperado:{" "}
-                                <span className="font-bold text-neutral-800">
-                                  {expAmount} {currencySymbol}
-                                </span>
-                              </div>
-                              <div className="text-neutral-500 font-medium">
-                                Conferido:{" "}
-                                <span
-                                  className={`font-bold ${paidAmount >= expAmount ? "text-green-600" : "text-neutral-800"}`}
-                                >
-                                  {paidAmount} {currencySymbol}
-                                </span>
-                              </div>
-                              <span className="text-[9px] text-neutral-400 font-sans block">
-                                {g.receipts.length} envio(s)
-                              </span>
-                            </div>
-                          </td>
-                          <td className="px-6 py-4">
-                            <div className="flex flex-col space-y-1 max-w-[240px]">
-                              <div className="flex items-center space-x-1.5">
-                                {isAiApproved ? (
-                                  <span className="inline-flex items-center space-x-1 bg-green-50 text-green-700 px-2 py-0.5 rounded text-[9px] font-bold border border-green-100">
-                                    <span>VÁLIDO (AUTO)</span>
-                                  </span>
-                                ) : r.status === "error" ? (
-                                  <span className="inline-flex items-center space-x-1 bg-rose-50 text-rose-700 px-2 py-0.5 rounded text-[9px] font-bold border border-rose-200">
-                                    <span>ERRO TÉCNICO</span>
-                                  </span>
-                                ) : r.status === "rejected_ia" ? (
-                                  <span className="inline-flex items-center space-x-1 bg-red-50 text-red-700 px-2 py-0.5 rounded text-[9px] font-bold border border-red-100">
-                                    <span>REJEITADO (IA)</span>
-                                  </span>
-                                ) : (
-                                  <span className="inline-flex items-center space-x-1 bg-amber-50 text-amber-700 px-2 py-0.5 rounded text-[9px] font-bold border border-amber-100">
-                                    <span>VERIF. MANUAL</span>
-                                  </span>
-                                )}
-                              </div>
-                              <span
-                                className="text-[10px] text-neutral-500 truncate block"
-                                title={r.iaResult?.explanation || "Auditoria regular."}
-                              >
-                                {r.iaResult?.explanation || "Auditoria regular."}
-                              </span>
-                            </div>
-                          </td>
-                          <td className="px-6 py-4">
-                            <div className="flex flex-col space-y-1 items-start">
-                              {getStatusBadge(r.status)}
-                              {g.pendingCount > 0 && r.status !== "pending" && (
-                                <span className="text-[9px] font-bold text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
-                                  +{g.pendingCount} pendente
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                          <td className="px-6 py-4 text-right">
-                            <Button
-                              onClick={() => {
-                                setSelectedAuditUser(g);
-                                // mark all pending and pending_payment as viewed for this user
-                                g.receipts.forEach((rcpt) => {
-                                  if (
-                                    (rcpt.status === "pending_review" ||
-                                      rcpt.status === "pending" ||
-                                      rcpt.status === "pending_payment") &&
-                                    !rcpt.adminViewed
-                                  ) {
-                                    markReceiptAsViewed(rcpt.id);
-                                  }
-                                });
-                              }}
-                              className="px-3 py-1.5 bg-neutral-900 hover:bg-neutral-800 text-white rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer inline-flex items-center space-x-1"
-                            >
-                              <span>Ver Histórico</span>
-                            </Button>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Mobile Cards View */}
-            <div className="block md:hidden overflow-y-auto flex-1 p-4 space-y-4 bg-neutral-50/50">
-              {groupedAuditUsers.length === 0 ? (
-                <div className="text-center py-12 text-neutral-400 font-bold text-xs bg-white rounded-2xl border border-neutral-100">
-                  Nenhum comprovante de pagamento registado.
-                </div>
-              ) : (
-                groupedAuditUsers.map((g, gIdx) => {
-                  const r = g.latestReceipt;
-                  const isAiApproved = r.iaResult?.approved;
-                  const isRenewal =
-                    r.operationType === "renovacao" ||
-                    (r.operationTypeLabel && r.operationTypeLabel.toLowerCase().includes("renov"));
-                  const currencySymbol = (r.userCountry || g.userCountry) === "BR" ? "R$" : "MT";
-                  const expAmount =
-                    r.expectedAmount !== undefined ? r.expectedAmount : r.amount || 0;
-                  const paidAmount =
-                    r.extractedAmount !== undefined
-                      ? r.extractedAmount
-                      : r.paidAmount !== undefined
-                        ? r.paidAmount
-                        : r.iaResult?.amount || 0;
-
-                  return (
-                    <div
-                      key={
-                        g.userId
-                          ? `audit-card-${g.userId}`
-                          : `audit-card-phone-${g.userPhone || gIdx}`
-                      }
-                      className={`bg-white rounded-2xl border ${g.hasUnviewedPending ? "border-[#F97316]/40 shadow-orange-500/5" : "border-neutral-200 shadow-xs"} p-4 space-y-3`}
-                    >
-                      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2">
-                        <div className="flex items-start space-x-2.5 min-w-0">
-                          <div className="shrink-0 mt-0.5">
-                            {!g.hasUnviewedPending ? (
-                              <div className="w-7 h-7 rounded-full bg-neutral-100 flex items-center justify-center text-neutral-400">
-                                <Eye className="w-4 h-4" />
-                              </div>
-                            ) : (
-                              <div className="w-7 h-7 rounded-full bg-orange-100 flex items-center justify-center text-[#F97316] animate-pulse">
-                                <Bell className="w-3.5 h-3.5" />
-                              </div>
-                            )}
-                          </div>
-                          <div className="min-w-0">
-                            <h4 className="font-bold text-neutral-800 text-xs flex items-center gap-2 flex-wrap">
-                              <span className="truncate">
-                                {r.holderName || g.userName || "Sem titular"}
-                              </span>
-                              {!g.hasUnviewedPending ? (
-                                <span className="text-[8px] font-black uppercase text-neutral-400 bg-neutral-50 border border-neutral-100 px-1 rounded">
-                                  Visto
-                                </span>
-                              ) : (
-                                <span className="text-[8px] font-black uppercase text-orange-600 bg-orange-50 border border-orange-100 px-1 rounded animate-pulse">
-                                  Novo
-                                </span>
-                              )}
-                            </h4>
-                            <span className="text-[10px] text-neutral-400 block mt-0.5 truncate">
-                              {g.userPhone} (
-                              {(g.userCountry || "MZ") === "BR" ? "Brasil 🇧🇷" : "Moçambique 🇲🇿"})
-                            </span>
-                          </div>
-                        </div>
-                        <div className="flex flex-col items-start sm:items-end space-y-1 shrink-0">
-                          {getStatusBadge(r.status)}
-                          {g.pendingCount > 0 && r.status !== "pending" && (
-                            <span className="text-[9px] font-bold text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 text-center">
-                              +{g.pendingCount} pendente
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-2 text-[10px] pt-1.5 border-t border-neutral-100">
-                        <div>
-                          <span className="text-neutral-400 font-semibold block">Operação:</span>
-                          {isRenewal ? (
-                            <span className="inline-flex items-center text-[8px] font-black text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200 uppercase">
-                              Renovação de Plano
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center text-[8px] font-black text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 uppercase">
-                              Nova Ativação
-                            </span>
-                          )}
-                        </div>
-                        <div>
-                          <span className="text-neutral-400 font-semibold block">
-                            Plano Requisitado:
-                          </span>
-                          <span className="font-bold text-[#F97316] uppercase">
-                            Plano {r.planId || r.planName}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-neutral-400 font-semibold block">
-                            Esperado vs Pago:
-                          </span>
-                          <span className="font-mono font-bold text-neutral-800 block">
-                            {expAmount} {currencySymbol} / {paidAmount} {currencySymbol}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-neutral-400 font-semibold block">
-                            Total de Envios:
-                          </span>
-                          <span className="font-mono font-bold text-neutral-800 block">
-                            {g.receipts.length} comprovante(s)
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="bg-neutral-50/80 p-2.5 rounded-xl border border-neutral-150 text-[10px] space-y-1">
-                        <div className="flex items-center space-x-1 font-bold text-neutral-700">
-                          <Sparkles
-                            className={`w-3.5 h-3.5 shrink-0 ${isAiApproved ? "text-green-600" : r.status === "error" || r.status === "rejected_ia" ? "text-red-500" : "text-amber-500"}`}
-                          />
-                          <span className="uppercase text-[8px] tracking-wider shrink-0">
-                            Revisão do Comprovativo:
-                          </span>
-                          {isAiApproved ? (
-                            <span className="text-[8px] text-green-700 bg-green-50 px-1 rounded font-black shrink-0">
-                              OK
-                            </span>
-                          ) : r.status === "error" ? (
-                            <span className="text-[8px] text-rose-700 bg-rose-50 px-1 rounded font-black shrink-0">
-                              ERRO
-                            </span>
-                          ) : r.status === "rejected_ia" ? (
-                            <span className="text-[8px] text-red-700 bg-red-50 px-1 rounded font-black shrink-0">
-                              RECUSADO
-                            </span>
-                          ) : (
-                            <span className="text-[8px] text-amber-700 bg-amber-50 px-1 rounded font-black shrink-0">
-                              MANUAL
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-neutral-500 text-[10px] line-clamp-2 leading-tight">
-                          {r.iaResult?.explanation || "Verificação de pagamento rotineira."}
-                        </p>
-                      </div>
-
-                      <div className="flex justify-end pt-2">
-                        <Button
-                          onClick={() => {
-                            setSelectedAuditUser(g);
-                            g.receipts.forEach((rcpt) => {
-                              if (
-                                (rcpt.status === "pending_review" ||
-                                  rcpt.status === "pending" ||
-                                  rcpt.status === "pending_payment") &&
-                                !rcpt.adminViewed
-                              ) {
-                                markReceiptAsViewed(rcpt.id);
-                              }
-                            });
-                          }}
-                          className="w-full py-2 bg-neutral-900 hover:bg-neutral-800 text-white rounded-xl text-[10px] font-black uppercase tracking-wider text-center transition-all cursor-pointer"
-                        >
-                          Ver Histórico Completo
-                        </Button>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
+          <ReceiptReviewList groups={groupedAuditUsers} busy={auditLoading}
+            onView={(receipt) => { setSelectedReceipt(receipt); setShowRejectDialog(false); markReceiptAsViewed(receipt.id); }}
+            onReject={(receipt) => { setSelectedReceipt(receipt); setRejectionReason(""); setShowRejectDialog(true); }}
+            onApprove={handleApproveReceipt} />
         </div>
       )}
 
@@ -6114,661 +5697,12 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
       )}
 
       {/* MODAL 4: USER AUDIT HISTORY */}
-      {selectedAuditUser && (
-        <PortalModal>
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fade-in">
-            <div className="bg-white rounded-3xl border border-neutral-200 max-w-2xl w-full p-6 shadow-xl space-y-5 max-h-[90vh] flex flex-col">
-              <div className="flex justify-between items-start pb-2 border-b border-neutral-100 shrink-0">
-                <div>
-                  <h3 className="text-sm font-black text-neutral-800 uppercase tracking-wider">
-                    Histórico de Auditoria do Utilizador
-                  </h3>
-                  <p className="text-[10px] text-neutral-400 mt-0.5">
-                    Conta:{" "}
-                    <span className="font-bold text-neutral-700">
-                      {selectedAuditUser.userName || "Sem Titular"}
-                    </span>{" "}
-                    | Telefone/Conta:{" "}
-                    <span className="font-mono text-neutral-700">
-                      {selectedAuditUser.userPhone}
-                    </span>{" "}
-                    | ID:{" "}
-                    <span className="font-mono text-neutral-500">
-                      {selectedAuditUser.userId || "N/D"}
-                    </span>
-                  </p>
-                </div>
-                <Button
-                  onClick={() => setSelectedAuditUser(null)}
-                  className="p-1 hover:bg-neutral-100 rounded-lg text-neutral-400 hover:text-neutral-600 transition-all cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </Button>
-              </div>
-
-              <div className="overflow-y-auto space-y-4 flex-1 pr-2">
-                {selectedAuditUser.receipts
-                  .sort(
-                    (a: any, b: any) =>
-                      new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
-                  )
-                  .map((r: any) => {
-                    const isAiApproved = r.iaResult?.approved;
-                    const isRenewal =
-                      r.operationType === "renovacao" ||
-                      (r.operationTypeLabel &&
-                        r.operationTypeLabel.toLowerCase().includes("renov"));
-                    const currSymbol =
-                      (r.userCountry || selectedAuditUser.userCountry) === "BR" ? "R$" : "MT";
-                    const expVal =
-                      r.expectedAmount !== undefined ? r.expectedAmount : r.amount || 0;
-                    const paidVal =
-                      r.extractedAmount !== undefined
-                        ? r.extractedAmount
-                        : r.paidAmount !== undefined
-                          ? r.paidAmount
-                          : r.iaResult?.amount || 0;
-
-                    return (
-                      <div
-                        key={r.id}
-                        className="bg-neutral-50 border border-neutral-150 rounded-2xl p-4 space-y-3 relative overflow-hidden"
-                      >
-                        {/* Status accent border */}
-                        <div
-                          className={`absolute left-0 top-0 bottom-0 w-1.5 ${
-                            r.status === "approved_ia"
-                              ? "bg-green-500"
-                              : r.status === "error"
-                                ? "bg-rose-500"
-                                : r.status === "rejected_ia"
-                                  ? "bg-red-500"
-                                  : r.status === "confirmed"
-                                    ? "bg-[#F97316]"
-                                    : r.status === "cancelled"
-                                      ? "bg-neutral-800"
-                                      : r.status === "pending" || r.status === "pending_review"
-                                        ? "bg-amber-400"
-                                        : "bg-neutral-300"
-                          }`}
-                        ></div>
-
-                        <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2 pl-2">
-                          <div>
-                            <div className="flex items-center space-x-2">
-                              {isRenewal ? (
-                                <span className="inline-flex items-center space-x-1 bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded text-[8px] font-black uppercase border border-indigo-200">
-                                  <RefreshCw className="w-2.5 h-2.5 mr-0.5" />
-                                  <span>Renovação de Plano</span>
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center space-x-1 bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded text-[8px] font-black uppercase border border-emerald-200">
-                                  <Sparkles className="w-2.5 h-2.5 mr-0.5" />
-                                  <span>Nova Ativação</span>
-                                </span>
-                              )}
-                              <span className="text-[10px] text-neutral-500 font-bold">
-                                {safeFormatDateTime(r.timestamp, "pt-PT", {
-                                  dateStyle: "short",
-                                  timeStyle: "medium",
-                                }) || ""}
-                              </span>
-                            </div>
-                          </div>
-                          <div className="flex items-center space-x-2">
-                            {r.adminViewed && (
-                              <span className="flex items-center text-[8px] font-bold text-blue-500 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-100 uppercase tracking-wider">
-                                <Check className="w-2.5 h-2.5 mr-0.5" />
-                                Visto
-                              </span>
-                            )}
-                            {getStatusBadge(r.status)}
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[10px] pl-2 pt-1 border-t border-neutral-200/60">
-                          <div>
-                            <span className="text-neutral-400 font-semibold block">
-                              Plano Requisitado:
-                            </span>
-                            <span className="font-bold text-[#F97316] uppercase">
-                              Plano {r.planId || r.planName}
-                            </span>
-                          </div>
-                          <div>
-                            <span className="text-neutral-400 font-semibold block">
-                              Valor Esperado:
-                            </span>
-                            <span className="font-mono font-bold text-neutral-800">
-                              {expVal} {currSymbol}
-                            </span>
-                          </div>
-                          <div>
-                            <span className="text-neutral-400 font-semibold block">
-                              Valor Pago (Extraído):
-                            </span>
-                            <span
-                              className={`font-mono font-bold ${paidVal >= expVal ? "text-green-700" : "text-neutral-800"}`}
-                            >
-                              {paidVal} {currSymbol}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="bg-white p-2.5 rounded-xl border border-neutral-200 text-[10px] space-y-1 ml-2">
-                          <div className="flex items-center space-x-1 font-bold text-neutral-700">
-                            <Sparkles
-                              className={`w-3.5 h-3.5 shrink-0 ${isAiApproved ? "text-green-600" : r.status === "error" || r.status === "rejected_ia" ? "text-red-500" : "text-amber-500"}`}
-                            />
-                            <span className="uppercase text-[8px] tracking-wider shrink-0">
-                              Resultado da IA:
-                            </span>
-                            {isAiApproved ? (
-                              <span className="text-[8px] text-green-700 bg-green-50 px-1 rounded font-black shrink-0">
-                                APROVADO
-                              </span>
-                            ) : r.status === "error" ? (
-                              <span className="text-[8px] text-rose-700 bg-rose-50 px-1 rounded font-black shrink-0">
-                                ERRO TÉCNICO
-                              </span>
-                            ) : r.status === "rejected_ia" ? (
-                              <span className="text-[8px] text-red-700 bg-red-50 px-1 rounded font-black shrink-0">
-                                REJEITADO
-                              </span>
-                            ) : (
-                              <span className="text-[8px] text-amber-700 bg-amber-50 px-1 rounded font-black shrink-0">
-                                MANUAL
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-neutral-600 text-[10px] leading-relaxed">
-                            {r.iaResult?.explanation || "Aguardando verificação e auditoria."}
-                          </p>
-                        </div>
-
-                        <div className="flex justify-end pt-1 pl-2">
-                          <Button
-                            onClick={() => setSelectedReceipt(r)}
-                            className="px-4 py-2 bg-neutral-900 hover:bg-neutral-800 text-white rounded-xl text-[10px] font-black uppercase tracking-wider text-center transition-all cursor-pointer inline-flex items-center space-x-1.5"
-                          >
-                            <Eye className="w-3.5 h-3.5 mr-1" />
-                            <span>Auditar Detalhes do Registro</span>
-                          </Button>
-                        </div>
-                      </div>
-                    );
-                  })}
-              </div>
-
-              <div className="flex justify-end pt-3 border-t border-neutral-100 shrink-0">
-                <Button
-                  onClick={() => setSelectedAuditUser(null)}
-                  className="px-5 py-2.5 bg-neutral-100 hover:bg-neutral-200 text-neutral-600 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer"
-                >
-                  Fechar Histórico
-                </Button>
-              </div>
-            </div>
-          </div>
-        </PortalModal>
-      )}
-
-      {/* MODAL 3: AUDIT PAYMENT RECEIPT DETAILS */}
-      {selectedReceipt && (
-        <PortalModal>
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fade-in">
-            <div className="bg-white rounded-3xl border border-neutral-200 max-w-xl w-full p-6 shadow-xl space-y-5 max-h-[90vh] overflow-y-auto">
-              <div className="flex justify-between items-start pb-2 border-b border-neutral-100">
-                <div>
-                  <h3 className="text-sm font-black text-neutral-800 uppercase tracking-wider">
-                    Auditoria de Ativação / Renovação
-                  </h3>
-                  <p className="text-[10px] text-neutral-400 mt-0.5">
-                    Analise os detalhes completos da solicitação e execute a auditoria.
-                  </p>
-                </div>
-                <Button
-                  onClick={() => {
-                    setSelectedReceipt(null);
-                    setShowRejectDialog(false);
-                  }}
-                  className="p-1 hover:bg-neutral-100 rounded-lg text-neutral-400 hover:text-neutral-600 transition-all cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </Button>
-              </div>
-              <div className="space-y-4 text-xs">
-                {/* Metadata & Operation Type */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-neutral-50 p-4 rounded-2xl border border-neutral-100">
-                  <div>
-                    <span className="text-[9px] text-neutral-400 font-black uppercase tracking-widest block">
-                      Titular do Comprovativo & Conta
-                    </span>
-                    <p className="font-bold text-neutral-800 mt-0.5 text-sm">
-                      {selectedReceipt.holderName || selectedReceipt.userName || "Sem Titular"}
-                    </p>
-                    <p className="text-[10px] text-neutral-600 font-mono mt-0.5 font-bold">
-                      Tel / Conta:{" "}
-                      {selectedReceipt.userPhone || selectedReceipt.accountNumber || "N/D"}
-                    </p>
-                    <p className="text-[9px] text-neutral-400 font-mono truncate">
-                      UID: {selectedReceipt.userId || "N/D"}
-                    </p>
-                    <p className="text-[10px] text-neutral-500 mt-0.5">
-                      {selectedReceipt.userCountry === "BR" ? "Brasil 🇧🇷" : "Moçambique 🇲🇿"}
-                    </p>
-                  </div>
-                  <div>
-                    <span className="text-[9px] text-neutral-400 font-black uppercase tracking-widest block">
-                      Tipo de Operação
-                    </span>
-                    <div className="mt-1">
-                      {selectedReceipt.operationType === "renovacao" ||
-                      (selectedReceipt.operationTypeLabel &&
-                        selectedReceipt.operationTypeLabel.toLowerCase().includes("renov")) ? (
-                        <span className="inline-flex items-center space-x-1.5 bg-indigo-50 text-indigo-700 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase border border-indigo-200">
-                          <RefreshCw className="w-3 h-3 mr-0.5 animate-spin-slow" />
-                          <span>Renovação de Plano</span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center space-x-1.5 bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase border border-emerald-200">
-                          <Sparkles className="w-3 h-3 mr-0.5" />
-                          <span>Nova Ativação</span>
-                        </span>
-                      )}
-                    </div>
-                    <p className="font-bold text-[#F97316] uppercase mt-2">
-                      {selectedReceipt.planName || `Plano ${selectedReceipt.planId}`}
-                    </p>
-                    <p className="text-[10px] text-neutral-500 mt-0.5">
-                      {selectedReceipt.duration || "30 dias"}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Financial Comparison Cards */}
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="bg-neutral-50 p-3 rounded-2xl border border-neutral-200 text-center">
-                    <span className="text-[9px] font-black uppercase tracking-wider text-neutral-400 block">
-                      Valor Esperado
-                    </span>
-                    <span className="font-mono text-base font-black text-neutral-800 mt-0.5 block">
-                      {selectedReceipt.expectedAmount !== undefined
-                        ? selectedReceipt.expectedAmount
-                        : selectedReceipt.amount || 0}{" "}
-                      {selectedReceipt.userCountry === "BR" ? "R$" : "MT"}
-                    </span>
-                  </div>
-                  <div className="bg-neutral-50 p-3 rounded-2xl border border-neutral-200 text-center">
-                    <span className="text-[9px] font-black uppercase tracking-wider text-neutral-400 block">
-                      Valor Conferido pelo Administrador
-                    </span>
-                    <span
-                      className={`font-mono text-base font-black mt-0.5 block ${
-                        (selectedReceipt.extractedAmount ||
-                          selectedReceipt.paidAmount ||
-                          selectedReceipt.iaResult?.amount ||
-                          0) >= (selectedReceipt.expectedAmount || selectedReceipt.amount || 0)
-                          ? "text-green-600"
-                          : "text-neutral-800"
-                      }`}
-                    >
-                      {selectedReceipt.extractedAmount !== undefined
-                        ? selectedReceipt.extractedAmount
-                        : selectedReceipt.paidAmount !== undefined
-                          ? selectedReceipt.paidAmount
-                          : selectedReceipt.iaResult?.amount || 0}{" "}
-                      {selectedReceipt.userCountry === "BR" ? "R$" : "MT"}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Timestamp */}
-                <div className="bg-neutral-50/70 px-3 py-2 rounded-xl border border-neutral-150 flex items-center justify-between text-[10px]">
-                  <span className="text-neutral-400 font-bold uppercase tracking-wider">
-                    Data e Hora da Solicitação:
-                  </span>
-                  <span className="font-bold text-neutral-700">
-                    {selectedReceipt.timestamp
-                      ? safeFormatDateTime(selectedReceipt.timestamp, "pt-PT", {
-                          dateStyle: "full",
-                          timeStyle: "medium",
-                        }) || "N/D"
-                      : "N/D"}
-                  </span>
-                </div>
-
-                {/* Status Banner */}
-                <div
-                  className={`p-3.5 rounded-xl border flex items-center justify-between ${
-                    selectedReceipt.status === "approved_ia"
-                      ? "bg-green-50 border-green-200"
-                      : selectedReceipt.status === "rejected_ia"
-                        ? "bg-red-50 border-red-200"
-                        : selectedReceipt.status === "error"
-                          ? "bg-rose-50 border-rose-200"
-                          : selectedReceipt.status === "confirmed"
-                            ? "bg-[#F97316]/10 border-[#F97316]/20"
-                            : selectedReceipt.status === "cancelled"
-                              ? "bg-neutral-800 text-white border-neutral-700"
-                              : "bg-amber-50 border-amber-200"
-                  }`}
-                >
-                  <div className="space-y-0.5 flex-1">
-                    <span
-                      className={`text-[10px] font-black uppercase tracking-widest block ${
-                        selectedReceipt.status === "approved_ia"
-                          ? "text-green-700"
-                          : selectedReceipt.status === "rejected_ia"
-                            ? "text-red-700"
-                            : selectedReceipt.status === "error"
-                              ? "text-rose-700"
-                              : selectedReceipt.status === "confirmed"
-                                ? "text-[#F97316]"
-                                : selectedReceipt.status === "cancelled"
-                                  ? "text-neutral-300"
-                                  : "text-amber-700"
-                      }`}
-                    >
-                      Estado Atual da Solicitação
-                    </span>
-                    <p
-                      className={`font-bold ${selectedReceipt.status === "cancelled" ? "text-white" : "text-neutral-800"}`}
-                    >
-                      {selectedReceipt.status === "pending_payment"
-                        ? "Aguardando Envio do Comprovante"
-                        : selectedReceipt.status === "pending"
-                          ? "Comprovante Enviado (Análise Pendente / Manual)"
-                          : selectedReceipt.status === "pending_review"
-                            ? "Revisão Manual Necessária"
-                            : selectedReceipt.status === "approved_ia"
-                              ? "Aprovado Automaticamente pela IA"
-                              : selectedReceipt.status === "rejected_ia"
-                                ? "Rejeitado Automaticamente pela IA"
-                                : selectedReceipt.status === "error"
-                                  ? "Erro Técnico na Análise da IA (Encaminhado para Auditoria)"
-                                  : selectedReceipt.status === "confirmed"
-                                    ? "Confirmado Manualmente pelo Administrador"
-                                    : selectedReceipt.status === "cancelled"
-                                      ? "Cancelado / Recusado Manualmente"
-                                      : selectedReceipt.status}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Duplicate Check Alert */}
-                {duplicateReceipts.length > 0 && (
-                  <div className="bg-red-50 border border-red-200 p-3 rounded-xl flex items-start space-x-2">
-                    <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-                    <div>
-                      <span className="text-[10px] font-black text-red-700 uppercase tracking-widest block">
-                        Possível Comprovante Duplicado
-                      </span>
-                      <p className="text-[10px] text-red-600 mt-0.5 font-medium">
-                        Este ID de transação ({selectedReceipt.iaResult.transactionId}) já foi
-                        utilizado em outro(s) {duplicateReceipts.length} pagamento(s).
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {/* AI Analysis Details */}
-                {selectedReceipt.iaResult &&
-                  typeof selectedReceipt.iaResult.approved !== "undefined" && (
-                    <div className="space-y-2">
-                      <span className="text-[9px] text-neutral-400 font-black uppercase tracking-widest block flex items-center space-x-1">
-                        <Sparkles className="w-3 h-3 text-[#F97316]" />
-                        <span>Análise Inteligente (IA)</span>
-                      </span>
-
-                      <div className="bg-neutral-50 p-4 rounded-xl border border-neutral-200 space-y-3">
-                        <div className="bg-white p-3 rounded-lg border border-neutral-200">
-                          <span className="text-[9px] font-black uppercase tracking-wider text-neutral-400 block mb-1">
-                            Motivo / Parecer da Decisão:
-                          </span>
-                          <p className="text-[11px] text-neutral-700 leading-relaxed font-semibold">
-                            {selectedReceipt.iaResult.explanation ||
-                              "Nenhum parecer detalhado emitido."}
-                          </p>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-y-3 gap-x-4 pt-2 border-t border-neutral-200/60 text-[10px]">
-                          <div>
-                            <span className="text-neutral-400 block mb-0.5">Valor Encontrado:</span>
-                            <div className="flex items-center space-x-1.5">
-                              <span className="font-bold text-neutral-800 font-mono">
-                                {selectedReceipt.iaResult.amount !== undefined
-                                  ? selectedReceipt.iaResult.amount
-                                  : "N/D"}
-                              </span>
-                              {selectedReceipt.iaResult.amountMatches ? (
-                                <CheckCircle2 className="w-3.5 h-3.5 text-green-500" />
-                              ) : (
-                                <AlertCircle className="w-3.5 h-3.5 text-red-500" />
-                              )}
-                            </div>
-                          </div>
-
-                          <div>
-                            <span className="text-neutral-400 block mb-0.5">
-                              Beneficiário Encontrado:
-                            </span>
-                            <div className="flex items-center space-x-1.5">
-                              <span
-                                className="font-bold text-neutral-800 truncate"
-                                title={selectedReceipt.iaResult.recipientName || "N/D"}
-                              >
-                                {selectedReceipt.iaResult.recipientName || "N/D"}
-                              </span>
-                              {selectedReceipt.iaResult.recipientMatches ? (
-                                <CheckCircle2 className="w-3.5 h-3.5 text-green-500 shrink-0" />
-                              ) : (
-                                <AlertCircle className="w-3.5 h-3.5 text-red-500 shrink-0" />
-                              )}
-                            </div>
-                          </div>
-
-                          <div>
-                            <span className="text-neutral-400 block mb-0.5">ID Transação:</span>
-                            <span className="font-bold text-neutral-800 font-mono">
-                              {selectedReceipt.iaResult.transactionId || "N/D"}
-                            </span>
-                          </div>
-
-                          <div>
-                            <span className="text-neutral-400 block mb-0.5">Alerta de Fraude:</span>
-                            <span
-                              className={`font-bold ${selectedReceipt.iaResult.potentialFraud ? "text-red-600" : "text-green-600"}`}
-                            >
-                              {selectedReceipt.iaResult.potentialFraud ? "SIM" : "NÃO"}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                {/* SMS copy pasted text */}
-                {selectedReceipt.textContent && (
-                  <div className="space-y-1">
-                    <span className="text-[9px] text-neutral-400 font-black uppercase tracking-widest block">
-                      SMS / Texto Copiado
-                    </span>
-                    <div className="bg-neutral-50 p-3 rounded-xl border border-neutral-200 font-mono text-[10px] whitespace-pre-wrap select-all max-h-32 overflow-y-auto">
-                      {selectedReceipt.textContent}
-                    </div>
-                  </div>
-                )}
-
-                {/* Uploaded Receipt Image Preview */}
-                {selectedReceipt.fileData && (
-                  <div className="space-y-1.5">
-                    <span className="text-[9px] text-neutral-400 font-black uppercase tracking-widest block">
-                      Imagem do Comprovante
-                    </span>
-                    <div className="border border-neutral-200 rounded-2xl overflow-hidden bg-neutral-100 flex justify-center p-2 max-h-80">
-                      {selectedReceipt.fileType?.includes("pdf") ? (
-                        <div className="p-8 text-center space-y-2">
-                          <FileText className="w-12 h-12 text-neutral-400 mx-auto" />
-                          <p className="text-xs text-neutral-500 font-bold">
-                            Documento em formato PDF
-                          </p>
-                          <a
-                            href={selectedReceipt.fileData}
-                            download={selectedReceipt.fileName || "comprovante.pdf"}
-                            className="inline-block px-4 py-2 bg-neutral-900 text-white rounded-lg text-[10px] font-black uppercase"
-                          >
-                            Baixar PDF
-                          </a>
-                        </div>
-                      ) : (
-                        <img
-                          src={selectedReceipt.fileData}
-                          alt="Comprovante"
-                          className="max-h-80 object-contain rounded-lg cursor-zoom-in hover:opacity-95 transition-all"
-                          onClick={() => {
-                            setZoomImageSrc(selectedReceipt.fileData);
-                            setZoomScale(1);
-                            setZoomPosition({ x: 0, y: 0 });
-                          }}
-                          referrerPolicy="no-referrer"
-                        />
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {/* Timeline Section */}
-                {selectedReceipt.timeline && selectedReceipt.timeline.length > 0 && (
-                  <div className="space-y-1">
-                    <span className="text-[9px] text-neutral-400 font-black uppercase tracking-widest block">
-                      Histórico de Ações
-                    </span>
-                    <div className="bg-neutral-50 p-3 rounded-xl border border-neutral-200 text-[10px] space-y-2">
-                      {selectedReceipt.timeline.map((entry: any, i: number) => (
-                        <div key={i} className="flex gap-2">
-                          <span className="font-mono text-neutral-400 shrink-0">
-                            {safeFormatTime(entry.timestamp, "pt-PT", {
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            }) || ""}
-                          </span>
-                          <span className="font-bold text-neutral-800 uppercase shrink-0 min-w-[70px]">
-                            {entry.actor}:
-                          </span>
-                          <span className="text-neutral-600">{entry.message}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Admin Notes */}
-                <div className="space-y-1">
-                  <span className="text-[9px] text-neutral-400 font-black uppercase tracking-widest block flex items-center justify-between">
-                    <span>Notas Administrativas (Internas)</span>
-                  </span>
-                  <textarea
-                    value={adminNotesTemp}
-                    onChange={(e) => setAdminNotesTemp(e.target.value)}
-                    className="w-full bg-neutral-50 p-3 rounded-xl border border-neutral-200 text-[11px] outline-none focus:ring-1 focus:ring-[#F97316] min-h-[80px]"
-                    placeholder="Adicione observações apenas visíveis para administradores..."
-                  />
-                  <div className="flex justify-end mt-1">
-                    <Button
-                      onClick={handleSaveAdminNotes}
-                      className="px-3 py-1.5 bg-neutral-900 hover:bg-neutral-800 text-white rounded-lg text-[10px] font-black uppercase transition-all"
-                    >
-                      Guardar Nota Interna
-                    </Button>
-                  </div>
-                </div>
-
-                {/* Rejection input area */}
-                {showRejectDialog && (
-                  <div className="bg-red-50 border border-red-100 p-4 rounded-2xl space-y-3 animate-fade-in">
-                    <span className="text-[10px] font-black text-red-700 uppercase tracking-widest block">
-                      Motivo da Rejeição (Obrigatório)
-                    </span>
-                    <input
-                      type="text"
-                      maxLength={1000}
-                      value={rejectionReason}
-                      onChange={(e) => setRejectionReason(e.target.value)}
-                      placeholder="Ex: Valor incorreto ou beneficiário inválido"
-                      className="w-full bg-white border border-neutral-200 p-2.5 rounded-xl text-xs outline-none focus:ring-1 focus:ring-[#DC2626]"
-                    />
-                    <div className="flex justify-end space-x-2">
-                      <Button
-                        onClick={() => setShowRejectDialog(false)}
-                        className="px-3 py-1.5 bg-neutral-200 text-neutral-600 rounded-lg text-[10px] font-black uppercase"
-                      >
-                        Cancelar
-                      </Button>
-                      <Button
-                        onClick={() => handleRejectReceipt(selectedReceipt)}
-                        disabled={auditLoading || !rejectionReason.trim()}
-                        className="px-3 py-1.5 bg-[#DC2626] text-white rounded-lg text-[10px] font-black uppercase shadow-md shadow-red-500/10"
-                      >
-                        {auditLoading ? "Gravando..." : "Confirmar Rejeição"}
-                      </Button>
-                    </div>
-                  </div>
-                )}
-              </div>
-              {/* Actions Footer */}
-              <div className="flex justify-between items-center pt-3 border-t border-neutral-100 flex-wrap gap-2">
-                {/* Left action if not cancelled: Cancel */}
-                {selectedReceipt.status !== "cancelled" ? (
-                  <Button
-                    onClick={() => {
-                      setShowRejectDialog(true);
-                      setRejectionReason("");
-                    }}
-                    disabled={auditLoading}
-                    className="px-4 py-2.5 bg-red-50 hover:bg-red-100 text-[#DC2626] rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer"
-                  >
-                    Cancelar Plano
-                  </Button>
-                ) : (
-                  <div />
-                )}
-
-                {/* Right actions: Approve / Reject / Confirm */}
-                <div className="flex space-x-2">
-                  {selectedReceipt.status !== "cancelled" &&
-                    selectedReceipt.status !== "confirmed" &&
-                    !showRejectDialog && (
-                      <Button
-                        onClick={() => setShowRejectDialog(true)}
-                        className="px-4 py-2.5 bg-neutral-100 hover:bg-neutral-200 text-neutral-600 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer"
-                      >
-                        Rejeitar
-                      </Button>
-                    )}
-                  {selectedReceipt.status !== "cancelled" &&
-                    selectedReceipt.status !== "confirmed" &&
-                    !showRejectDialog && (
-                      <Button
-                        onClick={() => handleApproveReceipt(selectedReceipt)}
-                        disabled={auditLoading}
-                        className="px-5 py-2.5 bg-green-600 hover:bg-green-700 text-white rounded-xl text-xs font-black uppercase tracking-wider shadow-md shadow-green-500/10 transition-all cursor-pointer"
-                      >
-                        {auditLoading ? "Processando..." : "Confirmar Pagamento"}
-                      </Button>
-                    )}
-                  <Button
-                    onClick={() => setSelectedReceipt(null)}
-                    className="px-5 py-2.5 bg-neutral-900 hover:bg-neutral-800 text-white rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer"
-                  >
-                    Fechar Auditoria
-                  </Button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </PortalModal>
-      )}
+      {selectedReceipt && <ReceiptProofViewer receipt={selectedReceipt} busy={auditLoading}
+        rejecting={showRejectDialog} reason={rejectionReason} onReason={setRejectionReason}
+        onClose={() => { setSelectedReceipt(null); setShowRejectDialog(false); }}
+        onRejectMode={() => { setRejectionReason(""); setShowRejectDialog(true); }}
+        onApprove={() => handleApproveReceipt(selectedReceipt)}
+        onReject={() => handleRejectReceipt(selectedReceipt)} />}
 
       {/* LIGHTBOX MODAL WITH ZOOM & DRAG CONTROLS */}
       {zoomImageSrc && (
