@@ -4409,7 +4409,11 @@ export async function getAllReceiptsFromCloud(): Promise<any[]> {
 
   // API Fallback via adminDb on server
   try {
-    const res = await fetch("/api/admin/receipts");
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) return [];
+    const res = await fetch("/api/admin/receipts", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
     if (res.ok) {
       const json: any = await res.json();
       if (json && json.success && Array.isArray(json.receipts)) {
