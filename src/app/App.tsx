@@ -1641,6 +1641,14 @@ export default function App() {
             <PendingReviewBanner user={user} onViewPlans={() => setViewingPlans(true)} />
           )}
 
+          {user.paymentStatus === "rejected" && user.lastCancellationReason && (
+            <div role="alert" className="shrink-0 border-b border-destructive bg-background px-4 py-3 text-foreground">
+              <p className="font-bold text-destructive">Comprovativo rejeitado • Acesso temporário encerrado</p>
+              <p className="text-sm break-words">Motivo: {user.lastCancellationReason}</p>
+              <p className="text-sm text-muted-foreground">Os seus dados foram preservados. Pode enviar um novo comprovativo.</p>
+            </div>
+          )}
+
           {!effectiveIsSubscribed &&
             !isAdmin(user) &&
             user.paymentStatus !== "pending_review" &&
