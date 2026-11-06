@@ -1,6 +1,6 @@
 # Minha Banca migration
-- [ ] Revisão manual: três ações por conta, titular visível, texto completo, imagem/PDF e zoom
-- [ ] Verificar aprovação e rejeição reais, notificações e fim do acesso temporário
+- [x] Revisão manual: três ações por conta, titular visível, texto completo e imagem com zoom verificados no computador e telemóvel; visualizador PDF implementado
+- [x] Verificar aprovação e rejeição reais, notificações e fim do acesso temporário — conta de teste isolada
 - [x] App screens and visual running on Lovable Cloud
 - [x] Login by phone + PIN kept (no email login)
 - [x] Backup data and 27 accounts imported
@@ -14,6 +14,6 @@
 - [x] Aprovação/rejeição: início do plano na aprovação, motivo e preservação dos dados
 - [x] Parceiros: comissão só após aprovação e retenção de 24 horas
 - [x] Administração: destaque dos pendentes e validação protegida
-- [ ] Teste completo de aprovação/rejeição no painel admin — aguarda sessão administrativa no preview
+- [x] Teste completo de aprovação/rejeição no painel admin — ambas responderam com sucesso; motivo visível no cliente e plano aprovado ativo
 - [x] Sair/entrar noutra conta abre a conta certa, sem misturar dados entre contas
 - [x] Comprovativo: acesso de 24h ativado na hora e comprovativo visível ao administrador
