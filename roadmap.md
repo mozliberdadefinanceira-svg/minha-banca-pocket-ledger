@@ -1,5 +1,5 @@
 # Minha Banca migration
-- [ ] Instalar aplicativo: opção permanente após cadastro/login, instalação do navegador ou instruções por dispositivo
+- [x] Instalar aplicativo: opção permanente após cadastro/login; conta real, telemóvel, reabertura e instruções verificados; pedido de instalação testado com evento simulado
 - [x] Revisão manual: três ações por conta, titular visível, texto completo e imagem com zoom verificados no computador e telemóvel; visualizador PDF implementado
 - [x] Verificar aprovação e rejeição reais, notificações e fim do acesso temporário — conta de teste isolada
 - [x] App screens and visual running on Lovable Cloud
