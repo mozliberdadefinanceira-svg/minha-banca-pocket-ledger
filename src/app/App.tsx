@@ -17,7 +17,7 @@ import HistoryTab from "./components/HistoryTab";
 import NewSaleModal from "./components/NewSaleModal";
 import Logo from "./components/Logo";
 import ProfileTab from "./components/ProfileTab";
-import InstallPrompt from "./components/InstallPrompt";
+import InstallPrompt, { useInstallApp } from "./components/InstallPrompt";
 import UpdatePrompt from "./components/UpdatePrompt";
 import { AndroidDownloadModal } from "./components/AndroidDownloadModal";
 import AdminTab from "./components/AdminTab";
@@ -117,6 +117,7 @@ function getHeaderTabTitle(tab: string): string {
 }
 
 export default function App() {
+  const installation = useInstallApp();
   const isDemoRoute =
     typeof window !== "undefined" &&
     (window.location.pathname === "/demo" ||
@@ -1431,7 +1432,7 @@ export default function App() {
 
   // Check if user account is blocked by admin
   if (user.blocked) {
-    return <BlockedScreen user={user} onLogout={executeLogout} />;
+    return <div className="flex h-[100dvh] flex-col overflow-auto"><InstallPrompt installation={installation} /><BlockedScreen user={user} onLogout={executeLogout} /></div>;
   }
 
   // Check if user has an active or trial subscription (excluding the admin)
@@ -1444,6 +1445,9 @@ export default function App() {
 
   if (viewingPlans) {
     return (
+      <div className="flex h-[100dvh] flex-col overflow-hidden">
+      <InstallPrompt installation={installation} />
+      <div className="min-h-0 flex-1 overflow-auto">
       <CheckoutScreen
         user={user}
         onLogout={executeLogout}
@@ -1454,6 +1458,8 @@ export default function App() {
         onUserUpdate={handleUserUpdate}
         onClose={() => setViewingPlans(false)}
       />
+      </div>
+      </div>
     );
   }
 
@@ -1462,6 +1468,7 @@ export default function App() {
       className="h-[100dvh] overscroll-none overflow-hidden bg-[#F3EDE2] text-neutral-800 flex flex-col"
       id="app-authenticated-root"
     >
+      {!isDemoMode && <InstallPrompt installation={installation} />}
       {/* 0. PROMINENT RED DEMO EXIT BAR AT THE VERY TOP (Mobile & Desktop) */}
       {isDemoMode && !isEmbedMode && (
         <div
@@ -1935,9 +1942,6 @@ export default function App() {
           </PortalModal>
         )}
       </AnimatePresence>
-
-      {/* Elegant PWA Install prompt banner */}
-      <InstallPrompt />
 
       {/* Elegant PWA update prompt banner */}
       <UpdatePrompt />

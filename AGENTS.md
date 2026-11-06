@@ -10,6 +10,7 @@
 <!-- LOVABLE:END -->
 
 ## Minha Banca migration
+- Home-screen installability is manifest-only; capture the browser install event once in App before login and keep the install control in authenticated layouts, without adding app-shell service workers.
 - The migrated app lives in `src/app/` and is rendered client-only from `src/routes/index.tsx`; keep its original code structure so future syncs with the old repo stay easy.
 - Firebase imports point to `src/app/shims/*` (Firestore/Auth/Storage APIs over Lovable Cloud); data lives in `public.app_docs` keyed by Firestore-style paths, with access rules in `public.app_can` ported from firestore.rules.
 - Migrated accounts keep their original Firebase UID through `public.legacy_uid_map`; `public.app_uid()` returns it so old paths keep working.
