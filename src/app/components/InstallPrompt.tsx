@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
-import { Download, Laptop, Share, Smartphone } from "lucide-react";
+import { Check, Copy, Download, Laptop, Share, Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -78,6 +78,23 @@ export function useInstallApp() {
 
 export default function InstallPrompt({ installation }: { installation: ReturnType<typeof useInstallApp> }) {
   const { installed, busy, canPrompt, showGuide, setShowGuide, device, setDevice, install } = installation;
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "manual">("idle");
+  const [appLink, setAppLink] = useState("");
+  useEffect(() => {
+    if (showGuide) {
+      setAppLink(window.location.href);
+      setCopyState("idle");
+    }
+  }, [showGuide]);
+  const copyAppLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopyState("copied");
+    } catch {
+      setAppLink(window.location.href);
+      setCopyState("manual");
+    }
+  };
   if (installed) return null;
 
   return (
@@ -92,7 +109,7 @@ export default function InstallPrompt({ installation }: { installation: ReturnTy
         </Button>
       </div>
       <Dialog open={showGuide} onOpenChange={setShowGuide}>
-        <DialogContent className="max-w-[calc(100%-2rem)] rounded-lg sm:max-w-md" id="pwa-guide-modal">
+        <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] overflow-y-auto rounded-lg sm:max-w-md" id="pwa-guide-modal">
           <DialogHeader>
             <DialogTitle>Instalar Minha Banca</DialogTitle>
             <DialogDescription>A instalação precisa da sua confirmação no navegador.</DialogDescription>
@@ -118,6 +135,21 @@ export default function InstallPrompt({ installation }: { installation: ReturnTy
               <li>Escolha <strong>Instalar Minha Banca</strong>. No Safari do Mac, use <strong>Ficheiro → Adicionar à Dock</strong>.</li>
             </>}
           </ol>
+          {device === "ios" && (
+            <div className="space-y-3 border-l-4 border-primary bg-muted p-3 text-sm text-foreground">
+              <p><strong>Não aparece a opção de instalar?</strong> Se estiver no Chrome ou noutro navegador e não vir <strong>“Adicionar à Tela de Início / Ecrã Principal”</strong>, abra o link diretamente no <strong>Safari</strong>.</p>
+              <p className="text-xs text-muted-foreground">Copie o link abaixo, abra o Safari e cole-o na barra de endereço. Depois siga os passos acima.</p>
+              <Button variant="outline" className="w-full" onClick={copyAppLink}>
+                {copyState === "copied" ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+                {copyState === "copied" ? "Link copiado!" : "Copiar link da aplicação"}
+              </Button>
+              <span role="status" className="sr-only">{copyState === "copied" ? "Link da aplicação copiado." : ""}</span>
+              {copyState === "manual" && <div className="space-y-2">
+                <p role="status" className="text-xs">O navegador não permitiu copiar automaticamente. Toque no link, selecione e copie:</p>
+                <input aria-label="Link da aplicação" readOnly value={appLink} onFocus={(event) => event.currentTarget.select()} className="w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground" />
+              </div>}
+            </div>
+          )}
           <p className="text-xs text-muted-foreground">Se estiver num navegador dentro de WhatsApp ou Facebook, abra primeiro o link no navegador do dispositivo.</p>
           {canPrompt && <Button onClick={install} disabled={busy}><Download />Instalar aplicativo</Button>}
           <Button variant="outline" onClick={() => setShowGuide(false)}>Continuar no navegador</Button>
