@@ -9,6 +9,8 @@ interface BarcodeScannerModalProps {
   onClose: () => void;
   onScan: (barcode: string) => void;
   title?: string;
+  /** Keep the camera open and report every new code (PDV checkout). */
+  continuous?: boolean;
 }
 
 export default function BarcodeScannerModal({
@@ -16,6 +18,7 @@ export default function BarcodeScannerModal({
   onClose,
   onScan,
   title = "Leitor de Código de Barras",
+  continuous = false,
 }: BarcodeScannerModalProps) {
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [isNativeActive, setIsNativeActive] = useState(false);
@@ -37,6 +40,18 @@ export default function BarcodeScannerModal({
     isScanningRef.current = true;
     setIsScanning(true);
     let mounted = true;
+    let last = { code: "", t: 0 };
+    // Returns true when scanning should continue (continuous mode).
+    const emitContinuous = (text: string): boolean => {
+      if (!continuous) return false;
+      const now = Date.now();
+      if (text !== last.code || now - last.t > 1500) {
+        last = { code: text, t: now };
+        if (navigator.vibrate) navigator.vibrate([120]);
+        onScan(text);
+      } else last.t = now;
+      return true;
+    };
     setCameraError(null);
     setIsNativeActive(false);
 
@@ -65,7 +80,7 @@ export default function BarcodeScannerModal({
           const barcodes = await detector.detect(videoElement);
           if (barcodes && barcodes.length > 0) {
             const decodedText = barcodes[0].rawValue;
-            if (decodedText && isScanningRef.current) {
+            if (decodedText && isScanningRef.current && !emitContinuous(decodedText)) {
               isScanningRef.current = false;
               setIsScanning(false);
               if (navigator.vibrate) navigator.vibrate([200]);
@@ -107,7 +122,7 @@ export default function BarcodeScannerModal({
           { facingMode: "environment" },
           config,
           (decodedText) => {
-            if (isScanningRef.current) {
+            if (isScanningRef.current && !emitContinuous(decodedText)) {
               isScanningRef.current = false;
               setIsScanning(false);
               if (navigator.vibrate) navigator.vibrate([200]);
@@ -128,7 +143,7 @@ export default function BarcodeScannerModal({
               lastCameraId,
               { fps: 15, qrbox: { width: 260, height: 160 } },
               (decodedText) => {
-                if (isScanningRef.current) {
+                if (isScanningRef.current && !emitContinuous(decodedText)) {
                   isScanningRef.current = false;
                   setIsScanning(false);
                   if (navigator.vibrate) navigator.vibrate([200]);
@@ -253,7 +268,7 @@ export default function BarcodeScannerModal({
         }
       }
     };
-  }, [isOpen, onScan]);
+  }, [isOpen, onScan, continuous]);
 
   if (!isOpen) return null;
 

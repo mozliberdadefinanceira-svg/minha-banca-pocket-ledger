@@ -4,6 +4,8 @@ import { ShoppingCart, CheckSquare, Square, X, ArrowRight } from "lucide-react";
 import { formatCurrencyWithSymbol } from "../services/localeService";
 import FastSaleModal from "./FastSaleModal";
 import NewSaleModal from "./NewSaleModal";
+import PdvRapidoModal from "./PdvRapidoModal";
+import { Zap } from "lucide-react";
 import { useActiveBanca } from "../hooks/useActiveBanca";
 import { checkPlanHasActiveSubscription } from "../services/accessControl";
 
@@ -46,6 +48,7 @@ export default function QuickSale({ user, isSubscribed = true, onViewPlans }: Qu
   const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
   const [selectedProductIds, setSelectedProductIds] = useState<number[]>([]);
   const [isMultiCartOpen, setIsMultiCartOpen] = useState(false);
+  const [isPdvOpen, setIsPdvOpen] = useState(false);
 
   const isLoading = products === undefined || sales === undefined;
 
@@ -97,6 +100,14 @@ export default function QuickSale({ user, isSubscribed = true, onViewPlans }: Qu
           <span>Venda Rápida & Favoritos</span>
         </h3>
 
+        <div className="flex items-center gap-2">
+        <button
+          onClick={() => setIsPdvOpen(true)}
+          className="px-3 py-1.5 rounded-xl text-xs font-black bg-neutral-900 text-white flex items-center gap-1 active:scale-95"
+        >
+          <Zap className="w-3.5 h-3.5" />
+          <span>PDV Rápido</span>
+        </button>
         {!isLoading && quickProducts.length > 0 && (
           <button
             onClick={() => {
@@ -117,6 +128,7 @@ export default function QuickSale({ user, isSubscribed = true, onViewPlans }: Qu
             <span>{isMultiSelectMode ? "Modo Múltiplo Ativo" : "Seleção Múltipla"}</span>
           </button>
         )}
+        </div>
       </div>
 
       {/* Loading Skeleton State */}
@@ -243,6 +255,14 @@ export default function QuickSale({ user, isSubscribed = true, onViewPlans }: Qu
           }}
         />
       )}
+
+      <PdvRapidoModal
+        isOpen={isPdvOpen}
+        onClose={() => setIsPdvOpen(false)}
+        user={user}
+        isSubscribed={effectiveQuickSubscribed}
+        onViewPlans={onViewPlans}
+      />
 
       {/* Multi Product Pre-filled Cart Modal */}
       {isMultiCartOpen && (

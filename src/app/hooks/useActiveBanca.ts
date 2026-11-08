@@ -481,7 +481,8 @@ export function useActiveBanca(user: User | null): ActiveBancaState {
   const [ownerDeadline, setOwnerDeadline] = useState(0);
   const [accessNow, setAccessNow] = useState(Date.now());
   useEffect(() => {
-    const timer = setInterval(() => setAccessNow(Date.now()), 1000);
+    // Coarse tick: every hook consumer re-renders on each tick.
+    const timer = setInterval(() => setAccessNow(Date.now()), 30000);
     return () => clearInterval(timer);
   }, []);
 

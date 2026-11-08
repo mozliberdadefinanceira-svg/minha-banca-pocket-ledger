@@ -112,7 +112,7 @@ export const PresentationVideoModal: React.FC<PresentationVideoModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[9990] flex items-center justify-center p-3 sm:p-6 bg-neutral-950/75 backdrop-blur-xl animate-fade-in">
+    <div className="fixed inset-0 z-[9990] flex items-center justify-center p-3 sm:p-6 bg-neutral-950/75 backdrop-blur-sm animate-fade-in">
       {/* Glassmorphism Card Container */}
       <div className="relative w-full max-w-md bg-neutral-900/80 backdrop-blur-2xl border border-white/12 rounded-3xl shadow-[0_25px_60px_-15px_rgba(0,0,0,0.7)] overflow-hidden flex flex-col max-h-[92vh] transition-all">
         {/* Subtle Ambient Gradient Accents */}

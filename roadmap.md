@@ -18,3 +18,6 @@
 - [x] Teste completo de aprovação/rejeição no painel admin — ambas responderam com sucesso; motivo visível no cliente e plano aprovado ativo
 - [x] Sair/entrar noutra conta abre a conta certa, sem misturar dados entre contas
 - [x] Comprovativo: acesso de 24h ativado na hora e comprovativo visível ao administrador
+
+- [x] PDV Rápido: troco automático, cédulas MT/R$, leitura contínua de código de barras
+- [x] Investigar lentidão e abas não clicáveis em algumas contas
