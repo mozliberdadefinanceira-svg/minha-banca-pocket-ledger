@@ -19,5 +19,5 @@
 - [x] Sair/entrar noutra conta abre a conta certa, sem misturar dados entre contas
 - [x] Comprovativo: acesso de 24h ativado na hora e comprovativo visível ao administrador
 
-- [ ] PDV Rápido: troco automático, cédulas MT/R$, leitura contínua de código de barras
-- [ ] Investigar lentidão e abas não clicáveis em algumas contas
+- [x] PDV Rápido: troco automático, cédulas MT/R$, leitura contínua de código de barras
+- [x] Investigar lentidão e abas não clicáveis em algumas contas
