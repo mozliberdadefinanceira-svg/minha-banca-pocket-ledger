@@ -34,9 +34,9 @@ export default function PdvRapidoModal({ user, isOpen, onClose, isSubscribed = t
   const fmt = (v: number) => formatCurrencyWithSymbol(v, country);
 
   const rawProducts = useLiveQuery(
-    () => (isOpen ? db.products.filter((p) => !p.deleted).toArray() : Promise.resolve([])),
+    () => (isOpen ? db.products.filter((p) => !p.deleted).toArray() : Promise.resolve([] as any[])),
     [isOpen],
-    [],
+    [] as any[],
   );
   const products = useMemo(() => filterByBanca(rawProducts || []), [rawProducts, filterByBanca]);
   const productsRef = useRef(products);
