@@ -1175,7 +1175,8 @@ export default function App() {
   // Re-evaluate time-bound access without overwriting authoritative payment state.
   const [, setAccessClock] = useState(0);
   useEffect(() => {
-    const timer = setInterval(() => setAccessClock((t) => t + 1), 1000);
+    // 30s is enough to end expired access; a 1s tick re-rendered the whole app constantly.
+    const timer = setInterval(() => setAccessClock((t) => t + 1), 30000);
     return () => clearInterval(timer);
   }, []);
 
