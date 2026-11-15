@@ -28,7 +28,9 @@ describe("live query refresh behavior", () => {
     const { result } = renderHook(() => useLiveQuery(() => db.products.toArray(), [], [] as any[]));
     await waitFor(() => expect(result.current).toEqual([]));
 
-    await db.products.add({ name: "Produto imediato", quantity: 2 } as any);
+    await act(async () => {
+      await db.products.add({ name: "Produto imediato", quantity: 2 } as any);
+    });
     await waitFor(() => expect(result.current).toHaveLength(1));
     expect(result.current[0].name).toBe("Produto imediato");
   });
