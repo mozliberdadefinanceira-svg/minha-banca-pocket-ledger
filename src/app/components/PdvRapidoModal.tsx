@@ -142,7 +142,6 @@ export default function PdvRapidoModal({ user, isOpen, onClose, isSubscribed = t
         2500,
         "success",
       );
-      setTimeout(() => triggerCloudSyncImmediate().catch(() => {}), 20);
       // Ready for next customer
       setCart([]);
       setReceived(0);

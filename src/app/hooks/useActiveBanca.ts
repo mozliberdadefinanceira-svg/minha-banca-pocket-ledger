@@ -31,6 +31,18 @@ import { safeToISOString } from "../lib/dateUtils";
 import { getSubscriptionDetails } from "../services/subscriptionUtils";
 import { isAdmin } from "../services/subscriptionService";
 
+const ActiveBancaContext = createContext<ActiveBancaState | null>(null);
+
+export function ActiveBancaProvider({
+  value,
+  children,
+}: {
+  value: ActiveBancaState;
+  children: ReactNode;
+}) {
+  return createElement(ActiveBancaContext.Provider, { value }, children);
+}
+
 export interface ActiveBancaState {
   activeBancaId: string;
   activeBanca: Banca;

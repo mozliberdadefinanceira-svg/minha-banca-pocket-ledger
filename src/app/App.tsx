@@ -34,7 +34,7 @@ import BancaInvitationBanner from "./components/BancaInvitationBanner";
 import BancaSwitcher from "./components/BancaSwitcher";
 import { PendingReviewBanner } from "./components/PendingReviewBanner";
 import { temporaryAccess } from "./lib/manualPayment";
-import { useActiveBanca } from "./hooks/useActiveBanca";
+import { ActiveBancaProvider, useActiveBancaController } from "./hooks/useActiveBanca";
 import { forceUnlockScroll } from "./lib/scrollLock";
 import { resolveAppTabAction } from "./lib/appNavigation";
 import SupportModule from "./components/SupportModule";

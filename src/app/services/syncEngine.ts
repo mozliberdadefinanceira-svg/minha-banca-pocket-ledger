@@ -1428,17 +1428,15 @@ async function pullCollectionDelta(
     }
 
     const reconciliationKey = `minha_banca_reconciled_${collName}_${targetUid}`;
+    const fullReconciliationKey = `${reconciliationKey}_full_at`;
     const isReconciled = safeLocalStorage.getItem(reconciliationKey) === "true";
-    const isSmallCollection =
-      collName === "products" ||
-      collName === "sales" ||
-      collName === "debts" ||
-      collName === "history" ||
-      collName === "documents" ||
-      collName === "bancas" ||
-      collName === "memberships" ||
-      collName === "invitations";
-    const shouldFullPull = forceFull || localCount === 0 || !isReconciled || isSmallCollection;
+    const shouldFullPull = shouldFullCollectionPull({
+      forceFull,
+      localCount,
+      isReconciled,
+      lastFullPullAt: Number(safeLocalStorage.getItem(fullReconciliationKey) || "0"),
+      now: Date.now(),
+    });
     const lastSyncTime = shouldFullPull
       ? 0
       : Number(

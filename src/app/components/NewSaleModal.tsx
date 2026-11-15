@@ -549,10 +549,8 @@ export default function NewSaleModal({
       onClose();
       usePrintStore.getState().openPrintModal(saleDoc);
 
-      // 3. Disparar notificações e sincronização com a nuvem 100% em segundo plano (sem bloquear a interface)
+      // 3. Notificações em segundo plano; a gravação local e a sincronização já foram iniciadas.
       setTimeout(() => {
-        triggerCloudSyncImmediate().catch(() => {});
-
         try {
           stockResults.forEach((result) => {
             if (result.success) {
