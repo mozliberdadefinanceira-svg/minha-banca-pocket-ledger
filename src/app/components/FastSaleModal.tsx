@@ -297,7 +297,7 @@ export default function FastSaleModal({
           initial={{ scale: 0.95, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           exit={{ scale: 0.95, opacity: 0 }}
-          className="bg-white rounded-3xl p-5 sm:p-6 w-full max-w-sm md:max-w-lg max-h-[90vh] flex flex-col relative z-10 shadow-2xl border border-neutral-100 my-auto overflow-y-auto"
+          className="bg-white rounded-3xl p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] w-full max-w-sm md:max-w-lg max-h-[90dvh] flex flex-col relative z-10 shadow-2xl border border-neutral-100 my-auto overflow-y-auto"
         >
           {/* Header */}
           <div className="flex items-center justify-between border-b border-neutral-100 pb-2.5">

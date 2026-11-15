@@ -714,7 +714,7 @@ export default function NewSaleModal({
           exit={{ scale: 0.95, y: 30, opacity: 0 }}
           transition={{ type: "spring", damping: 25 }}
           id="new-sale-modal-body"
-          className="bg-white rounded-3xl w-full max-w-4xl h-[90vh] md:h-[80vh] flex flex-col md:flex-row overflow-hidden relative z-10 shadow-2xl border border-neutral-100"
+          className="bg-white rounded-3xl w-full max-w-4xl h-[90dvh] md:h-[80dvh] flex flex-col md:flex-row overflow-hidden relative z-10 shadow-2xl border border-neutral-100"
         >
           {/* LEFT COLUMN: Search & Product Selection */}
           <div className="w-full md:w-3/5 p-5 flex flex-col border-b md:border-b-0 md:border-r border-neutral-100 h-1/2 md:h-full overflow-hidden">
