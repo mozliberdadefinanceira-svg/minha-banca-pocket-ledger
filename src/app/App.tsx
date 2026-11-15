@@ -1884,14 +1884,18 @@ export default function App() {
         />
       </div>
 
-      <GlobalSearchModal isOpen={isSearchOpen} onClose={() => setIsSearchOpen(false)} user={user} />
+      {isSearchOpen && (
+        <GlobalSearchModal isOpen={true} onClose={() => setIsSearchOpen(false)} user={user} />
+      )}
 
-      <NotificationCenterModal
-        isOpen={isNotificationModalOpen}
-        onClose={() => setIsNotificationModalOpen(false)}
-        onNavigateTab={(tab) => handleTabChange(tab)}
-        user={user}
-      />
+      {isNotificationModalOpen && (
+        <NotificationCenterModal
+          isOpen={true}
+          onClose={() => setIsNotificationModalOpen(false)}
+          onNavigateTab={(tab) => handleTabChange(tab)}
+          user={user}
+        />
+      )}
 
       <PrintModal user={user} />
       {/* Floating Checkout Sale Modal */}
