@@ -1898,17 +1898,19 @@ export default function App() {
       )}
 
       <PrintModal user={user} />
-      {/* Floating Checkout Sale Modal */}
-      <NewSaleModal
-        isOpen={isNewSaleOpen}
-        onClose={() => setIsNewSaleOpen(false)}
-        user={user!}
-        isSubscribed={effectiveIsSubscribed}
-        onViewPlans={() => {
-          setIsNewSaleOpen(false);
-          setViewingPlans(true);
-        }}
-      />
+      {/* Mount heavy forms only while in use, not during every tab transition. */}
+      {isNewSaleOpen && (
+        <NewSaleModal
+          isOpen={true}
+          onClose={() => setIsNewSaleOpen(false)}
+          user={user!}
+          isSubscribed={effectiveIsSubscribed}
+          onViewPlans={() => {
+            setIsNewSaleOpen(false);
+            setViewingPlans(true);
+          }}
+        />
+      )}
 
       {/* Support Chat Module */}
       <SupportModule user={user} isOpen={isSupportOpen} onClose={() => setIsSupportOpen(false)} />
