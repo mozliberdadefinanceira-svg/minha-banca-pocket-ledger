@@ -1451,7 +1451,7 @@ async function pullCollectionDelta(
     const uidQueries = uids.map(async (sUid) => {
       const collRef = collection(firestoreDb, "users", sUid, collName);
       let q = collRef as any;
-      if (lastSyncTime > 0 && !isSmallCollection) {
+      if (lastSyncTime > 0) {
         const safeSince = Math.max(0, lastSyncTime - 300000);
         if (safeSince > 0) {
           q = query(collRef, where("updatedAt", ">", safeSince));

@@ -604,8 +604,6 @@ export default function NewSaleModal({
 
         (async () => {
           try {
-            const rawAllSales = await db.sales.toArray();
-            const todaySales = filterByBanca(rawAllSales);
             const countryToday = getCountryDate(new Date(), user?.country);
             const startOfToday = new Date(
               countryToday.getFullYear(),
@@ -616,6 +614,13 @@ export default function NewSaleModal({
               0,
               0,
             );
+            const startOfYesterday = new Date(startOfToday.getTime() - 24 * 60 * 60 * 1000);
+            // Only today and yesterday are needed for these milestones; avoid scanning years of sales.
+            const recentSales = await db.sales
+              .where("timestamp")
+              .aboveOrEqual(startOfYesterday)
+              .toArray();
+            const todaySales = filterByBanca(recentSales).filter((s) => !s.deleted);
 
             const salesToday = todaySales.filter(
               (s) => getCountryDate(s.timestamp, user?.country) >= startOfToday,

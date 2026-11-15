@@ -206,6 +206,7 @@ export default function App() {
   const isDemoMode = Boolean(
     !isDemoExited && (user?.firebaseUid?.startsWith("demo-uid-") || isDemoRoute),
   );
+  const activeBancaState = useActiveBancaController(user);
   const {
     activeBanca,
     isOwner,
@@ -214,7 +215,7 @@ export default function App() {
     isBancaSubscribed,
     memberBancas,
     switchBanca,
-  } = useActiveBanca(user);
+  } = activeBancaState;
   const activeBancaLogo =
     activeBanca.logoUrl ||
     currentMembership?.bancaLogoUrl ||

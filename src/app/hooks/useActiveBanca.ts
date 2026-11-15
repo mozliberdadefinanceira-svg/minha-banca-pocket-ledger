@@ -72,7 +72,7 @@ export interface ActiveBancaState {
   filterByBanca: <T extends { bancaId?: string }>(items: T[]) => T[];
 }
 
-export function useActiveBanca(user: User | null): ActiveBancaState {
+export function useActiveBancaController(user: User | null): ActiveBancaState {
   const [bancas, setBancas] = useState<Banca[]>([]);
   const [memberships, setMemberships] = useState<BancaMembership[]>([]);
   const [activeBancaId, setActiveBancaIdState] = useState<string>(() => getActiveBancaId(user));
