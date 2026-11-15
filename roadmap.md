@@ -23,8 +23,8 @@
 - [x] Investigar lentidão e abas não clicáveis em algumas contas
 
 ## Em curso
-- [ ] Corrigir travamento e contabilização atrasada ao finalizar vendas; medir gravação local, sincronização e atualização do histórico.
-- [ ] Otimizar desempenho global e transições entre abas, eliminando renderizações e trabalho desnecessários.
+- [x] Corrigir travamento e contabilização atrasada ao finalizar vendas: venda, estoque, histórico e métricas gravados na mesma transação; recálculo duplicado removido; fluxo medido no computador (~0,4s) e telemóvel (~0,5s), com histórico atualizado.
+- [x] Otimizar desempenho global e transições entre abas: estado da banca partilhado, modais pesados montados só ao abrir, consultas reativas sem atualizações globais duplicadas e sincronização incremental com reconciliação completa a cada 5 minutos.
 - [x] Corrigir botões bloqueados nos formulários de venda, estoque e dívidas: atalhos de venda já não abrem ecrã vazio; janelas usam altura dinâmica e área segura; venda, produto e dívida testados no telemóvel.
 - [x] Publicar e verificar produto, venda e dívida no endereço público https://minha-banca-app.lovable.app — fluxos concluídos no telemóvel.
 - [ ] Verificar o domínio externo servido pelo Cloudflare — aguarda o endereço exato; nenhum domínio próprio está ligado ao projeto.
