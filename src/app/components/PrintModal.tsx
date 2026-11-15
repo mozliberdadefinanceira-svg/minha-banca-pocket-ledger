@@ -219,7 +219,7 @@ export default function PrintModal({ user }: { user: any }) {
           }
         }}
       >
-        <div className="bg-white rounded-3xl max-w-5xl w-full my-auto max-h-[92vh] flex flex-col shadow-2xl relative overflow-hidden border border-neutral-200">
+        <div className="bg-white rounded-3xl max-w-5xl w-full my-auto max-h-[92dvh] pb-[env(safe-area-inset-bottom)] flex flex-col shadow-2xl relative overflow-hidden border border-neutral-200">
           {/* HEADER BAR */}
           <div className="flex items-center justify-between p-3.5 sm:p-4 bg-white border-b border-neutral-200 rounded-t-3xl z-20 shrink-0">
             <div className="flex items-center space-x-3">

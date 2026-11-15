@@ -36,6 +36,7 @@ import { PendingReviewBanner } from "./components/PendingReviewBanner";
 import { temporaryAccess } from "./lib/manualPayment";
 import { useActiveBanca } from "./hooks/useActiveBanca";
 import { forceUnlockScroll } from "./lib/scrollLock";
+import { resolveAppTabAction } from "./lib/appNavigation";
 import SupportModule from "./components/SupportModule";
 import PresentationVideoModal from "./components/PresentationVideoModal";
 import {
@@ -1366,8 +1367,13 @@ export default function App() {
   };
 
   const handleTabChange = (tab: string) => {
-    console.log(`Switching tab from ${activeTab} to ${tab}`);
-    setActiveTab(tab);
+    const action = resolveAppTabAction(tab);
+    if (action.type === "open-sale") {
+      void handleOpenNewSale();
+      return;
+    }
+    console.log(`Switching tab from ${activeTab} to ${action.tab}`);
+    setActiveTab(action.tab);
     forceUnlockScroll();
   };
 
