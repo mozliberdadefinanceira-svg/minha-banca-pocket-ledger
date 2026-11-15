@@ -701,8 +701,8 @@ export class MinhaBancaDB extends Dexie {
 
 export const db = new MinhaBancaDB();
 
-// Self-healing: scrub any legacy _isCloudWrite keys from existing records in IndexedDB
-if (typeof window !== "undefined") {
+// Self-healing: scrub legacy markers once per device instead of scanning every table on every launch.
+if (typeof window !== "undefined" && !safeLocalStorage.getItem("minha_banca_cloud_write_scrub_v1")) {
   setTimeout(() => {
     Dexie.ignoreTransaction(async () => {
       try {
@@ -717,8 +717,9 @@ if (typeof window !== "undefined") {
             }
           }
         }
+        safeLocalStorage.setItem("minha_banca_cloud_write_scrub_v1", "true");
       } catch (e) {
-        // Non-fatal
+        // Non-fatal; a later launch can retry.
       } finally {
         setLiveSyncingFromCloud(false);
       }

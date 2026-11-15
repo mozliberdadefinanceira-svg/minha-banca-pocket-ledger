@@ -812,3 +812,10 @@ export function useActiveBancaController(user: User | null): ActiveBancaState {
     filterByBanca,
   };
 }
+
+/** Shares one banca controller across the authenticated app instead of duplicating cloud listeners. */
+export function useActiveBanca(user: User | null): ActiveBancaState {
+  const shared = useContext(ActiveBancaContext);
+  const local = useActiveBancaController(shared ? null : user);
+  return shared || local;
+}

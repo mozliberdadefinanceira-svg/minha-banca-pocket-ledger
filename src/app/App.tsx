@@ -2041,6 +2041,7 @@ export default function App() {
         onContinueToDashboard={() => setShowAndroidDownloadModal(false)}
       />
     </div>
+    </ActiveBancaProvider>
   );
 }
 
