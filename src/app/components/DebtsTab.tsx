@@ -1341,7 +1341,7 @@ export default function DebtsTab({
                 initial={{ y: 30, opacity: 0, scale: 0.95 }}
                 animate={{ y: 0, opacity: 1, scale: 1 }}
                 exit={{ y: 30, opacity: 0, scale: 0.95 }}
-                className="bg-white rounded-3xl w-full max-w-5xl h-auto min-h-[500px] max-h-[90vh] relative z-10 shadow-2xl border border-neutral-100 flex flex-col my-auto"
+                className="bg-white rounded-3xl w-full max-w-5xl h-auto min-h-0 md:min-h-[500px] max-h-[90dvh] relative z-10 shadow-2xl border border-neutral-100 flex flex-col my-auto"
               >
                 {/* Header */}
                 <div className="flex items-center justify-between p-5 border-b border-neutral-100 shrink-0">
@@ -1681,7 +1681,7 @@ export default function DebtsTab({
                 initial={{ y: 30, opacity: 0, scale: 0.95 }}
                 animate={{ y: 0, opacity: 1, scale: 1 }}
                 exit={{ y: 30, opacity: 0, scale: 0.95 }}
-                className="bg-white rounded-3xl w-full max-w-5xl h-auto min-h-[500px] max-h-[90vh] relative z-10 shadow-2xl border border-neutral-100 flex flex-col my-auto"
+                className="bg-white rounded-3xl w-full max-w-5xl h-auto min-h-0 md:min-h-[500px] max-h-[90dvh] relative z-10 shadow-2xl border border-neutral-100 flex flex-col my-auto"
               >
                 {/* Header */}
                 <div className="flex items-center justify-between p-5 border-b border-neutral-100 shrink-0">

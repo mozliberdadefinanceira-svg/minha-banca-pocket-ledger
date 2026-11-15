@@ -1691,7 +1691,7 @@ export default function StockTab({
                 animate={{ y: 0, opacity: 1, scale: 1 }}
                 exit={{ y: 30, opacity: 0, scale: 0.95 }}
                 id="add-product-modal"
-                className="bg-white rounded-3xl p-5 sm:p-6 w-full max-w-md md:max-w-2xl lg:max-w-3xl max-h-[90vh] flex flex-col relative z-10 shadow-2xl border border-neutral-100 my-auto"
+                className="bg-white rounded-3xl p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] w-full max-w-md md:max-w-2xl lg:max-w-3xl max-h-[90dvh] flex flex-col relative z-10 shadow-2xl border border-neutral-100 my-auto"
               >
                 <div className="flex items-center justify-between border-b border-neutral-100 pb-3 mb-4 shrink-0">
                   <h3 className="text-md font-bold text-neutral-800 flex items-center space-x-2">
@@ -3021,7 +3021,7 @@ export default function StockTab({
                 initial={{ scale: 0.95, y: 30, opacity: 0 }}
                 animate={{ scale: 1, y: 0, opacity: 1 }}
                 exit={{ scale: 0.95, y: 30, opacity: 0 }}
-                className="bg-white rounded-3xl p-5 sm:p-6 w-full max-w-md md:max-w-2xl lg:max-w-3xl max-h-[90vh] flex flex-col relative z-10 shadow-2xl border border-neutral-100 my-auto"
+                className="bg-white rounded-3xl p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] w-full max-w-md md:max-w-2xl lg:max-w-3xl max-h-[90dvh] flex flex-col relative z-10 shadow-2xl border border-neutral-100 my-auto"
                 id="edit-product-modal-container"
               >
                 <div className="flex items-center justify-between border-b border-neutral-100 pb-3 mb-4 shrink-0">
