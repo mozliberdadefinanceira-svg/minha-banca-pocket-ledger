@@ -170,6 +170,7 @@ export function useActiveBancaController(user: User | null): ActiveBancaState {
 
   // Listen for cross-component banca-changed and membership-updated events
   useEffect(() => {
+    if (!user?.firebaseUid) return;
     const handleBancaChanged = (e: CustomEvent<{ bancaId: string }>) => {
       if (e.detail?.bancaId) {
         setActiveBancaIdState(e.detail.bancaId);

@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import { cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db, useLiveQuery } from "../app/db/db";
 
