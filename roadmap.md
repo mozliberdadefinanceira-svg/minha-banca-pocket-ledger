@@ -21,3 +21,6 @@
 
 - [x] PDV Rápido: troco automático, cédulas MT/R$, leitura contínua de código de barras
 - [x] Investigar lentidão e abas não clicáveis em algumas contas
+
+## Em curso
+- [ ] Corrigir botões bloqueados nos formulários de venda, estoque e dívidas em alguns dispositivos.
