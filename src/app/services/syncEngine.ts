@@ -1499,9 +1499,12 @@ async function pullCollectionDelta(
       snaps.push(...res.docs);
     }
 
-    // Only mark reconciled if queries succeeded or if documents were found!
+    // Only advance checkpoints after a successful cloud response.
     if (!anyQueryHadError || snaps.length > 0) {
       safeLocalStorage.setItem(reconciliationKey, "true");
+      if (shouldFullPull && !anyQueryHadError) {
+        safeLocalStorage.setItem(fullReconciliationKey, String(Date.now()));
+      }
     }
 
     // Deduplicate docs across queried collections by docSnap.id, keeping the newest snapshot

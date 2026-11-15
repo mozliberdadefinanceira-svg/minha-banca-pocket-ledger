@@ -1106,9 +1106,6 @@ export function useLiveQuery<T>(
 
     return () => {
       isMounted = false;
-      if (typeof window !== "undefined") {
-        window.removeEventListener("dexie-sync-completed", handleSyncRefresh);
-      }
       subscription.unsubscribe();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

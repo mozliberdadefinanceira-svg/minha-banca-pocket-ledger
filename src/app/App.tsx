@@ -740,7 +740,8 @@ export default function App() {
     };
 
     runAutoSync(false);
-    const syncInterval = setInterval(() => runAutoSync(false), 15000);
+    // Realtime listeners and local writes sync immediately; this is only a lightweight safety net.
+    const syncInterval = setInterval(() => runAutoSync(false), 60000);
 
     // Listen for manual sync triggers from UI
     const handleTrigger = () => {
