@@ -475,8 +475,11 @@ export class MinhaBancaDB extends Dexie {
       if (!obj.syncStatus) {
         obj.syncStatus = isCloud ? "synced" : "pending";
       }
+      const metricsHandled = (obj as any)._metricsHandled === true;
+      delete (obj as any)._metricsHandled;
       delete (obj as any)._isCloudWrite;
-      triggerMetricsRecalculation();
+      // Atomic sales update metrics in the same transaction; cloud pulls recalculate after batching.
+      if (!isCloud && !metricsHandled) triggerMetricsRecalculation();
       if (!isCloud) {
         trackOutbox("history", String(obj.id), "create", obj, transaction);
         notifyChange(true);

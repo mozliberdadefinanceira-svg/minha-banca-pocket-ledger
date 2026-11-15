@@ -632,7 +632,6 @@ export default function NewSaleModal({
             const hitTarget =
               totalSalesToday >= dailyTarget && totalSalesToday - totalValue < dailyTarget;
 
-            const startOfYesterday = new Date(startOfToday.getTime() - 24 * 60 * 60 * 1000);
             const endOfYesterdayThisTime = new Date(countryToday.getTime() - 24 * 60 * 60 * 1000);
 
             const salesYesterdaySameTime = todaySales.filter((s) => {

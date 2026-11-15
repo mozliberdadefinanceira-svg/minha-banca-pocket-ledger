@@ -500,12 +500,8 @@ export function useActiveBancaController(user: User | null): ActiveBancaState {
     return true;
   });
   const [ownerDeadline, setOwnerDeadline] = useState(0);
-  const [accessNow, setAccessNow] = useState(Date.now());
-  useEffect(() => {
-    // Coarse tick: every hook consumer re-renders on each tick.
-    const timer = setInterval(() => setAccessNow(Date.now()), 30000);
-    return () => clearInterval(timer);
-  }, []);
+  // App already refreshes subscription access; avoid one timer per hook consumer.
+  const accessNow = Date.now();
 
   useEffect(() => {
     if (!user) {

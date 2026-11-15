@@ -1473,6 +1473,7 @@ export default function App() {
   }
 
   return (
+    <ActiveBancaProvider value={activeBancaState}>
     <div
       className="h-[100dvh] overscroll-none overflow-hidden bg-[#F3EDE2] text-neutral-800 flex flex-col"
       id="app-authenticated-root"
