@@ -24,3 +24,4 @@
 
 ## Em curso
 - [ ] Corrigir botões bloqueados nos formulários de venda, estoque e dívidas em alguns dispositivos.
+- [ ] Verificar vendas, estoque, dívidas e comprovativos também no domínio externo servido pelo Cloudflare.
