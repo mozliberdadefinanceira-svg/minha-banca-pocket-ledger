@@ -26,7 +26,6 @@ import { db, useLiveQuery } from "../db/db";
 
 import { Product, SaleItem } from "../types";
 import { triggerProcessing } from "../lib/processing";
-import { triggerCloudSyncImmediate } from "../firebase";
 import { executeCompleteSaleAtomic } from "../services/financialService";
 import { validateAccountOperation } from "../services/accessControl";
 import { useActiveBanca } from "../hooks/useActiveBanca";

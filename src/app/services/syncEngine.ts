@@ -45,6 +45,7 @@ import { safeLocalStorage } from "../lib/safeStorage";
 import { canonicalizePhone, getPhoneVariations } from "../lib/pinUtils";
 import { logOutboxState, logFirestoreResponse } from "./syncLogService";
 import { logSyncInstrumentation, updateSyncState } from "./syncState";
+import { shouldFullCollectionPull } from "./syncPolicy";
 
 export interface SyncCycleResult {
   success: boolean;

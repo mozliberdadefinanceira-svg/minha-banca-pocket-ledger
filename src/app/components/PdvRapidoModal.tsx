@@ -8,7 +8,6 @@ import { formatCurrencyWithSymbol, roundAmount } from "../services/localeService
 import { executeCompleteSaleAtomic } from "../services/financialService";
 import { validateAccountOperation } from "../services/accessControl";
 import { triggerProcessing } from "../lib/processing";
-import { triggerCloudSyncImmediate } from "../firebase";
 import { checkLilasOperationRequirements, LILAS_WARNING_MESSAGES } from "../services/lilasService";
 import {
   addToCart,

@@ -1091,22 +1091,8 @@ export function useLiveQuery<T>(
   useEffect(() => {
     let isMounted = true;
 
-    const handleSyncRefresh = () => {
-      Dexie.ignoreTransaction(async () => {
-        try {
-          const res = await querier();
-          if (isMounted && res !== undefined) {
-            liveQueryMemoryCache.set(cacheKey, res);
-            setValue(res);
-          }
-        } catch (e) {}
-      });
-    };
-
-    if (typeof window !== "undefined") {
-      window.addEventListener("dexie-sync-completed", handleSyncRefresh);
-    }
-
+    // Dexie liveQuery already observes bulkPut/bulkDelete from cloud sync.
+    // A second global refresh here used to rerun every query in every tab.
     const observable = liveQuery(querier);
     const subscription = observable.subscribe({
       next: (val) => {

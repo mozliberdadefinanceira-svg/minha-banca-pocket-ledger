@@ -256,13 +256,15 @@ export default function QuickSale({ user, isSubscribed = true, onViewPlans }: Qu
         />
       )}
 
-      <PdvRapidoModal
-        isOpen={isPdvOpen}
-        onClose={() => setIsPdvOpen(false)}
-        user={user}
-        isSubscribed={effectiveQuickSubscribed}
-        onViewPlans={onViewPlans}
-      />
+      {isPdvOpen && (
+        <PdvRapidoModal
+          isOpen={true}
+          onClose={() => setIsPdvOpen(false)}
+          user={user}
+          isSubscribed={effectiveQuickSubscribed}
+          onViewPlans={onViewPlans}
+        />
+      )}
 
       {/* Multi Product Pre-filled Cart Modal */}
       {isMultiCartOpen && (
