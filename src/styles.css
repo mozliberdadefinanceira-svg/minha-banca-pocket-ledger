@@ -672,6 +672,24 @@ body.modal-open {
   overflow: hidden !important;
 }
 
+/* Make touch activation immediate and consistent on mobile browsers. */
+button,
+[role="button"],
+input[type="submit"] {
+  touch-action: manipulation;
+}
+
+/* Keep modal actions reachable above iOS/Android browser and home-indicator chrome. */
+#portal-root button,
+#portal-root [role="button"] {
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+#portal-root form {
+  scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
+}
+
 @media print {
   body > * {
     display: none !important;
