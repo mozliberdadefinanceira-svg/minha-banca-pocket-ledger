@@ -30,8 +30,9 @@ describe("live query refresh behavior", () => {
 
     await act(async () => {
       await db.products.add({ name: "Produto imediato", quantity: 2 } as any);
-      await waitFor(() => expect(result.current).toHaveLength(1));
+      await new Promise((resolve) => setTimeout(resolve, 50));
     });
+    expect(result.current).toHaveLength(1);
     expect(result.current[0].name).toBe("Produto imediato");
   });
 });
