@@ -23,5 +23,6 @@
 - [x] Investigar lentidão e abas não clicáveis em algumas contas
 
 ## Em curso
-- [ ] Corrigir botões bloqueados nos formulários de venda, estoque e dívidas em alguns dispositivos.
-- [ ] Verificar vendas, estoque, dívidas e comprovativos também no domínio externo servido pelo Cloudflare.
+- [x] Corrigir botões bloqueados nos formulários de venda, estoque e dívidas: atalhos de venda já não abrem ecrã vazio; janelas usam altura dinâmica e área segura; venda, produto e dívida testados no telemóvel.
+- [x] Publicar e verificar produto, venda e dívida no endereço público https://minha-banca-app.lovable.app — fluxos concluídos no telemóvel.
+- [ ] Verificar o domínio externo servido pelo Cloudflare — aguarda o endereço exato; nenhum domínio próprio está ligado ao projeto.
