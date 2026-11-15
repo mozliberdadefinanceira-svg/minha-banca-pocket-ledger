@@ -67,7 +67,7 @@ describe("immediate sale accounting", () => {
 
     const sale = await db.sales.get(result.saleId);
     const product = await db.products.get(productId);
-    const history = await db.history.where("saleId").equals(result.saleId).first();
+    const history = await db.history.filter((entry) => entry.saleId === result.saleId).first();
     const metrics = await db.metrics.get(1);
 
     expect(sale?.totalValue).toBe(160);
