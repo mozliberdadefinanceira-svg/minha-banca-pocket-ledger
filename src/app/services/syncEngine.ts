@@ -45,6 +45,7 @@ import { safeLocalStorage } from "../lib/safeStorage";
 import { canonicalizePhone, getPhoneVariations } from "../lib/pinUtils";
 import { logOutboxState, logFirestoreResponse } from "./syncLogService";
 import { logSyncInstrumentation, updateSyncState } from "./syncState";
+import { shouldFullCollectionPull } from "./syncPolicy";
 
 export interface SyncCycleResult {
   success: boolean;
@@ -1427,17 +1428,15 @@ async function pullCollectionDelta(
     }
 
     const reconciliationKey = `minha_banca_reconciled_${collName}_${targetUid}`;
+    const fullReconciliationKey = `${reconciliationKey}_full_at`;
     const isReconciled = safeLocalStorage.getItem(reconciliationKey) === "true";
-    const isSmallCollection =
-      collName === "products" ||
-      collName === "sales" ||
-      collName === "debts" ||
-      collName === "history" ||
-      collName === "documents" ||
-      collName === "bancas" ||
-      collName === "memberships" ||
-      collName === "invitations";
-    const shouldFullPull = forceFull || localCount === 0 || !isReconciled || isSmallCollection;
+    const shouldFullPull = shouldFullCollectionPull({
+      forceFull,
+      localCount,
+      isReconciled,
+      lastFullPullAt: Number(safeLocalStorage.getItem(fullReconciliationKey) || "0"),
+      now: Date.now(),
+    });
     const lastSyncTime = shouldFullPull
       ? 0
       : Number(
@@ -1452,7 +1451,7 @@ async function pullCollectionDelta(
     const uidQueries = uids.map(async (sUid) => {
       const collRef = collection(firestoreDb, "users", sUid, collName);
       let q = collRef as any;
-      if (lastSyncTime > 0 && !isSmallCollection) {
+      if (lastSyncTime > 0) {
         const safeSince = Math.max(0, lastSyncTime - 300000);
         if (safeSince > 0) {
           q = query(collRef, where("updatedAt", ">", safeSince));
@@ -1500,9 +1499,12 @@ async function pullCollectionDelta(
       snaps.push(...res.docs);
     }
 
-    // Only mark reconciled if queries succeeded or if documents were found!
+    // Only advance checkpoints after a successful cloud response.
     if (!anyQueryHadError || snaps.length > 0) {
       safeLocalStorage.setItem(reconciliationKey, "true");
+      if (shouldFullPull && !anyQueryHadError) {
+        safeLocalStorage.setItem(fullReconciliationKey, String(Date.now()));
+      }
     }
 
     // Deduplicate docs across queried collections by docSnap.id, keeping the newest snapshot

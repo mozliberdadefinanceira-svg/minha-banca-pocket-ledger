@@ -326,7 +326,7 @@ export async function executeCompleteSaleAtomic(
         updatedAt: nowMs,
       };
 
-      await db.history.add(historyRecord);
+      await db.history.add({ ...historyRecord, _metricsHandled: true } as any);
 
       // 6. Update Financial Metrics Immediately in the Same Transaction
       if (balanceImpact !== 0 || proportionalProfit !== 0) {

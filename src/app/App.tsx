@@ -34,7 +34,7 @@ import BancaInvitationBanner from "./components/BancaInvitationBanner";
 import BancaSwitcher from "./components/BancaSwitcher";
 import { PendingReviewBanner } from "./components/PendingReviewBanner";
 import { temporaryAccess } from "./lib/manualPayment";
-import { useActiveBanca } from "./hooks/useActiveBanca";
+import { ActiveBancaProvider, useActiveBancaController } from "./hooks/useActiveBanca";
 import { forceUnlockScroll } from "./lib/scrollLock";
 import { resolveAppTabAction } from "./lib/appNavigation";
 import SupportModule from "./components/SupportModule";
@@ -206,6 +206,7 @@ export default function App() {
   const isDemoMode = Boolean(
     !isDemoExited && (user?.firebaseUid?.startsWith("demo-uid-") || isDemoRoute),
   );
+  const activeBancaState = useActiveBancaController(user);
   const {
     activeBanca,
     isOwner,
@@ -214,7 +215,7 @@ export default function App() {
     isBancaSubscribed,
     memberBancas,
     switchBanca,
-  } = useActiveBanca(user);
+  } = activeBancaState;
   const activeBancaLogo =
     activeBanca.logoUrl ||
     currentMembership?.bancaLogoUrl ||
@@ -739,7 +740,8 @@ export default function App() {
     };
 
     runAutoSync(false);
-    const syncInterval = setInterval(() => runAutoSync(false), 15000);
+    // Realtime listeners and local writes sync immediately; this is only a lightweight safety net.
+    const syncInterval = setInterval(() => runAutoSync(false), 60000);
 
     // Listen for manual sync triggers from UI
     const handleTrigger = () => {
@@ -1471,6 +1473,7 @@ export default function App() {
   }
 
   return (
+    <ActiveBancaProvider value={activeBancaState}>
     <div
       className="h-[100dvh] overscroll-none overflow-hidden bg-[#F3EDE2] text-neutral-800 flex flex-col"
       id="app-authenticated-root"
@@ -1881,27 +1884,33 @@ export default function App() {
         />
       </div>
 
-      <GlobalSearchModal isOpen={isSearchOpen} onClose={() => setIsSearchOpen(false)} user={user} />
+      {isSearchOpen && (
+        <GlobalSearchModal isOpen={true} onClose={() => setIsSearchOpen(false)} user={user} />
+      )}
 
-      <NotificationCenterModal
-        isOpen={isNotificationModalOpen}
-        onClose={() => setIsNotificationModalOpen(false)}
-        onNavigateTab={(tab) => handleTabChange(tab)}
-        user={user}
-      />
+      {isNotificationModalOpen && (
+        <NotificationCenterModal
+          isOpen={true}
+          onClose={() => setIsNotificationModalOpen(false)}
+          onNavigateTab={(tab) => handleTabChange(tab)}
+          user={user}
+        />
+      )}
 
       <PrintModal user={user} />
-      {/* Floating Checkout Sale Modal */}
-      <NewSaleModal
-        isOpen={isNewSaleOpen}
-        onClose={() => setIsNewSaleOpen(false)}
-        user={user!}
-        isSubscribed={effectiveIsSubscribed}
-        onViewPlans={() => {
-          setIsNewSaleOpen(false);
-          setViewingPlans(true);
-        }}
-      />
+      {/* Mount heavy forms only while in use, not during every tab transition. */}
+      {isNewSaleOpen && (
+        <NewSaleModal
+          isOpen={true}
+          onClose={() => setIsNewSaleOpen(false)}
+          user={user!}
+          isSubscribed={effectiveIsSubscribed}
+          onViewPlans={() => {
+            setIsNewSaleOpen(false);
+            setViewingPlans(true);
+          }}
+        />
+      )}
 
       {/* Support Chat Module */}
       <SupportModule user={user} isOpen={isSupportOpen} onClose={() => setIsSupportOpen(false)} />
@@ -2038,6 +2047,7 @@ export default function App() {
         onContinueToDashboard={() => setShowAndroidDownloadModal(false)}
       />
     </div>
+    </ActiveBancaProvider>
   );
 }
 

@@ -1,4 +1,13 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
+import {
+  useState,
+  useEffect,
+  useMemo,
+  useCallback,
+  createContext,
+  createElement,
+  useContext,
+  type ReactNode,
+} from "react";
 import { User, Banca, BancaMembership, MemberPermissions } from "../types";
 import {
   getActiveBancaId,
@@ -21,6 +30,18 @@ import { getPhoneVariations, normalizePhone } from "../lib/pinUtils";
 import { safeToISOString } from "../lib/dateUtils";
 import { getSubscriptionDetails } from "../services/subscriptionUtils";
 import { isAdmin } from "../services/subscriptionService";
+
+const ActiveBancaContext = createContext<ActiveBancaState | null>(null);
+
+export function ActiveBancaProvider({
+  value,
+  children,
+}: {
+  value: ActiveBancaState;
+  children: ReactNode;
+}) {
+  return createElement(ActiveBancaContext.Provider, { value }, children);
+}
 
 export interface ActiveBancaState {
   activeBancaId: string;
@@ -51,7 +72,7 @@ export interface ActiveBancaState {
   filterByBanca: <T extends { bancaId?: string }>(items: T[]) => T[];
 }
 
-export function useActiveBanca(user: User | null): ActiveBancaState {
+export function useActiveBancaController(user: User | null): ActiveBancaState {
   const [bancas, setBancas] = useState<Banca[]>([]);
   const [memberships, setMemberships] = useState<BancaMembership[]>([]);
   const [activeBancaId, setActiveBancaIdState] = useState<string>(() => getActiveBancaId(user));
@@ -149,6 +170,7 @@ export function useActiveBanca(user: User | null): ActiveBancaState {
 
   // Listen for cross-component banca-changed and membership-updated events
   useEffect(() => {
+    if (!user?.firebaseUid) return;
     const handleBancaChanged = (e: CustomEvent<{ bancaId: string }>) => {
       if (e.detail?.bancaId) {
         setActiveBancaIdState(e.detail.bancaId);
@@ -479,12 +501,8 @@ export function useActiveBanca(user: User | null): ActiveBancaState {
     return true;
   });
   const [ownerDeadline, setOwnerDeadline] = useState(0);
-  const [accessNow, setAccessNow] = useState(Date.now());
-  useEffect(() => {
-    // Coarse tick: every hook consumer re-renders on each tick.
-    const timer = setInterval(() => setAccessNow(Date.now()), 30000);
-    return () => clearInterval(timer);
-  }, []);
+  // App already refreshes subscription access; avoid one timer per hook consumer.
+  const accessNow = Date.now();
 
   useEffect(() => {
     if (!user) {
@@ -794,4 +812,11 @@ export function useActiveBanca(user: User | null): ActiveBancaState {
     createBanca,
     filterByBanca,
   };
+}
+
+/** Shares one banca controller across the authenticated app instead of duplicating cloud listeners. */
+export function useActiveBanca(user: User | null): ActiveBancaState {
+  const shared = useContext(ActiveBancaContext);
+  const local = useActiveBancaController(shared ? null : user);
+  return shared || local;
 }

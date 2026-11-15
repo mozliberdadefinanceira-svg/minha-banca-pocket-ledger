@@ -26,7 +26,6 @@ import { db, useLiveQuery } from "../db/db";
 
 import { Product, SaleItem } from "../types";
 import { triggerProcessing } from "../lib/processing";
-import { triggerCloudSyncImmediate } from "../firebase";
 import { executeCompleteSaleAtomic } from "../services/financialService";
 import { validateAccountOperation } from "../services/accessControl";
 import { useActiveBanca } from "../hooks/useActiveBanca";
@@ -550,10 +549,8 @@ export default function NewSaleModal({
       onClose();
       usePrintStore.getState().openPrintModal(saleDoc);
 
-      // 3. Disparar notificações e sincronização com a nuvem 100% em segundo plano (sem bloquear a interface)
+      // 3. Notificações em segundo plano; a gravação local e a sincronização já foram iniciadas.
       setTimeout(() => {
-        triggerCloudSyncImmediate().catch(() => {});
-
         try {
           stockResults.forEach((result) => {
             if (result.success) {
@@ -607,8 +604,6 @@ export default function NewSaleModal({
 
         (async () => {
           try {
-            const rawAllSales = await db.sales.toArray();
-            const todaySales = filterByBanca(rawAllSales);
             const countryToday = getCountryDate(new Date(), user?.country);
             const startOfToday = new Date(
               countryToday.getFullYear(),
@@ -619,6 +614,13 @@ export default function NewSaleModal({
               0,
               0,
             );
+            const startOfYesterday = new Date(startOfToday.getTime() - 24 * 60 * 60 * 1000);
+            // Only today and yesterday are needed for these milestones; avoid scanning years of sales.
+            const recentSales = await db.sales
+              .where("timestamp")
+              .aboveOrEqual(startOfYesterday)
+              .toArray();
+            const todaySales = filterByBanca(recentSales).filter((s) => !s.deleted);
 
             const salesToday = todaySales.filter(
               (s) => getCountryDate(s.timestamp, user?.country) >= startOfToday,
@@ -630,7 +632,6 @@ export default function NewSaleModal({
             const hitTarget =
               totalSalesToday >= dailyTarget && totalSalesToday - totalValue < dailyTarget;
 
-            const startOfYesterday = new Date(startOfToday.getTime() - 24 * 60 * 60 * 1000);
             const endOfYesterdayThisTime = new Date(countryToday.getTime() - 24 * 60 * 60 * 1000);
 
             const salesYesterdaySameTime = todaySales.filter((s) => {

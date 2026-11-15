@@ -475,8 +475,11 @@ export class MinhaBancaDB extends Dexie {
       if (!obj.syncStatus) {
         obj.syncStatus = isCloud ? "synced" : "pending";
       }
+      const metricsHandled = (obj as any)._metricsHandled === true;
+      delete (obj as any)._metricsHandled;
       delete (obj as any)._isCloudWrite;
-      triggerMetricsRecalculation();
+      // Atomic sales update metrics in the same transaction; cloud pulls recalculate after batching.
+      if (!isCloud && !metricsHandled) triggerMetricsRecalculation();
       if (!isCloud) {
         trackOutbox("history", String(obj.id), "create", obj, transaction);
         notifyChange(true);
@@ -698,8 +701,8 @@ export class MinhaBancaDB extends Dexie {
 
 export const db = new MinhaBancaDB();
 
-// Self-healing: scrub any legacy _isCloudWrite keys from existing records in IndexedDB
-if (typeof window !== "undefined") {
+// Self-healing: scrub legacy markers once per device instead of scanning every table on every launch.
+if (typeof window !== "undefined" && !safeLocalStorage.getItem("minha_banca_cloud_write_scrub_v1")) {
   setTimeout(() => {
     Dexie.ignoreTransaction(async () => {
       try {
@@ -714,8 +717,9 @@ if (typeof window !== "undefined") {
             }
           }
         }
+        safeLocalStorage.setItem("minha_banca_cloud_write_scrub_v1", "true");
       } catch (e) {
-        // Non-fatal
+        // Non-fatal; a later launch can retry.
       } finally {
         setLiveSyncingFromCloud(false);
       }
@@ -1091,22 +1095,8 @@ export function useLiveQuery<T>(
   useEffect(() => {
     let isMounted = true;
 
-    const handleSyncRefresh = () => {
-      Dexie.ignoreTransaction(async () => {
-        try {
-          const res = await querier();
-          if (isMounted && res !== undefined) {
-            liveQueryMemoryCache.set(cacheKey, res);
-            setValue(res);
-          }
-        } catch (e) {}
-      });
-    };
-
-    if (typeof window !== "undefined") {
-      window.addEventListener("dexie-sync-completed", handleSyncRefresh);
-    }
-
+    // Dexie liveQuery already observes bulkPut/bulkDelete from cloud sync.
+    // A second global refresh here used to rerun every query in every tab.
     const observable = liveQuery(querier);
     const subscription = observable.subscribe({
       next: (val) => {
@@ -1120,11 +1110,9 @@ export function useLiveQuery<T>(
 
     return () => {
       isMounted = false;
-      if (typeof window !== "undefined") {
-        window.removeEventListener("dexie-sync-completed", handleSyncRefresh);
-      }
       subscription.unsubscribe();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
 
   return value;
