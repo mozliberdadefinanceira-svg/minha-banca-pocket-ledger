@@ -2263,10 +2263,22 @@ export async function convertPartnerBalance(params: {
           throw new Error("DUPLICATE_CONVERSION");
         }
 
-        const txVaultSnap = await transaction.get(vaultRef);
-        const vaultData = txVaultSnap.exists() ? txVaultSnap.data() : {};
-
         transaction.set(convRef, newConversion);
+
+        transaction.set(
+          userRef,
+          {
+            lastConversionAt: nowISO,
+            updatedAt: Date.now(),
+          },
+          { merge: true },
+        );
+      });
+
+      // Admin vault totals are admin-only; partners cannot write them, so update best-effort.
+      try {
+        const txVaultSnap = await getDocWithTimeout(vaultRef, 3000);
+        const vaultData = txVaultSnap?.exists() ? txVaultSnap.data() : {};
 
         const nextVaultPayload: Record<string, any> = {
           ...vaultData,
@@ -2295,17 +2307,10 @@ export async function convertPartnerBalance(params: {
           conversionsCount: (Number(vaultData.conversionsCount) || 0) + 1,
           updatedAt: Date.now(),
         };
-        transaction.set(vaultRef, nextVaultPayload, { merge: true });
-
-        transaction.set(
-          userRef,
-          {
-            lastConversionAt: nowISO,
-            updatedAt: Date.now(),
-          },
-          { merge: true },
-        );
-      });
+        await setDoc(vaultRef, nextVaultPayload, { merge: true });
+      } catch {
+        /* admin-only aggregate */
+      }
 
       // 4. Send notifications (non-blocking) with stable ID
       const fromFormatted = formatPartnerCurrency(cleanFromAmount, normFrom);
@@ -2562,6 +2567,8 @@ export async function requestPartnerWithdrawal(params: {
     const withdrawalItem: WithdrawalItem = {
       id: wDocRef.id,
       partnerUid,
+      uid: partnerUid,
+      userUid: partnerUid,
       partnerCode: partnerCode || "",
       partnerName: partnerName || "Parceiro",
       partnerPhone: partnerPhone || "",

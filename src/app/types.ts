@@ -172,6 +172,8 @@ export interface ReferralItem {
   referredShopName?: string; // Optional internal reference, NOT shown in guests table
   referredCountry?: "MZ" | "BR"; // Country of the referred account
   partnerUid: string;
+  uid?: string;
+  userUid?: string;
   partnerCode: string;
   partnerCountry?: "MZ" | "BR"; // Country of the partner account
   isCrossBorder?: boolean; // True when partnerCountry !== referredCountry

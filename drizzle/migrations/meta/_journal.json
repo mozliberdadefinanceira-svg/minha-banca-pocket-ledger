@@ -50,6 +50,20 @@
       "when": 1793740176737,
       "tag": "0006_guard_profile_identity_and_demo",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795537740541,
+      "tag": "0007_fix_withdrawal_permissions",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795537797848,
+      "tag": "0008_partner_rewards_conversions_access",
+      "breakpoints": true
     }
   ]
 }
