@@ -247,6 +247,8 @@ export interface RewardItem {
 export interface WithdrawalItem {
   id: string;
   partnerUid: string;
+  uid?: string;
+  userUid?: string;
   partnerCode: string;
   partnerName: string;
   partnerPhone: string;
