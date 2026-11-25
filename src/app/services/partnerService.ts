@@ -363,6 +363,7 @@ export function computeAdminVaultMetrics(
   allConversions: PartnerConversionItem[] = [],
   cutoffDate: string = NEW_PROGRAM_CUTOFF_DATE,
   nowISO: string = new Date().toISOString(),
+  platformWithdrawals: any[] = [],
 ): AdminVaultMetrics {
   const isBR = countryCode === "BR";
   const targetCurrency: "MZN" | "BRL" = isBR ? "BRL" : "MZN";
@@ -507,14 +508,25 @@ export function computeAdminVaultMetrics(
     Math.round((totalComissoesGeradas - conversionsOut + conversionsIn) * 100) / 100,
   );
 
+  // Saques do lucro da plataforma (sem mínimo e sem taxas) — só reduzem a parte da plataforma e a caixa
+  const platformWithdrawn =
+    Math.round(
+      (platformWithdrawals || [])
+        .filter((w) => w && w.status !== "cancelado" && normalizeCurrencyCode(w.currency) === targetCurrency)
+        .reduce((sum, w) => sum + (Number(w.amount) || 0), 0) * 100,
+    ) / 100;
+
   // Parte pertencente à plataforma/caixa deste cofre
   const parteDaPlataforma = Math.max(
     0,
-    Math.round((grossInflow - netVaultCommissionObligation) * 100) / 100,
+    Math.round((grossInflow - netVaultCommissionObligation - platformWithdrawn) * 100) / 100,
   );
 
-  // Saldo da Caixa deste cofre = Total recebido neste cofre - Saques já pagos deste cofre
-  const saldoDaCaixa = Math.max(0, Math.round((grossInflow - paidWithdrawalsAmount) * 100) / 100);
+  // Saldo da Caixa deste cofre = Total recebido neste cofre - Saques já pagos (parceiros + plataforma)
+  const saldoDaCaixa = Math.max(
+    0,
+    Math.round((grossInflow - paidWithdrawalsAmount - platformWithdrawn) * 100) / 100,
+  );
 
   return {
     countryCode,

@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { User, ReferralItem, RewardItem, WithdrawalItem, PartnerConversionItem } from "../types";
 import { db, getDocsWithTimeout, ensureFirebaseAuth } from "../firebase";
-import { collection, onSnapshot } from "@/app/shims/firestore";
+import { collection, onSnapshot, addDoc } from "@/app/shims/firestore";
 import {
   Clock,
   CheckCircle2,
@@ -77,6 +77,15 @@ export default function AdminPartnerProgramTab({ user }: AdminPartnerProgramTabP
   const [receipts, setReceipts] = useState<any[]>([]);
 
   // Filter & Navigation states
+  const [platformWithdrawals, setPlatformWithdrawals] = useState<any[]>([]);
+  const [pwOpen, setPwOpen] = useState(false);
+  const [pwCurrency, setPwCurrency] = useState<"MZN" | "BRL">("MZN");
+  const [pwAmount, setPwAmount] = useState("");
+  const [pwMethod, setPwMethod] = useState("M-Pesa");
+  const [pwDest, setPwDest] = useState("");
+  const [pwHolder, setPwHolder] = useState("");
+  const [pwBusy, setPwBusy] = useState(false);
+  const [pwError, setPwError] = useState("");
   const [countryFilter, setCountryFilter] = useState<"ALL" | "MZ" | "BR">("ALL");
   const [activeTab, setActiveTab] = useState<
     | "partners"
@@ -262,6 +271,19 @@ export default function AdminPartnerProgramTab({ user }: AdminPartnerProgramTabP
           (err) => console.warn("Partner conversions snapshot error:", err),
         );
         unsubs.push(unsubConversions);
+
+        const unsubPlatformW = onSnapshot(
+          collection(db, "platform_withdrawals"),
+          (snap) => {
+            if (!active) return;
+            const list: any[] = [];
+            snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
+            list.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+            setPlatformWithdrawals(list);
+          },
+          (err) => console.warn("Platform withdrawals snapshot error:", err),
+        );
+        unsubs.push(unsubPlatformW);
       } catch (err) {
         console.warn("Error during partner program admin init:", err);
         if (active) setLoading(false);
@@ -531,8 +553,39 @@ export default function AdminPartnerProgramTab({ user }: AdminPartnerProgramTabP
   const totalReferrals = fReferrals.length;
 
   // Compute financial metrics per country (Separate Vaults for MZN and BRL)
-  const mzStats = computeAdminVaultMetrics("MZ", receipts, rewards, withdrawals, conversions);
-  const brStats = computeAdminVaultMetrics("BR", receipts, rewards, withdrawals, conversions);
+  const mzStats = computeAdminVaultMetrics("MZ", receipts, rewards, withdrawals, conversions, undefined, undefined, platformWithdrawals);
+  const brStats = computeAdminVaultMetrics("BR", receipts, rewards, withdrawals, conversions, undefined, undefined, platformWithdrawals);
+  const pwAvailable = pwCurrency === "MZN" ? mzStats.parteDaPlataforma : brStats.parteDaPlataforma;
+  const pwMethods = pwCurrency === "MZN" ? ["M-Pesa", "e-Mola", "Conta bancária", "Outro"] : ["PIX", "Conta bancária", "Outro"];
+  const submitPlatformWithdrawal = async () => {
+    setPwError("");
+    const val = Math.round(parseFloat(pwAmount.replace(",", ".")) * 100) / 100;
+    if (!val || val <= 0) return setPwError("Indique um valor maior que zero.");
+    if (val > pwAvailable) return setPwError("Valor superior à Parte da Plataforma disponível.");
+    if (!pwDest.trim()) return setPwError("Indique os dados de destino.");
+    setPwBusy(true);
+    try {
+      await addDoc(collection(db, "platform_withdrawals"), {
+        amount: val,
+        currency: pwCurrency,
+        method: pwMethod,
+        destination: pwDest.trim(),
+        holderName: pwHolder.trim(),
+        fee: 0,
+        status: "pago",
+        createdAt: new Date().toISOString(),
+        adminUid: (user as any)?.firebaseUid || (user as any)?.uid || "",
+      });
+      setPwOpen(false);
+      setPwAmount("");
+      setPwDest("");
+      setPwHolder("");
+    } catch (e: any) {
+      setPwError(e?.message || "Não foi possível registar o saque.");
+    } finally {
+      setPwBusy(false);
+    }
+  };
 
   // Currency rendering helper
   const renderAmount = (mzVal: number, brVal: number, filter: "ALL" | "MZ" | "BR") => {
@@ -720,6 +773,59 @@ export default function AdminPartnerProgramTab({ user }: AdminPartnerProgramTabP
                 A receita líquida desimpedida pertencente à plataforma após reservar a provisão de
                 todas as comissões dos parceiros.
               </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setPwCurrency(countryFilter === "BR" ? "BRL" : "MZN");
+                  setPwMethod(countryFilter === "BR" ? "PIX" : "M-Pesa");
+                  setPwError("");
+                  setPwOpen(true);
+                }}
+                className="w-full mt-2 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-black shadow-md active:scale-95 transition-all cursor-pointer"
+              >
+                Sacar lucro da plataforma
+              </button>
+              {platformWithdrawals.length > 0 && (
+                <div className="mt-2 space-y-1 max-h-40 overflow-auto">
+                  <p className="text-[10px] font-black uppercase text-emerald-300">Histórico de saques da plataforma</p>
+                  {platformWithdrawals.slice(0, 20).map((w) => (
+                    <div key={w.id} className="flex justify-between text-[11px] text-emerald-100/90 border-b border-emerald-500/10 py-1">
+                      <span>{safeFormatDateTime(w.createdAt)} · {w.method}</span>
+                      <span className="font-mono font-bold">{w.currency === "BRL" ? "R$" : "MT"} {Number(w.amount).toFixed(2)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {pwOpen && (
+                <PortalModal>
+                  <div className="fixed inset-0 z-[9999] bg-black/60 flex items-center justify-center p-4" onClick={() => setPwOpen(false)}>
+                  <div onClick={(e) => e.stopPropagation()} className="bg-white text-neutral-900 rounded-2xl p-5 space-y-3 w-full max-w-md">
+                    <h3 className="text-lg font-black">Saque do lucro da plataforma</h3>
+                    <p className="text-xs text-neutral-500">Sem valor mínimo e sem taxas. Não afeta o valor dos parceiros.</p>
+                    <div className="flex gap-2">
+                      {(["MZN", "BRL"] as const).map((c) => (
+                        <button key={c} type="button" onClick={() => { setPwCurrency(c); setPwMethod(c === "MZN" ? "M-Pesa" : "PIX"); }} className={`flex-1 py-2 rounded-lg text-xs font-black ${pwCurrency === c ? "bg-emerald-600 text-white" : "bg-neutral-100"}`}>
+                          {c === "MZN" ? "🇲🇿 MT" : "🇧🇷 R$"}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-xs">Disponível: <strong>{pwCurrency === "BRL" ? "R$" : "MT"} {pwAvailable.toFixed(2)}</strong></p>
+                    <input inputMode="decimal" value={pwAmount} onChange={(e) => setPwAmount(e.target.value)} placeholder="Valor" className="w-full border rounded-lg px-3 py-2 text-sm" />
+                    <button type="button" onClick={() => setPwAmount(String(pwAvailable))} className="text-xs font-bold text-emerald-700 underline">Usar valor total</button>
+                    <select value={pwMethod} onChange={(e) => setPwMethod(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm">
+                      {pwMethods.map((m) => <option key={m}>{m}</option>)}
+                    </select>
+                    <input value={pwDest} onChange={(e) => setPwDest(e.target.value)} placeholder="Número, chave PIX ou conta (NIB/IBAN)" className="w-full border rounded-lg px-3 py-2 text-sm" />
+                    <input value={pwHolder} onChange={(e) => setPwHolder(e.target.value)} placeholder="Nome do titular (opcional)" className="w-full border rounded-lg px-3 py-2 text-sm" />
+                    {pwError && <p className="text-xs text-red-600 font-bold">{pwError}</p>}
+                    <div className="flex gap-2">
+                      <button type="button" onClick={() => setPwOpen(false)} className="flex-1 py-2.5 rounded-xl bg-neutral-100 text-sm font-bold">Cancelar</button>
+                      <button type="button" disabled={pwBusy} onClick={submitPlatformWithdrawal} className="flex-1 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-black disabled:opacity-60">{pwBusy ? "A registar..." : "Confirmar saque"}</button>
+                    </div>
+                  </div>
+                  </div>
+                </PortalModal>
+              )}
             </div>
 
             {/* CARD 3: PERTENCE AOS PARCEIROS */}
