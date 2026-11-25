@@ -83,5 +83,11 @@
         }
       ]
     }
+  ],
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "https://minha-banca-app.lovable.app/manifest.json"
+    }
   ]
 }
