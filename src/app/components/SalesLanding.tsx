@@ -62,6 +62,13 @@ export default function SalesLanding({ onRegister, onLogin }: Props) {
     if (!root) return;
 
     const onClick = (ev: MouseEvent) => {
+      const cur = (ev.target as HTMLElement).closest("[data-cur]") as HTMLElement | null;
+      if (cur) {
+        const isBr = cur.getAttribute("data-cur") === "br";
+        root.querySelector("#oferta")?.classList.toggle("br", isBr);
+        root.querySelectorAll("[data-cur]").forEach((b) => b.classList.toggle("on", b === cur));
+        return;
+      }
       const a = (ev.target as HTMLElement).closest("a") as HTMLAnchorElement | null;
       if (!a) return;
       const href = a.getAttribute("href") || "";
