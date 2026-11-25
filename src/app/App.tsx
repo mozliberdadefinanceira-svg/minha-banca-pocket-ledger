@@ -141,6 +141,7 @@ export default function App() {
     }
   }, []);
 
+  const [adminPartnerView, setAdminPartnerView] = useState<"gestao" | "pessoal">("gestao");
   const [user, setUser] = useState<any>(() => {
     try {
       const saved = safeLocalStorage.getItem("minha_banca_user");
@@ -1802,7 +1803,17 @@ export default function App() {
               )}
               {activeTab === "historico" && <HistoryTab user={user} />}
               {activeTab === "parceiros" && user.role === "admin" && (
-                <AdminPartnerProgramTab user={user} />
+                <div className="space-y-4">
+                  <div className="flex gap-2 p-1 bg-muted rounded-xl w-full sm:w-fit">
+                    <button type="button" onClick={() => setAdminPartnerView("gestao")} className={`flex-1 px-4 py-2 rounded-lg text-xs font-black transition-all ${adminPartnerView === "gestao" ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground"}`}>Painel Geral de Gestão</button>
+                    <button type="button" onClick={() => setAdminPartnerView("pessoal")} className={`flex-1 px-4 py-2 rounded-lg text-xs font-black transition-all ${adminPartnerView === "pessoal" ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground"}`}>Meu Painel de Parceiro</button>
+                  </div>
+                  {adminPartnerView === "gestao" ? (
+                    <AdminPartnerProgramTab user={user} />
+                  ) : (
+                    <PartnerProgramTab user={user} onUserUpdate={handleUserUpdate} />
+                  )}
+                </div>
               )}
               {activeTab === "parceiros" && user.role !== "admin" && (
                 <PartnerProgramTab user={user} onUserUpdate={handleUserUpdate} />

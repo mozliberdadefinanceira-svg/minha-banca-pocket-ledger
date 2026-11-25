@@ -983,10 +983,10 @@ export default function PartnerProgramTab({ user, onUserUpdate }: PartnerProgram
                   }
                 }, 150);
               }}
-              className="text-[11px] font-black text-emerald-600 hover:text-emerald-700 hover:underline inline-flex items-center space-x-1.5 cursor-pointer p-1.5 active:scale-95 bg-emerald-50 rounded-lg transition-all z-10"
+              className="text-xs font-black text-white inline-flex items-center space-x-1.5 cursor-pointer px-3 py-2 active:scale-95 bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-md transition-all z-10 animate-pulse"
             >
-              <span>Levantar</span>
-              <ArrowUpRight className="w-3.5 h-3.5" />
+              <span>Solicitar Saque</span>
+              <ArrowUpRight className="w-4 h-4" />
             </button>
           </div>
         </div>
@@ -1282,10 +1282,11 @@ export default function PartnerProgramTab({ user, onUserUpdate }: PartnerProgram
           className={`px-4 py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center space-x-1.5 active:scale-95 ${
             activeSubTab === "withdraw"
               ? "bg-emerald-600 text-white border-2 border-[#F97316] shadow-sm"
-              : "bg-emerald-50/90 text-emerald-800 border border-emerald-300/90 hover:bg-emerald-100"
+              : "bg-emerald-500 text-white border-2 border-emerald-700 shadow-md hover:bg-emerald-600 ring-2 ring-emerald-300"
           }`}
         >
-          <span>Área de Levantamento</span>
+          <Wallet className="w-4 h-4" />
+          <span>💸 Levantamentos / Saques</span>
           {summary &&
             ((summary.saldoDisponivelMZN || 0) > 0 || (summary.saldoDisponivelBRL || 0) > 0) && (
               <span
