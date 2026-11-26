@@ -2,18 +2,29 @@ export type WithdrawalCurrency = "MZN" | "BRL";
 
 /**
  * Withdrawal methods offered per currency.
- * Mozambique is mobile-money only (Vodacom M-Pesa, Movitel e-Mola);
- * bank transfer and "other" are not available there.
+ * Mozambique: mobile money (Vodacom M-Pesa, Movitel e-Mola) plus bank transfer.
+ * Brazil: PIX, bank account or other.
  */
 export function platformWithdrawalMethods(currency: WithdrawalCurrency): string[] {
   return currency === "MZN"
-    ? ["M-Pesa", "e-Mola"]
+    ? ["M-Pesa", "e-Mola", "Transferência bancária"]
     : ["PIX", "Conta bancária", "Outro"];
 }
 
-/** Destination hint shown in the platform withdrawal form. */
-export function platformWithdrawalPlaceholder(currency: WithdrawalCurrency): string {
-  return currency === "MZN"
-    ? "Número de telefone Vodacom (84/85) ou Movitel (86/87)"
-    : "Chave PIX ou conta bancária";
+/**
+ * Destination hint for the selected withdrawal method.
+ * Bank transfer asks for the bank and NIB/account; mobile money asks for the phone number.
+ */
+export function platformWithdrawalPlaceholder(
+  currency: WithdrawalCurrency,
+  method: string,
+): string {
+  if (currency === "MZN") {
+    return method === "Transferência bancária"
+      ? "Banco e NIB ou conta bancária"
+      : "Número de telefone Vodacom (84/85) ou Movitel (86/87)";
+  }
+  if (method === "PIX") return "Chave PIX";
+  if (method === "Conta bancária") return "Banco e conta bancária";
+  return "Dados de destino";
 }
