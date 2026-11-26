@@ -33,6 +33,10 @@ import {
   computeAdminVaultMetrics,
 } from "../services/partnerService";
 import { deduplicateUsers } from "../lib/stringUtils";
+import {
+  platformWithdrawalMethods,
+  platformWithdrawalPlaceholder,
+} from "../lib/withdrawalMethods";
 import PortalModal from "./PortalModal";
 
 interface AdminPartnerProgramTabProps {
@@ -556,7 +560,7 @@ export default function AdminPartnerProgramTab({ user }: AdminPartnerProgramTabP
   const mzStats = computeAdminVaultMetrics("MZ", receipts, rewards, withdrawals, conversions, undefined, undefined, platformWithdrawals);
   const brStats = computeAdminVaultMetrics("BR", receipts, rewards, withdrawals, conversions, undefined, undefined, platformWithdrawals);
   const pwAvailable = pwCurrency === "MZN" ? mzStats.parteDaPlataforma : brStats.parteDaPlataforma;
-  const pwMethods = pwCurrency === "MZN" ? ["M-Pesa", "e-Mola", "Conta bancária", "Outro"] : ["PIX", "Conta bancária", "Outro"];
+  const pwMethods = platformWithdrawalMethods(pwCurrency);
   const submitPlatformWithdrawal = async () => {
     setPwError("");
     const val = Math.round(parseFloat(pwAmount.replace(",", ".")) * 100) / 100;
@@ -815,7 +819,7 @@ export default function AdminPartnerProgramTab({ user }: AdminPartnerProgramTabP
                     <select value={pwMethod} onChange={(e) => setPwMethod(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm">
                       {pwMethods.map((m) => <option key={m}>{m}</option>)}
                     </select>
-                    <input value={pwDest} onChange={(e) => setPwDest(e.target.value)} placeholder="Número, chave PIX ou conta (NIB/IBAN)" className="w-full border rounded-lg px-3 py-2 text-sm" />
+                    <input value={pwDest} onChange={(e) => setPwDest(e.target.value)} placeholder={platformWithdrawalPlaceholder(pwCurrency)} className="w-full border rounded-lg px-3 py-2 text-sm" />
                     <input value={pwHolder} onChange={(e) => setPwHolder(e.target.value)} placeholder="Nome do titular (opcional)" className="w-full border rounded-lg px-3 py-2 text-sm" />
                     {pwError && <p className="text-xs text-red-600 font-bold">{pwError}</p>}
                     <div className="flex gap-2">
