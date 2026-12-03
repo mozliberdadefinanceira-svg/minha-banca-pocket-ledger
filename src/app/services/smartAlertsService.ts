@@ -470,7 +470,6 @@ export function analyzeBusinessData(params: {
       .filter(
         (l) =>
           l.type === "saque" ||
-          l.type === "troco_pago" ||
           l.type === "reposicao_estoque" ||
           l.type === "ajuste",
       )

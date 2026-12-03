@@ -52,7 +52,7 @@ export default function HistoryTab({ user }: { user: import("../types").User }) 
       )
       .reduce((acc, l) => acc + l.amount, 0);
     const totalWithdrawals = filteredLogs
-      .filter((l) => l.type === "saque" || l.type === "troco_pago")
+      .filter((l) => l.type === "saque")
       .reduce((acc, l) => acc + l.amount, 0);
     const salesCount = filteredLogs.filter(
       (l) => l.type === "venda" || l.type === "venda_parcial",

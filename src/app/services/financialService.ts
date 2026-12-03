@@ -17,6 +17,8 @@ export interface CompleteSaleParams {
   proportionalProfit: number;
   debtAmount: number;
   changeDebt: number;
+  /** Troco entregue na hora (parcial) — só lembrete, não mexe na caixa */
+  trocoDeliveredNow?: number;
   discount?: number;
   customerName?: string;
   customerPhone?: string;
@@ -61,6 +63,7 @@ export async function executeCompleteSaleAtomic(
     proportionalProfit,
     debtAmount,
     changeDebt,
+    trocoDeliveredNow = 0,
     discount = 0,
     customerName,
     customerPhone,
@@ -272,8 +275,19 @@ export async function executeCompleteSaleAtomic(
           type: "minha",
           customerName: cleanCustName || "Cliente",
           customerPhone: cleanCustPhone,
-          totalAmount: changeDebt,
-          amountPaid: 0,
+          totalAmount: roundAmount(changeDebt + Math.max(0, trocoDeliveredNow)),
+          amountPaid: roundAmount(Math.max(0, trocoDeliveredNow)),
+          paymentHistory:
+            trocoDeliveredNow > 0
+              ? [
+                  {
+                    id: `pay_${nowMs}_troco_inicial`,
+                    amountPaid: roundAmount(trocoDeliveredNow),
+                    timestamp: now,
+                    remaining: changeDebt,
+                  },
+                ]
+              : [],
           status: "pending",
           reason: `Troco pendente da venda #${saleId}`,
           saleId,

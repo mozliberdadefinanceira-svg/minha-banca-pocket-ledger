@@ -767,8 +767,8 @@ export default function DebtsTab({
 
           const historyTitle = isTrocoDebt
             ? isSettled
-              ? `Troco Pago — ${updatedDebt.customerName}`
-              : `Pagamento de Troco — ${updatedDebt.customerName}`
+              ? `Troco entregue — ${updatedDebt.customerName}`
+              : `Troco entregue (parcial) — ${updatedDebt.customerName}`
             : isSettled
               ? `Dívida Paga — ${updatedDebt.customerName}`
               : `Pagamento de Dívida — ${updatedDebt.customerName}`;
@@ -954,6 +954,9 @@ export default function DebtsTab({
         list = list.filter((d) => d.type === "extra");
       } else if (filter === "troco") {
         list = list.filter((d) => d.type === "minha");
+      } else if (filter === "todas") {
+        // Troco que a banca deve é um lembrete à parte, não uma dívida do cliente
+        list = list.filter((d) => d.type !== "minha");
       }
     }
 
@@ -1180,6 +1183,43 @@ export default function DebtsTab({
         </div>
       </div>
 
+      {filter === "todas" &&
+        (() => {
+          const trocos = debts.filter(
+            (d) => d.type === "minha" && d.status !== "paid" && d.totalAmount - d.amountPaid > 0.009,
+          );
+          if (trocos.length === 0) return null;
+          return (
+            <div className="mb-4 rounded-xl border border-orange-200 bg-orange-50 p-3">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-orange-700 mb-1">
+                Lembretes de troco (não contam na caixa)
+              </div>
+              <ul className="space-y-1">
+                {trocos.map((d) => (
+                  <li key={d.id} className="flex items-center justify-between gap-2 text-xs">
+                    <span className="min-w-0 truncate text-orange-900">
+                      A banca deve{" "}
+                      <strong className="font-mono">
+                        {formatCurrencyWithSymbol(d.totalAmount - d.amountPaid, user?.country)}
+                      </strong>{" "}
+                      a {d.customerName}
+                    </span>
+                    {effectivePermissions.canManageDebts && (
+                      <button
+                        type="button"
+                        onClick={() => _setFilter("troco")}
+                        className="shrink-0 text-[11px] font-bold text-orange-700 underline cursor-pointer"
+                      >
+                        Ver
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })()}
+
       <div className="space-y-4">
         {filteredDebts.length === 0 ? (
           <div className="text-center p-8 text-neutral-400">Nenhuma dívida encontrada.</div>
@@ -1258,6 +1298,12 @@ export default function DebtsTab({
                       </div>
                     </div>
                   )}
+                  {debt.type === "minha" && !isPaid && (
+                    <div className="text-[12px] font-bold text-orange-700 mt-1">
+                      Lembrete: a banca deve {formatCurrencyWithSymbol(remaining, user?.country)} a{" "}
+                      {debt.customerName}
+                    </div>
+                  )}
                   {debt.reason && (
                     <div className="text-[11px] text-neutral-500 mt-1 italic truncate">
                       Obs: {debt.reason}
@@ -1295,7 +1341,7 @@ export default function DebtsTab({
                         onClick={() => handleTotalPaymentDirect(debt)}
                         className="px-2.5 py-1 bg-green-600 text-white rounded-lg text-[11px] font-bold hover:bg-green-700 shadow-xs cursor-pointer transition-colors"
                       >
-                        Receber
+                        {debt.type === "minha" ? "Entregar troco" : "Receber"}
                       </button>
                     )}
                     {effectivePermissions.canManageDebts && debt.type === "cliente" && !isPaid && (
@@ -2030,7 +2076,9 @@ export default function DebtsTab({
                 className="bg-white rounded-3xl w-full max-w-md p-6 relative z-10 shadow-2xl border border-neutral-100 flex flex-col my-auto"
               >
                 <div className="flex items-center justify-between mb-5">
-                  <h3 className="text-lg font-black text-neutral-800">Receber Pagamento</h3>
+                  <h3 className="text-lg font-black text-neutral-800">
+                    {payingDebt.type === "minha" ? "Entregar Troco ao Cliente" : "Receber Pagamento"}
+                  </h3>
                   <button
                     onClick={() => setPayingDebt(null)}
                     className="p-2 rounded-full hover:bg-neutral-100 text-neutral-400 cursor-pointer"
@@ -2045,7 +2093,9 @@ export default function DebtsTab({
                     {payingDebt.customerName}
                   </div>
 
-                  <div className="text-xs font-bold text-neutral-500 mb-1">Saldo Devedor</div>
+                  <div className="text-xs font-bold text-neutral-500 mb-1">
+                    {payingDebt.type === "minha" ? "Troco que a banca ainda deve" : "Saldo Devedor"}
+                  </div>
                   <div className="text-xl font-black text-[#F97316] font-mono">
                     {formatCurrencyWithSymbol(
                       Math.max(0, payingDebt.totalAmount - payingDebt.amountPaid),
@@ -2079,7 +2129,7 @@ export default function DebtsTab({
                     {isSubmittingPayment ? (
                       <span>Processando pagamento...</span>
                     ) : (
-                      <span>Confirmar Pagamento</span>
+                      <span>{payingDebt.type === "minha" ? "Confirmar entrega" : "Confirmar Pagamento"}</span>
                     )}
                   </button>
                 </form>

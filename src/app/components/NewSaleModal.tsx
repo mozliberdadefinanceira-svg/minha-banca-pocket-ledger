@@ -93,6 +93,7 @@ export default function NewSaleModal({
 
   // Sem Troco toggle
   const [semTroco, setSemTroco] = useState(false);
+  const [trocoEntregueAgora, setTrocoEntregueAgora] = useState("");
 
   // Estados para inputs temporários e preço personalizado para evitar remoção automática ao apagar
   const [tempQuantities, setTempQuantities] = useState<Record<number, string>>({});
@@ -123,6 +124,7 @@ export default function NewSaleModal({
     setCustomerPhone("");
     setDueDate(defaultDueDate);
     setSemTroco(false);
+    setTrocoEntregueAgora("");
     setTempQuantities({});
     setTempValueAdjustments({});
     setEditingPriceProductId(null);
@@ -431,8 +433,13 @@ export default function NewSaleModal({
     }
 
     // Troco Pendente (se pagou mais e ativou "sem troco")
-    const changeDebt =
+    const fullChange =
       amountReceived > totalValue && semTroco ? roundAmount(amountReceived - totalValue) : 0;
+    const trocoDeliveredNow =
+      fullChange > 0
+        ? Math.min(fullChange, Math.max(0, roundAmount(parseFloat(trocoEntregueAgora) || 0)))
+        : 0;
+    const changeDebt = roundAmount(fullChange - trocoDeliveredNow);
 
     // Validation
     if (hasStockErrors) {
@@ -464,6 +471,7 @@ export default function NewSaleModal({
         proportionalProfit,
         debtAmount,
         changeDebt,
+        trocoDeliveredNow: changeDebt > 0 ? trocoDeliveredNow : 0,
         customerName: customerName.trim() || undefined,
         customerPhone: customerPhone.trim() || undefined,
         dueDate: parsedSaleDueDate,
@@ -1561,7 +1569,7 @@ export default function NewSaleModal({
                               <strong className="font-mono text-[#F97316]">
                                 {formatCurrencyValue(parseFloat(amountPaid) - totalValue)}
                               </strong>{" "}
-                              será enviado para Minhas Dívidas.
+                              fica como lembrete (não entra nem sai da caixa).
                             </span>
                           </div>
                           <button
@@ -1578,6 +1586,43 @@ export default function NewSaleModal({
                               }`}
                             />
                           </button>
+                        </div>
+                      )}
+
+                      {semTroco && amountPaid !== "" && parseFloat(amountPaid) > totalValue && (
+                        <div>
+                          <label
+                            htmlFor="troco-entregue-agora"
+                            className="block text-[10px] font-bold text-neutral-400 uppercase tracking-wider mb-1"
+                          >
+                            Quanto conseguiu entregar agora?
+                          </label>
+                          <input
+                            id="troco-entregue-agora"
+                            type="number"
+                            inputMode="decimal"
+                            min="0"
+                            step="0.01"
+                            placeholder="0"
+                            value={trocoEntregueAgora}
+                            onChange={(e) => setTrocoEntregueAgora(e.target.value)}
+                            className="block w-full px-3 py-2.5 border border-neutral-200 rounded-xl text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#F97316] text-xs"
+                          />
+                          <span className="text-[10px] text-neutral-500 block mt-1">
+                            Fica a dever:{" "}
+                            <strong className="font-mono text-[#F97316]">
+                              {formatCurrencyValue(
+                                Math.max(
+                                  0,
+                                  roundAmount(
+                                    parseFloat(amountPaid) -
+                                      totalValue -
+                                      Math.max(0, parseFloat(trocoEntregueAgora) || 0),
+                                  ),
+                                ),
+                              )}
+                            </strong>
+                          </span>
                         </div>
                       )}
 
