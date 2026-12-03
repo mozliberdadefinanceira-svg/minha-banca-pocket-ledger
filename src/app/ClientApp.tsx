@@ -3,6 +3,7 @@ import "./lib/dom-guards";
 import App from "./App";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { setupNativeApiInterceptor } from "./lib/apiConfig";
+import { registerOfflineWorker } from "./lib/registerOfflineWorker";
 import { initNativeBridge } from "./lib/nativeBridge";
 
 let booted = false;
@@ -11,13 +12,7 @@ function boot() {
   booted = true;
   setupNativeApiInterceptor();
   initNativeBridge().catch(() => {});
-  // Remove any service worker left over from the previous hosting so stale bundles are never served.
-  if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
-    void navigator.serviceWorker
-      .getRegistrations()
-      .then((regs) => regs.forEach((r) => void r.unregister()))
-      .catch(() => {});
-  }
+  void registerOfflineWorker();
 }
 
 export default function ClientApp() {

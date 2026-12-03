@@ -1,3 +1,4 @@
+import RejectionWhatsAppButton from "./RejectionWhatsAppButton";
 import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { manualPaymentSchema, temporaryAccess } from "../lib/manualPayment";
@@ -434,8 +435,9 @@ export default function CheckoutScreen({
       // Unlock the 24-hour temporary access right away, even before "Aceder ao Painel".
       onUserUpdate?.(activated);
       setStep("success");
-      setSuccessMsg(
-        "Comprovativo recebido! Tem acesso temporário completo ao plano escolhido por 24 horas enquanto aguarda aprovação manual. O período contratado só começa após a aprovação. Se houver rejeição ou o prazo terminar, o acesso temporário termina, mas os seus dados são preservados.",
+      setSuccessMsg(result.aiVerified
+        ? "Comprovativo verificado automaticamente: nome, número e valor conferem. Já tem acesso total ao plano escolhido enquanto aguarda a confirmação do administrador."
+        : "Comprovativo recebido! Tem acesso temporário completo ao plano escolhido por 24 horas enquanto aguarda aprovação manual. O período contratado só começa após a aprovação. Se houver rejeição ou o prazo terminar, o acesso temporário termina, mas os seus dados são preservados.",
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Não foi possível enviar. Tente novamente.");
@@ -514,6 +516,7 @@ export default function CheckoutScreen({
           >
             Pagamento rejeitado: {user.lastCancellationReason}. O acesso temporário foi encerrado;
             os seus dados estão preservados.
+            <div><RejectionWhatsAppButton user={user} /></div>
           </div>
         )}
         {user.paymentStatus === "pending_review" &&

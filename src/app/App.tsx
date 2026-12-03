@@ -1,3 +1,4 @@
+import RejectionWhatsAppButton from "./components/RejectionWhatsAppButton";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { LogOut, Search, Sparkles, Bell, Loader2, AlertTriangle } from "lucide-react";
 import { getCancellationNotice } from "./services/accessControl";
@@ -1663,6 +1664,7 @@ export default function App() {
               <p className="font-bold text-destructive">Comprovativo rejeitado • Acesso temporário encerrado</p>
               <p className="text-sm break-words">Motivo: {user.lastCancellationReason}</p>
               <p className="text-sm text-muted-foreground">Os seus dados foram preservados. Pode enviar um novo comprovativo.</p>
+              <RejectionWhatsAppButton user={user} />
             </div>
           )}
 

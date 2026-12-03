@@ -16,6 +16,8 @@ export default function ReceiptReviewList({ groups, busy, onView, onReject, onAp
         <div className="flex flex-wrap justify-between gap-3">
           <div className="min-w-0 space-y-1">
             <p className="font-semibold break-words">Titular: {receipt.holderName || "Não informado no comprovativo antigo"}</p>
+            {receipt.aiVerified && <p className="text-xs font-bold text-emerald-700">✓ IA conferiu nome, número e valor</p>}
+            {receipt.aiDoubtful && <p className="text-xs font-bold text-amber-700">⚠ Duvidoso: {(receipt.aiVerification?.reasons || []).join(" ")}</p>}
             <p className="text-sm text-muted-foreground break-words">{group.userName} · {group.userPhone}</p>
           </div>
           <span className={`self-start rounded px-2 py-1 text-xs font-bold ${pending ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>
