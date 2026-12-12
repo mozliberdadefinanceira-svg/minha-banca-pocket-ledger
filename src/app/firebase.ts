@@ -1,3 +1,4 @@
+import { currentEnteredPin, rememberEnteredPin, forgetEnteredPin, createLocalPinVerifier } from "./lib/localPin";
 import { temporaryAccess } from "./lib/manualPayment";
 import { generateShopBasedPartnerCode, getGuaranteedPartnerCode } from "./services/partnerService";
 import { normalizeShopNameForCode } from "./lib/stringUtils";
@@ -812,7 +813,7 @@ async function silentReauth(userInfo?: any): Promise<string | null> {
   // "the first user found on this device": after an account switch that would
   // silently sign the previous account back in.
   let phone = userInfo?.phone;
-  let pin = userInfo?.pin;
+  const pin = currentEnteredPin();
   let uid = userInfo?.uid || userInfo?.id;
 
   if (!phone) {
@@ -822,7 +823,7 @@ async function silentReauth(userInfo?: any): Promise<string | null> {
         const parsed = JSON.parse(savedUserStr);
         if (parsed && !String(parsed.firebaseUid || "").startsWith("demo-uid-")) {
           phone = parsed.phone;
-          pin = pin || parsed.pin;
+
           uid = uid || parsed.firebaseUid || parsed.uid || parsed.id;
         }
       } catch (e) {}
@@ -830,20 +831,6 @@ async function silentReauth(userInfo?: any): Promise<string | null> {
   }
 
   if (!phone) return null;
-
-  if (!pin) {
-    try {
-      for (const pVar of getPhoneVariations(phone)) {
-        const localUser = await dexieDb.users.where("phone").equals(pVar).first();
-        if (localUser?.pin) {
-          pin = localUser.pin;
-          break;
-        }
-      }
-    } catch (e) {
-      console.warn("Could not read Dexie during auth check:", e);
-    }
-  }
 
   if (!pin) return null;
 
@@ -1277,7 +1264,8 @@ export async function completePhoneAuthLoginOrMigration(
       matchedPhoneVar = foundMapping.pVar;
     }
 
-    let targetUid = preferredUid || firebaseUid;
+    let targetUid = await getCanonicalUid(firebaseUid, phone);
+    if (preferredUid && preferredUid !== targetUid) throw new Error("Identidade da conta não confirmada.");
     let isMigrationNeeded = false;
 
     if (mappingSnap && mappingSnap.exists()) {
@@ -1498,25 +1486,6 @@ export async function completePhoneAuthLoginOrMigration(
     }
 
     if (userData) {
-      if (pin) {
-        const pinCheck = comparePins(pin, userData.pin, "Complete Phone Auth Migration");
-        if (!pinCheck.match && pinCheck.cleanStored !== "") {
-          logPinEvent("Updating Outdated Firestore PIN during Auth Sync", {
-            phone,
-            targetUid,
-            cleanInput: pinCheck.cleanInput,
-            cleanStored: pinCheck.cleanStored,
-          });
-          try {
-            const userDocRef = doc(db, "users", targetUid);
-            await setDoc(userDocRef, { pin: pinCheck.cleanInput }, { merge: true });
-            userData.pin = pinCheck.cleanInput;
-          } catch (pinSyncErr) {
-            console.warn("Could not update Firestore PIN during migration:", pinSyncErr);
-          }
-        }
-      }
-
       // Build guaranteed user profile object
       const userProfile: any = {
         paymentStatus: userData.paymentStatus,
@@ -1682,7 +1651,7 @@ export async function completePhoneAuthLoginOrMigration(
         fullName: localUser.fullName,
         shopName: localUser.shopName,
         phone: localUser.phone,
-        pin: localUser.pin,
+        
         country: localUser.phone?.startsWith("+55") ? "BR" : localUser.country || "MZ",
         avatarId: localUser.avatarId || 1,
         avatarPhoto: localUser.avatarPhoto || "",
@@ -2308,7 +2277,8 @@ export async function updateUserPin(phone: string, newPin: string): Promise<bool
     // 2. Update local Dexie
     const localUser = await dexieDb.users.where("phone").equals(phone).first();
     if (localUser) {
-      await dexieDb.users.update(localUser.id!, { pin: cleanPin });
+      if (localUser.id) await dexieDb.users.update(localUser.id, { localPinVerifier: await createLocalPinVerifier(cleanPin) } as any);
+      rememberEnteredPin(cleanPin);
       logPinEvent("Local Dexie User PIN Updated", { userId: localUser.id, phone, cleanPin });
     }
 
@@ -2516,7 +2486,7 @@ export async function syncDataToCloud(uid: string, isSilent = false): Promise<bo
                   : targetSyncUid;
               await setDoc(
                 doc(db, "phone_mappings", pVar),
-                { uid: uidToWrite, phone: localUser.phone, pin: localUser.pin },
+                { uid: uidToWrite, phone: localUser.phone },
                 { merge: true },
               );
             } catch (e) {}
@@ -2824,7 +2794,7 @@ export async function syncDataToCloud(uid: string, isSilent = false): Promise<bo
         fullName: localUser.fullName,
         shopName: localUser.shopName,
         phone: localUser.phone,
-        pin: localUser.pin,
+        
         country: localUser.phone?.startsWith("+55") ? "BR" : localUser.country || "MZ",
         avatarId: localUser.avatarId || 1,
         avatarPhoto: localUser.avatarPhoto || cloudAvatarPhoto || "",
@@ -4189,6 +4159,7 @@ export async function checkShopNameAvailability(shopName: string): Promise<boole
 }
 
 export async function forceLogoutAndClear() {
+  forgetEnteredPin();
   safeLocalStorage.setItem("force_logged_out", "true");
   safeLocalStorage.removeItem("minha_banca_user");
   safeLocalStorage.removeItem("minha_banca_last_sync_time");
@@ -4217,139 +4188,27 @@ export function invalidateCanonicalUidCache(uid?: string) {
 }
 
 export async function getCanonicalUid(uid: string, phoneHint?: string): Promise<string> {
-  // If demo user, don't do any cloud lookups
-  if (uid && uid.startsWith("demo-uid-")) return uid;
-
-  if (!auth.currentUser) {
-    try {
-      await ensureFirebaseAuth();
-    } catch (e) {}
+  if (uid.startsWith("demo-uid-")) return uid;
+  const phone = canonicalizePhone(phoneHint || "");
+  const current = auth.currentUser;
+  const currentPhone = canonicalizePhone(current?.email?.split("@")[0] || current?.phoneNumber || "");
+  // Auth shim only exposes an identity after a successful canonical map lookup.
+  if (current && ((phone && phone === currentPhone) || (!phone && (!uid || uid === current.uid)))) return current.uid;
+  const cached = canonicalUidCache.get(phone ? `phone:${phone}` : `uid:${uid}`);
+  if (cached) return cached;
+  let local: any = null;
+  try {
+    const saved = JSON.parse(safeLocalStorage.getItem("minha_banca_user") || "null");
+    if (saved?.firebaseUid && ((phone && canonicalizePhone(saved.phone) === phone) || (!phone && saved.firebaseUid === uid))) local = saved;
+  } catch {}
+  if (local?.firebaseUid) return local.firebaseUid;
+  if (phone) {
+    const snaps = await Promise.all(getPhoneVariations(phone).map((variation) => getDocWithTimeout(doc(db, "phone_mappings", variation), 3000)));
+    const mapped = snaps.find((snap) => snap?.exists() && snap.data()?.uid)?.data()?.uid;
+    if (mapped) { canonicalUidCache.set(`phone:${phone}`, mapped); return mapped; }
   }
-
-  const currentAuthUid = auth.currentUser?.uid || "";
-
-  // 1. Resolve phone number associated with this user session
-  let phoneToQuery = phoneHint ? canonicalizePhone(phoneHint) : "";
-
-  if (!phoneToQuery && uid && (uid.startsWith("+") || !isNaN(Number(uid)))) {
-    phoneToQuery = canonicalizePhone(uid);
-  }
-
-  if (!phoneToQuery && uid) {
-    try {
-      const savedUserStr = safeLocalStorage.getItem("minha_banca_user");
-      if (savedUserStr) {
-        const u = JSON.parse(savedUserStr);
-        if (u?.firebaseUid === uid && u?.phone) {
-          phoneToQuery = canonicalizePhone(u.phone);
-        }
-      }
-    } catch (e) {}
-  }
-
-  if (!phoneToQuery && uid) {
-    try {
-      const localUser = await dexieDb.users.where("firebaseUid").equals(uid).first();
-      if (localUser?.phone) phoneToQuery = canonicalizePhone(localUser.phone);
-    } catch (e) {}
-  }
-
-  if (!phoneToQuery && auth.currentUser?.email?.includes("@minhabanca.app")) {
-    if (!uid || auth.currentUser.uid === uid) {
-      const emailPhone = auth.currentUser.email.split("@")[0];
-      phoneToQuery = canonicalizePhone(emailPhone);
-    }
-  }
-
-  // 2. If phone is known, query phone_mappings for the single immutable canonical UID
-  if (phoneToQuery) {
-    const cacheKey = `phone:${phoneToQuery}`;
-    if (canonicalUidCache.has(cacheKey)) {
-      return canonicalUidCache.get(cacheKey)!;
-    }
-
-    const phoneVars = getPhoneVariations(phoneToQuery);
-    let mappedUid: string | null = null;
-
-    try {
-      // Check all phone variations in phone_mappings concurrently
-      const mappingResults = await Promise.all(
-        phoneVars.map(async (pVar) => {
-          try {
-            const snap = await getDocWithTimeout(doc(db, "phone_mappings", pVar), 3000);
-            if (snap && snap.exists()) {
-              const d = snap.data();
-              if (
-                d?.uid &&
-                !d.uid.startsWith("demo-uid-") &&
-                !d.uid.startsWith("+") &&
-                isNaN(Number(d.uid))
-              ) {
-                return d.uid as string;
-              }
-            }
-          } catch (e) {}
-          return null;
-        }),
-      );
-      mappedUid = mappingResults.find(Boolean) || null;
-    } catch (e) {
-      console.warn("[getCanonicalUid] phone_mappings lookup error:", e);
-    }
-
-    if (mappedUid) {
-      // Authoritative canonical UID found! Cache and return it.
-      canonicalUidCache.set(cacheKey, mappedUid);
-      if (uid) canonicalUidCache.set(`uid:${uid}`, mappedUid);
-      return mappedUid;
-    }
-
-    // If no mapping document exists in Firestore (first time this phone number ever registers):
-    // Bind this phone number to the primary Auth UID (or provided alphanumeric UID)
-    const targetUidForNewUser =
-      uid && !uid.startsWith("+") && isNaN(Number(uid)) ? uid : currentAuthUid || uid;
-    if (targetUidForNewUser && !targetUidForNewUser.startsWith("demo-uid-")) {
-      try {
-        await Promise.all(
-          phoneVars.map((pVar) =>
-            setDoc(
-              doc(db, "phone_mappings", pVar),
-              {
-                uid: targetUidForNewUser,
-                phone: phoneToQuery,
-                canonical: true,
-                updatedAt: Date.now(),
-              },
-              { merge: true },
-            ),
-          ),
-        );
-      } catch (e) {
-        console.warn("[getCanonicalUid] setting new phone_mappings error:", e);
-      }
-      canonicalUidCache.set(cacheKey, targetUidForNewUser);
-      return targetUidForNewUser;
-    }
-  }
-
-  // 3. If no phone could be found, but uid is an alphanumeric ID:
-  if (uid && !uid.startsWith("+") && isNaN(Number(uid)) && !uid.startsWith("demo-uid-")) {
-    // Check if users/{uid} has a phone field to resolve mapping
-    try {
-      const userSnap = await getDocWithTimeout(doc(db, "users", uid), 3000);
-      if (userSnap && userSnap.exists() && userSnap.data()?.phone) {
-        const discoveredPhone = canonicalizePhone(userSnap.data().phone);
-        if (discoveredPhone) {
-          return getCanonicalUid(uid, discoveredPhone);
-        }
-      }
-    } catch (e) {}
-
-    return uid;
-  }
-
-  // 4. Fallback to current auth UID or uid
-  return currentAuthUid || uid;
+  // A failed/missing read must never create mappings or substitute an Auth UUID.
+  throw new Error("Não foi possível confirmar a identidade desta conta. Os dados locais foram preservados.");
 }
 
 export async function clearCloudUserCollection(_uid: string) {

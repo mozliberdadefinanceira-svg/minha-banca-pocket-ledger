@@ -73,7 +73,8 @@ export function comparePins(
  * Logs key events during PIN retrieval or modification.
  */
 export function logPinEvent(event: string, metadata: Record<string, any>): void {
-  console.log(`🛡️ [PIN Security Event: ${event}]`, metadata);
+  const safe = Object.fromEntries(Object.entries(metadata).map(([key, value]) => [key, /pin|password|stored|input/i.test(key) ? "[redacted]" : value]));
+  console.log(`🛡️ [PIN Security Event: ${event}]`, safe);
 }
 
 /**

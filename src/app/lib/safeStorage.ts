@@ -1,3 +1,4 @@
+import { withoutPlaintextPin } from "./localPin";
 const memoryStorage: Record<string, string> = {};
 
 export const safeLocalStorage = {
@@ -10,6 +11,9 @@ export const safeLocalStorage = {
     }
   },
   setItem(key: string, value: string): void {
+    if (key === "minha_banca_user" || key === "minha_banca_real_user_backup") {
+      try { value = JSON.stringify(withoutPlaintextPin(JSON.parse(value))); } catch { return; }
+    }
     try {
       localStorage.setItem(key, value);
     } catch (e) {

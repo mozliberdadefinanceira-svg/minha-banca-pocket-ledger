@@ -17,6 +17,7 @@ import {
   LilasMovement,
 } from "../types";
 import { safeLocalStorage } from "../lib/safeStorage";
+import { protectLocalUser } from "../lib/localPin";
 
 let metricsRecalcTimer: any = null;
 function triggerMetricsRecalculation() {
@@ -246,6 +247,29 @@ export class MinhaBancaDB extends Dexie {
       syncLogs:
         "++id, timestamp, type, category, status, collectionName, docId, origin, outboxState",
       lilas_movements: "id, userUid, timestamp, type, operationType, bancaId, docId",
+    });
+
+    this.version(17).stores({ users: "++id, phone, firebaseUid, docId" });
+    // The persistence boundary protects every profile source, including cloud
+    // snapshots and backups, rather than relying on each caller to sanitize it.
+    this.use({
+      stack: "dbcore",
+      name: "LocalCredentials",
+      create: (down) => ({
+        ...down,
+        table: (name) => {
+          const table = down.table(name);
+          if (name !== "users") return table;
+          return { ...table, mutate: async (request) => {
+            if (request.type !== "add" && request.type !== "put") return table.mutate(request);
+            const values = await Dexie.waitFor(Promise.all(request.values.map(async (value: any) => {
+              const existing = value.id ? await table.get({ trans: request.trans, key: value.id }) : undefined;
+              return protectLocalUser(value, existing);
+            })));
+            return table.mutate({ ...request, values });
+          } };
+        },
+      }),
     });
 
     // Generate unique numeric IDs to prevent conflicts across devices
@@ -914,14 +938,12 @@ export async function clearSyncedOutbox(): Promise<void> {
  */
 export async function cleanupExcessStorage(): Promise<void> {
   try {
-    // 1. Clear outbox entries that have already synced or are older than 7 days
+    // Pending operations are durable, regardless of their age or retry count.
     const now = Date.now();
-    const sevenDaysAgo = now - 7 * 24 * 60 * 60 * 1000;
     const outboxOps = await db.outbox.toArray().catch(() => []);
     const opsToDelete = outboxOps.filter(
       (op) =>
-        op.state === "SYNCED" ||
-        (op.timestamp && op.timestamp < sevenDaysAgo && (op.attempts || 0) > 5),
+        op.state === "SYNCED",
     );
     for (const op of opsToDelete) {
       if (op.id) await db.outbox.delete(op.id).catch(() => {});
@@ -932,7 +954,7 @@ export async function cleanupExcessStorage(): Promise<void> {
     const docs = await db.documents.toArray().catch(() => []);
     const docsToDelete = docs.filter((d) => {
       const ts = d.timestamp instanceof Date ? d.timestamp.getTime() : Number(d.timestamp);
-      return ts && ts < thirtyDaysAgo;
+      return d.syncStatus === "synced" && ts && ts < thirtyDaysAgo;
     });
     for (const doc of docsToDelete) {
       if (doc.id) await db.documents.delete(doc.id).catch(() => {});
@@ -1012,12 +1034,20 @@ export async function clearAllData() {
   }
 }
 
+/** Resumable migration: no plaintext is removed until hashing succeeds. */
+export async function migrateLocalCredentials() {
+  for (const user of await db.users.toArray()) {
+    if (user.pin || user.pinCode || user.password || user.passcode || user.senha) {
+      await db.users.put(await protectLocalUser(user));
+    }
+  }
+}
+
 const last9 = (v: unknown) => String(v ?? "").replace(/\D/g, "").slice(-9);
 
 /**
- * Wipes every local table when this device holds data of an account other
- * than `phone` (previous login, demo session). Cloud is the source of truth, so the
- * account being opened is pulled again afterwards. Returns true if a wipe happened.
+ * Switching accounts is refused until all local business writes are synced.
+ * Never discard a sale, stock update, debt, document or deletion awaiting upload.
  */
 export async function isolateLocalDataForPhone(phone: string): Promise<boolean> {
   const target = last9(phone);
@@ -1042,14 +1072,21 @@ export async function isolateLocalDataForPhone(phone: string): Promise<boolean> 
   } catch (e) {}
   if (!foreign) return false;
 
-  console.log("[Isolation] Local data belongs to another account; wiping before login.");
   isLiveSyncingFromCloud = true;
   try {
     const tables = [
       db.users, db.products, db.sales, db.debts, db.history, db.documents, db.metrics,
       db.bancas, db.memberships, db.invitations, db.outbox, db.syncLogs, db.lilas_movements,
     ].filter(Boolean);
-    for (const t of tables) await t.clear().catch(() => {});
+    await db.transaction("rw", tables, async () => {
+      const pendingOutbox = await db.outbox.filter((op) => op.state !== "SYNCED").count();
+      const businessTables = [db.products, db.sales, db.debts, db.history, db.documents, db.lilas_movements];
+      const pendingRecords = (await Promise.all(businessTables.map((table) => table.filter((record: any) => record.syncStatus !== "synced" && !String(record.bancaId || "").startsWith("demo-")).count()))).reduce((total, count) => total + count, 0);
+      if (pendingOutbox || pendingRecords || getPendingDeletions().length) {
+        throw new Error("Existem dados ainda não sincronizados nesta conta. Entre na conta anterior e sincronize com internet antes de trocar. Os seus dados foram preservados.");
+      }
+      for (const table of tables) await table.clear();
+    });
     for (const k of [
       "minha_banca_user",
       "minha_banca_active_banca_id",

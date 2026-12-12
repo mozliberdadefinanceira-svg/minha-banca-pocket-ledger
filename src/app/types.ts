@@ -13,7 +13,8 @@ export interface User {
   fullName: string;
   shopName: string;
   phone: string; // stored as "+258XXXXXXXXX" or "+55XXXXXXXXXXX"
-  pin: string; // 4 digits
+  pin?: string; // Legacy remote input only; local persistence removes plaintext.
+  localPinVerifier?: import("./lib/localPin").LocalPinVerifier;
   onboardingAnswers: Record<string, string>;
   createdAt: Date;
   avatarId?: number;

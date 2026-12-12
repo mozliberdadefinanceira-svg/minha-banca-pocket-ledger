@@ -1,3 +1,4 @@
+import { verifyLocalPin } from "../lib/localPin";
 import { ADMIN_PHONE } from "../lib/country";
 import { getLocaleConfig } from "../services/localeService";
 import { safeParseDate, safeFormatDate } from "../lib/dateUtils";
@@ -893,14 +894,14 @@ export default function ProfileTab({
     setConfirmStep(1); // Step 1: PIN verification
   };
 
-  const handleVerifyDeletionPin = () => {
+  const handleVerifyDeletionPin = async () => {
     setDeletionPinError("");
     if (!deletionPin || deletionPin.length !== 4) {
       setDeletionPinError("Introduza o PIN completo de 4 dígitos.");
       return;
     }
 
-    if (user?.pin && deletionPin !== user.pin) {
+    if (!(await verifyLocalPin(deletionPin, await db.users.where("phone").equals(user.phone).first() || user))) {
       setDeletionPinError("PIN de segurança incorreto. Tente novamente.");
       setDeletionPin("");
       return;

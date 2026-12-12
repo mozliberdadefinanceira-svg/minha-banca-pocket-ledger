@@ -1004,10 +1004,6 @@ export function createLegacyApp(supabaseAdmin: any) {
 
       if (sanitizedStoredPin && sanitizedStoredPin !== "") {
         isMatch = targetInputPin === sanitizedStoredPin;
-      } else if (accountFound || matchedUid) {
-        // Account exists in system, but storedPin was null/empty/not stored.
-        // Accept input PIN & migrate/persist it for seamless login!
-        isMatch = true;
       }
 
       if (isMatch) {
@@ -1490,8 +1486,15 @@ export function createLegacyApp(supabaseAdmin: any) {
         return res.status(400).json({ success: false, error: "Telefone ou UID é obrigatório." });
       }
 
-      let targetUid = uid || "";
+      let targetUid = "";
       let targetUser: any = null;
+      if (phone) {
+        const digits = String(phone).replace(/\D/g, "");
+        const canonicalPhone = digits.startsWith("258") || digits.startsWith("55") ? `+${digits}` : `+258${digits}`;
+        const { data: mapping, error: mappingError } = await sb.from("app_docs").select("data").eq("path", `phone_mappings/${canonicalPhone}`).maybeSingle();
+        if (mappingError) throw mappingError;
+        targetUid = mapping?.data?.uid || "";
+      }
 
       if (targetUid) {
         const { data: doc } = await sb
@@ -1529,12 +1532,15 @@ export function createLegacyApp(supabaseAdmin: any) {
         return res.status(404).json({ success: false, error: "Conta não encontrada." });
       }
 
-      if (pin && targetUser.pin) {
-        const inputPin = String(pin).trim();
-        const storedPin = String(targetUser.pin).trim();
-        if (inputPin !== storedPin && storedPin.padStart(4, "0") !== inputPin.padStart(4, "0")) {
-          return res.status(401).json({ success: false, error: "PIN incorreto." });
-        }
+      const inputPin = String(pin || "").trim();
+      const storedPin = String(targetUser.pin || targetUser.profile?.pin || "").trim().padStart(4, "0");
+      if (!/^\d{4}$/.test(inputPin) || !/^\d{4}$/.test(storedPin) || inputPin !== storedPin) {
+        return res.status(401).json({ success: false, error: "PIN incorreto ou confirmação de identidade necessária." });
+      }
+      const suppliedPhone = String(phone || "").replace(/\D/g, "");
+      const storedPhone = String(targetUser.phone || targetUser.profile?.phone || "").replace(/\D/g, "");
+      if (!suppliedPhone || suppliedPhone.slice(-9) !== storedPhone.slice(-9)) {
+        return res.status(401).json({ success: false, error: "A conta não corresponde ao telefone." });
       }
 
       const cleanDigits = String(targetUser.phone || phone).replace(/\D/g, "");

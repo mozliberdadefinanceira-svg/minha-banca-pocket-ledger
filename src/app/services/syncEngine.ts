@@ -267,9 +267,9 @@ export async function getTargetSyncUid(): Promise<string | null> {
       6000,
       "Canonical UID lookup timed out",
     );
-    return canonical || authUid || phoneHint;
+    return canonical || null;
   } catch (e) {
-    return authUid || phoneHint;
+    return null;
   }
 }
 

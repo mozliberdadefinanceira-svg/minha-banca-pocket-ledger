@@ -20,14 +20,15 @@ export async function registerOfflineWorker() {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
   if (refused()) {
     const regs = await navigator.serviceWorker.getRegistrations().catch(() => []);
-    await Promise.all(regs.filter((r) => r.active?.scriptURL.endsWith("/sw.js") || r.installing || r.waiting).map((r) => r.unregister()));
+    await Promise.all(regs.filter((r) => [r.active, r.installing, r.waiting].some((worker) => worker && new URL(worker.scriptURL).pathname === "/sw.js")).map((r) => r.unregister()));
     return;
   }
   try {
     const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+    if (navigator.storage?.persist) await navigator.storage.persist().catch(() => false);
     // Make sure the page opened now is cached so the app opens from zero with no internet.
     const cache = await caches.open(`workbox-runtime-${reg.scope}`);
-    for (const path of [location.pathname, "/"]) {
+    for (const path of [location.pathname, "/", "/?shortcut=new-sale", "/?shortcut=stock"]) {
       if (!(await cache.match(path))) await cache.add(path).catch(() => {});
     }
   } catch {

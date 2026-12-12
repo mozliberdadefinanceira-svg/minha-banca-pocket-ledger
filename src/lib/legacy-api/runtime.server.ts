@@ -146,10 +146,11 @@ export function makeAuth(sb: SupabaseClient<any>) {
       const { data, error } = await sb.auth.getUser(token);
       if (error || !data.user) throw new Error("invalid token");
       const u = data.user;
-      const [{ data: map }, { data: role }] = await Promise.all([
+      const [{ data: map, error: mapError }, { data: role, error: roleError }] = await Promise.all([
         sb.from("legacy_uid_map").select("legacy_uid").eq("auth_id", u.id).maybeSingle(),
         sb.from("user_roles").select("role").eq("user_id", u.id).eq("role", "admin").maybeSingle(),
       ]);
+      if (mapError || roleError) throw new Error("identity lookup unavailable");
       return {
         uid: (map as any)?.legacy_uid ?? u.id,
         email: u.email,

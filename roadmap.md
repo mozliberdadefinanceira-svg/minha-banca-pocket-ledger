@@ -32,3 +32,12 @@
 - [x] IA confere comprovativo (nome do destinatário, número de transferência, valor do plano); se bater, acesso total aguardando confirmação do admin
 - [x] Comissão de conta aprovada pela IA fica pendente (não sacável) até o admin confirmar; rejeição cancela
 - [x] Rejeição: cliente vê motivo + botão WhatsApp; parceiro recebe aviso de comissão cancelada com motivo
+
+## Correção definitiva offline e login
+- [x] Cache local real e limites em todas as chamadas de rede
+- [x] Atualizações offline consistentes, atalhos e página de reserva
+- [x] Sessão local imediata e identidade canônica sem fallback inseguro
+- [x] Preservar dados não sincronizados na troca de conta
+- [x] Proteger PIN local com hash e migrar utilizadores atuais
+- [x] Testes: 18 passaram (cache local, PIN, limites de rede, preservação e venda imediata)
+- [ ] Verificação final de reabertura e atualização offline no aplicativo publicado e no domínio Cloudflare — interrompida por falta de créditos; ainda não publicar como correção definitivamente validada

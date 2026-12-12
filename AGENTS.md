@@ -10,7 +10,7 @@
 <!-- LOVABLE:END -->
 
 ## Minha Banca migration
-- Offline uses vite-plugin-pwa (generateSW, NetworkFirst navigations) registered only from `src/app/lib/registerOfflineWorker.ts` with preview guards, so the app opens with no internet. Capture the browser install event once in App before login and keep the install control in authenticated layouts, 
+- Offline uses generated Workbox workers with an atomically precached root shell, revision-scoped NetworkFirst navigation keys and delayed activation; the sole guarded registrar stays in `src/app/lib/registerOfflineWorker.ts` so previews never cache the app. Capture installation before login and keep its control in authenticated layouts.
 - The migrated app lives in `src/app/` and is rendered client-only from `src/routes/index.tsx`; keep its original code structure so future syncs with the old repo stay easy.
 - Firebase imports point to `src/app/shims/*` (Firestore/Auth/Storage APIs over Lovable Cloud); data lives in `public.app_docs` keyed by Firestore-style paths, with access rules in `public.app_can` ported from firestore.rules.
 - Migrated accounts keep their original Firebase UID through `public.legacy_uid_map`; `public.app_uid()` returns it so old paths keep working.
@@ -18,7 +18,11 @@
 - Receipt submission and manual review use authenticated legacy API handlers and one service-role-only transactional database function; subscription dates, temporary access and commissions must never be derived from client approval flags.
 - Receipt review uses focused list/viewer components and selects submitted pending proofs before newer empty plan attempts; data-URL attachments become revocable browser Blob URLs so images and PDFs remain inspectable.
 - Temporary access uses separate plan and expiry fields, leaving purchased subscription dates untouched until approval; all access checks must evaluate the temporary deadline as well as paid access.
-- The device's local database holds one account at a time: sign-in wipes local data belonging to another phone (or demo data) and background re-auth only uses the active session's phone, because stale local data was being pushed into the wrong cloud account.
+- The active local database holds one account at a time; account switching must refuse deletion while any business record, outbox operation or deletion is unsynced, because pending work must survive until its own account uploads it.
 - The database guard discards non-admin profile writes whose phone differs from the signed-in account and rejects demo shop data, as a server-side backstop for the rule above.
 
 - AI receipt checks live in `src/lib/legacy-api/ai-receipt-check.server.ts` (pure `compareReceipt` rule + gateway extraction); AI never calls the approve action, only extends temporary access and creates locked pending commissions.
+
+- Restore the saved local session before cloud auth refresh; canonical lookup failures never create mappings or substitute auth IDs, preventing migrated accounts from syncing to wrong paths.
+- Bound browser fetches (including bodies) and shim calls; document caches use account-scoped IndexedDB, and existing Dexie records back offline reads.
+- Enforce salted PBKDF2 local PIN verifiers at the Dexie write boundary and strip plaintext from session storage; only ephemeral entered PINs may drive password reauthentication, so profile sync never exports local credentials.

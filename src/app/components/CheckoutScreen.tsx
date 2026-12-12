@@ -378,25 +378,6 @@ export default function CheckoutScreen({
       }
     }
 
-    if (!currentUser && user?.phone) {
-      try {
-        const sRes = await fetch("/api/ensure-auth-session", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ phone: user.phone, pin: user.pin, uid: user.uid || user.id }),
-        });
-        if (sRes.ok) {
-          const sData = await sRes.json();
-          if (sData.success && sData.email && sData.password) {
-            const cred = await signInWithEmailAndPassword(auth, sData.email, sData.password);
-            currentUser = cred.user;
-          }
-        }
-      } catch (fErr) {
-        console.warn("[CheckoutScreen] Secondary re-auth failed:", fErr);
-      }
-    }
-
     if (!currentUser) {
       setLoading(false);
       setError("A sua sessão expirou. Saia da conta e entre novamente com o seu número e PIN.");

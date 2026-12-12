@@ -1,3 +1,4 @@
+import { protectLocalUser, withoutPlaintextPin } from "../lib/localPin";
 import { User, VideoPresentationState } from "../types";
 import { db as dexieDb } from "../db/db";
 import {
@@ -658,10 +659,11 @@ async function doFindAndMergeAuthoritativeUserProfile(
     if (
       authoritativeUid &&
       authoritativeUid !== "demo-uid-mz" &&
-      authoritativeUid !== "demo-uid-br"
+      authoritativeUid !== "demo-uid-br" &&
+      auth.currentUser?.uid === authoritativeUid
     ) {
       const writeDocRef = doc(firestoreDb, "users", authoritativeUid);
-      await setDocWithTimeout(writeDocRef, merged, { merge: true }, 4000).catch((e) => {
+      await setDocWithTimeout(writeDocRef, withoutPlaintextPin(merged), { merge: true }, 4000).catch((e) => {
         console.warn("[ProfileService] Write merged profile non-fatal:", e);
       });
 
@@ -672,7 +674,7 @@ async function doFindAndMergeAuthoritativeUserProfile(
           variations.map((pVar) =>
             setDocWithTimeout(
               doc(firestoreDb, "phone_mappings", pVar),
-              { uid: authoritativeUid, phone: merged.phone, pin: merged.pin },
+              { uid: authoritativeUid, phone: merged.phone },
               { merge: true },
               3000,
             ).catch(() => {}),
@@ -684,6 +686,8 @@ async function doFindAndMergeAuthoritativeUserProfile(
     console.warn("[ProfileService] Cloud sync during profile merge non-fatal:", err);
   }
 
+  // Profile merging never enrolls a new PIN over an existing local verifier.
+  merged = await protectLocalUser(merged, localDexieUser);
   // Save to Dexie
   try {
     if (localDexieUser && localDexieUser.id) {

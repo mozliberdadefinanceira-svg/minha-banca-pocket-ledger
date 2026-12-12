@@ -4,6 +4,8 @@
  * data lives in Lovable Cloud. Access rules are enforced in the database.
  */
 import { supabase } from "@/integrations/supabase/client";
+import { withNetworkTimeout } from "../lib/networkTimeout";
+import { cacheDocument, cachedDocument, cachedCollection } from "./localDocumentCache";
 
 const TABLE = "app_docs";
 const PAGE = 1000;
@@ -109,6 +111,7 @@ function encode(v: any): any {
   if (typeof v === "object") {
     const out: any = {};
     for (const [k, val] of Object.entries(v)) {
+      if (k === "localPinVerifier") continue;
       const e = encode(val);
       if (e !== undefined) out[k] = e;
     }
@@ -342,7 +345,7 @@ export function query<T>(q: Query<T>, ...constraints: Constraint[]): Query<T> {
 }
 
 // ---------------------------------------------------------------- snapshots
-const META = Object.freeze({ hasPendingWrites: false, fromCache: false, isEqual: () => true });
+const META: { hasPendingWrites: boolean; fromCache: boolean; isEqual: () => boolean } = Object.freeze({ hasPendingWrites: false, fromCache: false, isEqual: () => true });
 
 export class DocumentSnapshot<T = DocumentData> {
   ref: DocumentReference<T>;
@@ -516,12 +519,12 @@ async function fetchRows(q: Query<any>): Promise<{ path: string; data: any }[]> 
             nullsFirst: false,
           });
       b = b.limit(lim.n);
-      const { data, error } = await b;
+      const { data, error } = await withNetworkTimeout<any>(b);
       if (error) throw mapError(error);
       return data as any;
     }
     b = b.order("path", { ascending: true }).range(from, from + PAGE - 1);
-    const { data, error } = await b;
+    const { data, error } = await withNetworkTimeout<any>(b);
     if (error) throw mapError(error);
     all.push(...(data as any));
     if (!data || data.length < PAGE) break;
@@ -532,8 +535,15 @@ async function fetchRows(q: Query<any>): Promise<{ path: string; data: any }[]> 
 
 async function runQuery<T>(q: Query<T>): Promise<{ path: string; data: any }[]> {
   try {
-    return applyClientSide(await fetchRows(q), q._constraints);
+    if (typeof navigator !== "undefined" && !navigator.onLine) return applyClientSide(await cachedCollection(q._path), q._constraints);
+    const rows = await fetchRows(q);
+    await Promise.all(rows.map((row) => cacheDocument(row.path, row.data)));
+    return applyClientSide(rows, q._constraints);
   } catch (e) {
+    const error = mapError(e);
+    if (error.code === "unavailable" || /timeout/i.test(error.message)) {
+      return applyClientSide(await cachedCollection(q._path), q._constraints);
+    }
     throw mapError(e);
   }
 }
@@ -552,26 +562,39 @@ function toQuerySnapshot<T>(
 
 // ---------------------------------------------------------------- reads
 async function readRaw(path: string): Promise<any | undefined> {
-  const { data, error } = await supabase.from(TABLE).select("data").eq("path", path).maybeSingle();
+  const { data, error } = await withNetworkTimeout(supabase.from(TABLE).select("data").eq("path", path).maybeSingle());
   if (error) throw mapError(error);
-  return data ? (data as any).data : undefined;
+  const raw = data ? (data as any).data : undefined;
+  await cacheDocument(path, raw);
+  return raw;
 }
 
 export async function getDoc<T>(ref: DocumentReference<T>): Promise<DocumentSnapshot<T>> {
   try {
+    if (typeof navigator !== "undefined" && !navigator.onLine) return getDocFromCache(ref);
     return new DocumentSnapshot<T>(ref, await readRaw(ref.path));
   } catch (e) {
+    const error = mapError(e);
+    if (error.code === "unavailable" || /timeout/i.test(error.message)) return getDocFromCache(ref);
     throw mapError(e);
   }
 }
 export const getDocFromServer = getDoc;
-export const getDocFromCache = getDoc;
+export async function getDocFromCache<T>(ref: DocumentReference<T>): Promise<DocumentSnapshot<T>> {
+  const snapshot = new DocumentSnapshot<T>(ref, await cachedDocument(ref.path));
+  snapshot.metadata = { ...META, fromCache: true };
+  return snapshot;
+}
 
 export async function getDocs<T>(q: Query<T>): Promise<QuerySnapshot<T>> {
   return toQuerySnapshot(q, await runQuery(q));
 }
 export const getDocsFromServer = getDocs;
-export const getDocsFromCache = getDocs;
+export async function getDocsFromCache<T>(q: Query<T>): Promise<QuerySnapshot<T>> {
+  const snapshot = toQuerySnapshot(q, applyClientSide(await cachedCollection(q._path), q._constraints));
+  snapshot.metadata = { ...META, fromCache: true };
+  return snapshot;
+}
 
 export async function getCountFromServer(q: Query<any>) {
   const rows = await runQuery(q);
@@ -580,10 +603,11 @@ export async function getCountFromServer(q: Query<any>) {
 
 // ---------------------------------------------------------------- writes
 async function writeRaw(path: string, data: any) {
-  const { error } = await supabase
+  const { error } = await withNetworkTimeout(supabase
     .from(TABLE)
-    .upsert({ path, data } as any, { onConflict: "path" });
+    .upsert({ path, data } as any, { onConflict: "path" }));
   if (error) throw mapError(error);
+  await cacheDocument(path, data);
   notifyLocal(path, data);
 }
 
@@ -621,11 +645,12 @@ export async function updateDoc(ref: DocumentReference<any>, dataOrField: any, .
     if (existing === undefined)
       throw new FirestoreError("not-found", `No document to update: ${ref.path}`);
     const next = applyUpdate(existing, dataOrField, rest);
-    const { error } = await supabase
+    const { error } = await withNetworkTimeout(supabase
       .from(TABLE)
       .update({ data: next } as any)
-      .eq("path", ref.path);
+      .eq("path", ref.path));
     if (error) throw mapError(error);
+    await cacheDocument(ref.path, next);
     notifyLocal(ref.path, next);
   } catch (e) {
     throw mapError(e);
@@ -639,8 +664,9 @@ export async function addDoc(col: CollectionReference<any>, data: any) {
 }
 
 export async function deleteDoc(ref: DocumentReference<any>) {
-  const { error } = await supabase.from(TABLE).delete().eq("path", ref.path);
+  const { error } = await withNetworkTimeout(supabase.from(TABLE).delete().eq("path", ref.path));
   if (error) throw mapError(error);
+  await cacheDocument(ref.path, undefined);
   notifyLocal(ref.path, undefined);
 }
 
@@ -793,7 +819,7 @@ export function onSnapshot(target: any, ...args: any[]): Unsubscribe {
       last = key;
       if (active) onNext(new DocumentSnapshot(target, raw));
     };
-    const refetch = () => readRaw(path).then(emit, fail);
+    const refetch = () => getDoc(new DocumentReference(path)).then((snap) => emit(encode(snap.data())), fail);
     const l: Listener = {
       matchPath: (p) => p === path || p === "",
       onChange: (p, data) => (p === "" ? refetch() : emit(data)),

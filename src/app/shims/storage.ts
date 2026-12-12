@@ -1,6 +1,7 @@
 /** Firebase Storage-compatible helpers backed by Lovable Cloud file storage (private "avatars" bucket). */
 import { supabase } from "@/integrations/supabase/client";
 import { getAuth } from "./auth";
+import { withNetworkTimeout } from "../lib/networkTimeout";
 
 const BUCKET = "avatars";
 const TEN_YEARS = 60 * 60 * 24 * 365 * 10;
@@ -39,26 +40,26 @@ export async function uploadString(r: StorageReference, value: string, format: s
       : format === "base64"
         ? dataUrlToBlob(`data:application/octet-stream;base64,${value}`)
         : new Blob([value], { type: "text/plain" });
-  const { error } = await supabase.storage
+  const { error } = await withNetworkTimeout(supabase.storage
     .from(BUCKET)
-    .upload(objectPath(r), blob, { upsert: true, contentType: blob.type });
+    .upload(objectPath(r), blob, { upsert: true, contentType: blob.type }));
   if (error) throw Object.assign(new Error(error.message), { code: "storage/unknown" });
   return { ref: r, metadata: { fullPath: r.fullPath } };
 }
 
 export async function uploadBytes(r: StorageReference, data: Blob | Uint8Array | ArrayBuffer) {
   const blob = data instanceof Blob ? data : new Blob([data as any]);
-  const { error } = await supabase.storage
+  const { error } = await withNetworkTimeout(supabase.storage
     .from(BUCKET)
-    .upload(objectPath(r), blob, { upsert: true });
+    .upload(objectPath(r), blob, { upsert: true }));
   if (error) throw Object.assign(new Error(error.message), { code: "storage/unknown" });
   return { ref: r, metadata: { fullPath: r.fullPath } };
 }
 
 export async function getDownloadURL(r: StorageReference) {
-  const { data, error } = await supabase.storage
+  const { data, error } = await withNetworkTimeout(supabase.storage
     .from(BUCKET)
-    .createSignedUrl(objectPath(r), TEN_YEARS);
+    .createSignedUrl(objectPath(r), TEN_YEARS));
   if (error || !data)
     throw Object.assign(new Error(error?.message || "not found"), {
       code: "storage/object-not-found",
@@ -67,5 +68,6 @@ export async function getDownloadURL(r: StorageReference) {
 }
 
 export async function deleteObject(r: StorageReference) {
-  await supabase.storage.from(BUCKET).remove([objectPath(r)]);
+  const { error } = await withNetworkTimeout(supabase.storage.from(BUCKET).remove([objectPath(r)]));
+  if (error) throw error;
 }

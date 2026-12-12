@@ -5,6 +5,8 @@
  */
 import { supabase } from "@/integrations/supabase/client";
 import type { Session } from "@supabase/supabase-js";
+import { withNetworkTimeout } from "../lib/networkTimeout";
+import { safeLocalStorage } from "../lib/safeStorage";
 
 export class AuthError extends Error {
   code: string;
@@ -40,21 +42,26 @@ class Auth {
   private ready: Promise<void>;
   private resolveReady!: () => void;
   private initialized = false;
+  private generation = 0;
   languageCode: string | null = null;
   constructor() {
     this.ready = new Promise((r) => (this.resolveReady = r));
     if (typeof window !== "undefined") {
-      supabase.auth.getSession().then(({ data }) => this.apply(data.session));
+      withNetworkTimeout(supabase.auth.getSession()).then(({ data }) => this.apply(data.session), () => this.apply(null));
       supabase.auth.onAuthStateChange((event, session) => {
-        if (event === "INITIAL_SESSION") return;
         if (event === "TOKEN_REFRESHED" && this.currentUser?.authId === session?.user.id) return;
-        void this.apply(session);
+        // Do not await another auth operation inside the auth lock callback.
+        queueMicrotask(() => { void this.apply(session); });
       });
     }
   }
   private async apply(session: Session | null) {
+    const generation = ++this.generation;
     const prev = this.currentUser?.authId ?? null;
-    this.currentUser = session ? await buildUser(session) : null;
+    let user: User | null = null;
+    try { user = session ? await buildUser(session) : null; } catch { /* retain offline app session, never invent an identity */ }
+    if (generation !== this.generation) return;
+    this.currentUser = user;
     const changed = prev !== (this.currentUser?.authId ?? null) || !this.initialized;
     this.initialized = true;
     this.resolveReady();
@@ -74,11 +81,11 @@ class Auth {
     return this.ready;
   }
   async signOut() {
-    await supabase.auth.signOut();
+    await withNetworkTimeout(supabase.auth.signOut({ scope: "local" })).catch(() => {});
     await this.apply(null);
   }
   async _refresh() {
-    const { data } = await supabase.auth.getSession();
+    const { data } = await withNetworkTimeout(supabase.auth.getSession());
     await this.apply(data.session);
   }
   useDeviceLanguage() {}
@@ -86,19 +93,21 @@ class Auth {
 
 async function buildUser(session: Session): Promise<User> {
   const u = session.user;
-  let uid = u.id;
-  try {
-    const { data } = await supabase
+  const identityKey = `mb_identity:${u.id}`;
+  let uid = safeLocalStorage.getItem(identityKey);
+  if (!uid) {
+    const { data, error } = await withNetworkTimeout(supabase
       .from("legacy_uid_map")
       .select("legacy_uid")
       .eq("auth_id", u.id)
-      .maybeSingle();
-    if (data?.legacy_uid) uid = data.legacy_uid;
-  } catch {
-    /* keep auth id */
+      .maybeSingle());
+    // An unavailable lookup is not evidence that a migrated account is new.
+    if (error) throw error;
+    uid = data?.legacy_uid || u.id;
+    safeLocalStorage.setItem(identityKey, uid);
   }
   const token = async () => {
-    const { data } = await supabase.auth.getSession();
+    const { data } = await withNetworkTimeout(supabase.auth.getSession());
     return data.session?.access_token ?? session.access_token;
   };
   return {
@@ -139,20 +148,22 @@ function mapAuthError(err: any): AuthError {
 }
 
 export async function signInWithEmailAndPassword(_a: any, email: string, password: string) {
-  const { data, error } = await supabase.auth.signInWithPassword({
+  const { data, error } = await withNetworkTimeout(supabase.auth.signInWithPassword({
     email: email.trim().toLowerCase(),
     password,
-  });
+  }));
   if (error || !data.session) throw mapAuthError(error ?? "no session");
   await singleton._refresh();
-  return { user: singleton.currentUser!, providerId: "password", operationType: "signIn" };
+  const user = singleton.currentUser;
+  if (!user) throw new AuthError("auth/network-request-failed", "Não foi possível confirmar a identidade da conta.");
+  return { user, providerId: "password", operationType: "signIn" };
 }
 
 export async function createUserWithEmailAndPassword(_a: any, email: string, password: string) {
-  const { data, error } = await supabase.auth.signUp({
+  const { data, error } = await withNetworkTimeout(supabase.auth.signUp({
     email: email.trim().toLowerCase(),
     password,
-  });
+  }));
   if (error) throw mapAuthError(error);
   if (!data.session) {
     // Account exists already (signUp returns an obfuscated user) or confirmation required
@@ -161,11 +172,13 @@ export async function createUserWithEmailAndPassword(_a: any, email: string, pas
     throw new AuthError("auth/operation-not-allowed", "Email confirmation required");
   }
   await singleton._refresh();
-  return { user: singleton.currentUser!, providerId: "password", operationType: "signIn" };
+  const user = singleton.currentUser;
+  if (!user) throw new AuthError("auth/network-request-failed", "Não foi possível confirmar a identidade da conta.");
+  return { user, providerId: "password", operationType: "signIn" };
 }
 
 export async function updatePassword(_user: any, password: string) {
-  const { error } = await supabase.auth.updateUser({ password });
+  const { error } = await withNetworkTimeout(supabase.auth.updateUser({ password }));
   if (error) throw mapAuthError(error);
 }
 

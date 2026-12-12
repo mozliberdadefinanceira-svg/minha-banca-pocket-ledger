@@ -828,7 +828,23 @@ export default function App() {
     let authCleanup: (() => void) | null = null;
 
     async function restoreSession() {
-      console.log("DEBUG: Starting session restoration...");
+      const { migrateLocalCredentials } = await import("./db/db");
+      await migrateLocalCredentials().catch((error) => console.warn("Credential migration will retry", error));
+      // Local restoration is independent of auth refresh, DNS and cloud reads.
+      if (safeLocalStorage.getItem("force_logged_out") !== "true" && !isDemoRoute) {
+        try {
+          const saved = JSON.parse(safeLocalStorage.getItem("minha_banca_user") || "null");
+          if (saved?.phone && saved?.firebaseUid) {
+            const { protectLocalUser } = await import("./lib/localPin");
+            const existing = await dexieDb.users.where("phone").equals(saved.phone).first();
+            const restored = await protectLocalUser(existing || saved, existing);
+            if (existing?.id) await dexieDb.users.put(restored);
+            safeLocalStorage.setItem("minha_banca_user", JSON.stringify(restored));
+            if (active) { setUser(restored); setLoading(false); }
+          }
+        } catch (error) { console.warn("Local session restore failed", error); }
+      }
+      if (!active) return;
 
       authCleanup = auth.onAuthStateChanged(async (firebaseUser) => {
         if (!active) return;
@@ -879,6 +895,21 @@ export default function App() {
         if (firebaseUser) {
           const uid = firebaseUser.uid;
           let phoneHint: string | undefined = undefined;
+          const saved = safeLocalStorage.getItem("minha_banca_user");
+          if (saved) {
+            try {
+              const local = JSON.parse(saved);
+              const authPhone = firebaseUser.email?.split("@")[0] || firebaseUser.phoneNumber || "";
+              const samePhone = getPhoneVariations(local.phone || "").some((phone) => getPhoneVariations(authPhone).includes(phone));
+              if (local?.firebaseUid && (samePhone || local.firebaseUid === uid)) {
+                if (active) { setUser(local); setLoading(false); }
+                if (navigator.onLine && !local.firebaseUid.startsWith("demo-uid-")) {
+                  getCanonicalUid(uid, local.phone).then((target) => pullDataFromCloudIncrementally(target)).then(() => triggerCloudSync()).catch(() => {});
+                }
+                return;
+              }
+            } catch (error) { console.warn("Local session validation failed", error); }
+          }
 
           // The signed-in account decides whose data this device shows.
           if (firebaseUser.email?.includes("@minhabanca.app")) {
@@ -897,12 +928,14 @@ export default function App() {
             } catch (e) {}
           }
 
-          let targetUid = uid;
+          let targetUid: string;
           try {
             targetUid = await getCanonicalUid(uid, phoneHint);
             console.log("[RestoreSession] Canonical UID resolved:", targetUid);
           } catch (err) {
             console.error("[RestoreSession] Error looking up canonical mapping:", err);
+            if (active) setLoading(false);
+            return;
           }
 
           let localUserValid = false;
@@ -1137,14 +1170,8 @@ export default function App() {
 
     restoreSession();
 
-    // Safety timer to ensure loading screen disappears regardless of auth state
-    const timer = setTimeout(() => {
-      if (active) setLoading(false);
-    }, 2500);
-
     return () => {
       active = false;
-      clearTimeout(timer);
       if (authCleanup) authCleanup();
     };
   }, []);

@@ -1,3 +1,4 @@
+import { verifyLocalPin, protectLocalUser, createLocalPinVerifier, withoutPlaintextPin, rememberEnteredPin } from "../lib/localPin";
 import { useState, ChangeEvent, FormEvent, useEffect } from "react";
 import {
   Store,
@@ -513,6 +514,7 @@ export default function Login({ onLoginSuccess, initialMode, onBack }: LoginProp
       setSmsLoading(true);
       const fullPhone = canonicalizePhone(`${countryConfig.phonePrefix}${phone}`);
       const cleanInputDigits = String(fullPhone).replace(/\D/g, "");
+      rememberEnteredPin(sanitizePin(pin));
 
       // 1. Mandatory Isolation: Cancel any active sync listeners and purge stale canonical cache
       try {
@@ -571,24 +573,10 @@ export default function Login({ onLoginSuccess, initialMode, onBack }: LoginProp
 
       if (localUser) {
         // Authenticate locally (Offline-First)
-        const rawLocalPin =
-          localUser.pin ??
-          localUser.pinCode ??
-          localUser.passcode ??
-          localUser.senha ??
-          localUser.password;
-        const localCheck = comparePins(pin, rawLocalPin, "Login - Local Dexie Check");
-
-        if (localCheck.match || !rawLocalPin || String(rawLocalPin).trim() === "") {
-          if (!rawLocalPin || String(rawLocalPin).trim() === "") {
-            const cleanPinVal = sanitizePin(pin);
-            localUser.pin = cleanPinVal;
-            await db.users.update(localUser.id!, { pin: cleanPinVal }).catch(() => {});
-          }
-          logPinEvent("Login Success via Local Dexie", {
-            phone: fullPhone,
-            cleanPin: sanitizePin(pin),
-          });
+        const localMatch = await verifyLocalPin(pin, localUser);
+        if (localMatch) {
+          localUser = await protectLocalUser(localUser);
+          await db.users.put(localUser);
           // Success!
           safeLocalStorage.removeItem("force_logged_out");
           safeLocalStorage.setItem("minha_banca_user", JSON.stringify(localUser));
@@ -621,9 +609,7 @@ export default function Login({ onLoginSuccess, initialMode, onBack }: LoginProp
           // in case the PIN was updated on another device.
           logPinEvent("Local PIN Mismatch", {
             phone: fullPhone,
-            cleanInput: localCheck.cleanInput,
-            cleanLocalStored: localCheck.cleanStored,
-            rawLocalType: localCheck.rawStoredType,
+            match: false,
           });
           console.log(
             "[PIN Validation] Local PIN mismatch. Attempting online verification with Cloud...",
@@ -838,15 +824,15 @@ export default function Login({ onLoginSuccess, initialMode, onBack }: LoginProp
                     "Could not create Email credential during PIN login migration:",
                     createErr,
                   );
-                  firebaseUid = auth.currentUser?.uid || serverMatchedUid || fullPhone;
+                  firebaseUid = auth.currentUser?.uid;
                 }
               } else {
-                firebaseUid = auth.currentUser?.uid || serverMatchedUid || fullPhone;
+                firebaseUid = auth.currentUser?.uid;
               }
             }
           } else {
             // Proceed to login completion & account migration with entered PIN
-            firebaseUid = auth.currentUser?.uid || serverMatchedUid || fullPhone;
+            firebaseUid = auth.currentUser?.uid;
           }
         }
 
@@ -927,24 +913,10 @@ export default function Login({ onLoginSuccess, initialMode, onBack }: LoginProp
           return;
         }
 
-        // Authenticated successfully via Firebase Auth or Firestore match!
-        // Sync local PIN if needed
-        const cleanInputPin = sanitizePin(pin);
-        const pinComparison = comparePins(
-          pin,
-          cloudUserRecord.pin,
-          "Login - Post-Migration Record PIN Check",
-        );
-        if (!pinComparison.match) {
-          logPinEvent("Updating cloudUserRecord PIN to match input PIN", {
-            cleanInputPin,
-            cloudPin: pinComparison.cleanStored,
-          });
-          cloudUserRecord.pin = cleanInputPin;
-          await db.users
-            .update(cloudUserRecord.id!, { pin: cleanInputPin })
-            .catch((e) => console.warn(e));
-        }
+        const protectedUser = withoutPlaintextPin({ ...cloudUserRecord, localPinVerifier: await createLocalPinVerifier(pin) });
+        if (protectedUser.id) await db.users.put(protectedUser);
+        Object.assign(cloudUserRecord, protectedUser);
+        for (const key of ["pin", "pinCode", "passcode", "senha", "password"]) delete cloudUserRecord[key];
 
         safeLocalStorage.setItem("minha_banca_user", JSON.stringify(cloudUserRecord));
         onLoginSuccess(cloudUserRecord);
