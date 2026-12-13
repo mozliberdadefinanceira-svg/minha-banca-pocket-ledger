@@ -41,3 +41,12 @@
 - [x] Proteger PIN local com hash e migrar utilizadores atuais
 - [x] Testes: 18 passaram (cache local, PIN, limites de rede, preservação e venda imediata)
 - [ ] Verificação final de reabertura e atualização offline no aplicativo publicado e no domínio Cloudflare — interrompida por falta de créditos; ainda não publicar como correção definitivamente validada
+
+## Limpeza e simplificação
+- [ ] Testar no app publicado: reabertura offline, atalhos Nova Venda/Estoque, atualização sem tela branca e persistência do login; corrigir falhas
+- [ ] Remover código e acessos de AndroidDownloadModal, diagnósticos de sincronização, suporte interno, Kontrolo e ação duplicada Limpar Painel Financeiro
+- [ ] Apagar componentes órfãos: navegação móvel antiga, lixeira e teste de auditoria de assinaturas sem referência
+- [ ] Unificar Perfil em Configurações e simplificar/os mesmos blocos no computador e telemóvel, com Zona de perigo no fim
+- [ ] Lilás para utilizadores: apenas Em breve e mensagem ao tocar; manter implementação interna
+- [ ] Manter vídeo de apresentação, modo demonstração, página de vendas e contactos WhatsApp de pagamento recusado/conta bloqueada
+- [ ] Validar build, testes, navegação desktop/móvel e offline após a limpeza
