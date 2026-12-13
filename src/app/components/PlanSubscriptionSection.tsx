@@ -10,6 +10,7 @@ import { formatCurrencyWithSymbol } from "../lib/country";
 import { safeParseDate, safeFormatDate } from "../lib/dateUtils";
 import { temporaryAccess } from "../lib/manualPayment";
 import { PendingReviewBanner, formatCountdownTime } from "./PendingReviewBanner";
+import { LilasComingSoonCard } from "./LilasComingSoonCard";
 import {
   CheckCircle,
   Clock,
@@ -396,22 +397,7 @@ export default function PlanSubscriptionSection({
         </div>
       </div>
 
-      {/* LILAS PREVIEW INFO BOX IN PLAN SECTION */}
-      <div className="p-4 bg-gradient-to-r from-purple-50 via-indigo-50 to-purple-50 border border-purple-200/80 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-purple-900 shadow-xs">
-        <div className="flex items-center space-x-3">
-          <div className="p-2 bg-purple-100 text-purple-600 rounded-xl shrink-0">
-            <Sparkles className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex items-center space-x-2">
-              <span className="font-bold text-sm text-purple-900">Sistema Lilas (Ducma)</span>
-            </div>
-            <p className="text-purple-700 mt-0.5 text-xs">
-              Lilas: Sistema de utilização e gestão de créditos do seu negócio.
-            </p>
-          </div>
-        </div>
-      </div>
+      <LilasComingSoonCard />
     </div>
   );
 }

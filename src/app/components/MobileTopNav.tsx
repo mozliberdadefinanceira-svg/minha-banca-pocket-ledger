@@ -8,8 +8,6 @@ import {
   SlidersHorizontal,
   Gift,
   FileText,
-  MessageSquare,
-  User as UserIcon,
   Settings,
   Shield,
   Plus,
@@ -34,8 +32,6 @@ interface MobileTopNavProps {
   activeTab: string;
   onTabChange: (tab: string) => void;
   onNewSaleClick: () => void;
-  onOpenSupport: () => void;
-  supportUnreadCount: number;
   isAdminUser: boolean;
   user: User | null;
   onViewPlans?: () => void;
@@ -47,8 +43,6 @@ export default function MobileTopNav({
   activeTab,
   onTabChange,
   onNewSaleClick,
-  onOpenSupport,
-  supportUnreadCount,
   isAdminUser,
   user,
   onViewPlans,
@@ -170,9 +164,9 @@ export default function MobileTopNav({
       icon: SlidersHorizontal,
       isActive:
         isOptionsOpen ||
-        ["parceiros", "documentos", "perfil", "configuracoes", "administracao"].includes(activeTab),
+        ["parceiros", "documentos", "configuracoes", "administracao"].includes(activeTab),
       action: () => setIsOptionsOpen(true),
-      hasBadge: supportUnreadCount > 0,
+      hasBadge: false,
       inactiveClass:
         "bg-indigo-50/95 text-indigo-700 border border-indigo-300/90 hover:bg-indigo-100",
       activeClass: "bg-[#F97316] text-white border-2 border-[#F97316] shadow-sm",
@@ -268,7 +262,7 @@ export default function MobileTopNav({
                   </div>
 
                   <div className="flex items-center space-x-2">
-                    <SyncStatusBadge user={user} />
+                    <SyncStatusBadge />
                     <button
                       type="button"
                       onClick={() => setIsOptionsOpen(false)}
@@ -388,7 +382,11 @@ export default function MobileTopNav({
                       id="opt-lilas"
                       onClick={() => {
                         setIsOptionsOpen(false);
-                        setIsLilasOverviewOpen(true);
+                        if (isAdminUser) {
+                          setIsLilasOverviewOpen(true);
+                        } else {
+                          triggerProcessing("As funções de Lilás chegarão em breve.", 3000, "success");
+                        }
                       }}
                       className={`w-full flex items-center justify-between p-3 rounded-2xl border shadow-2xs transition-all active:scale-98 cursor-pointer group text-left ${
                         isLilasOverviewOpen
@@ -403,16 +401,16 @@ export default function MobileTopNav({
                         <div>
                           <div className="flex items-center space-x-1.5">
                             <h4 className="text-xs font-black text-purple-950">
-                              {isAdminUser ? "Administração de Lilas" : "Lilas (Créditos DUCMA)"}
+                              {isAdminUser ? "Administração de Lilás" : "Lilás"}
                             </h4>
                             <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-purple-200 text-purple-900">
-                              {isAdminUser ? "Administração" : "Gestão & Compra"}
+                              {isAdminUser ? "Administração" : "Em breve"}
                             </span>
                           </div>
                           <p className="text-[10px] text-purple-800/80 font-medium">
                             {isAdminUser
                               ? "Gestão global de contas, atribuição direta e comprovativos"
-                              : "Consultar saldo, comprar, transferir e taxas"}
+                              : "As funções de Lilás chegarão em breve"}
                           </p>
                         </div>
                       </div>
@@ -479,73 +477,7 @@ export default function MobileTopNav({
                       <ChevronRight className="w-4 h-4 text-indigo-600 group-hover:text-indigo-900 transition-colors" />
                     </button>
 
-                    {/* 3. Suporte (Verde Esmeralda Minha Banca) */}
-                    <button
-                      type="button"
-                      id="opt-suporte"
-                      onClick={() => {
-                        setIsOptionsOpen(false);
-                        onOpenSupport();
-                      }}
-                      className="w-full flex items-center justify-between p-3 rounded-2xl bg-emerald-50/80 hover:bg-emerald-100/70 border border-emerald-300 shadow-2xs transition-all active:scale-98 cursor-pointer group text-left"
-                    >
-                      <div className="flex items-center space-x-3">
-                        <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform shadow-xs">
-                          <MessageSquare className="w-4.5 h-4.5" />
-                        </div>
-                        <div>
-                          <div className="flex items-center space-x-1.5">
-                            <h4 className="text-xs font-black text-emerald-950">Suporte</h4>
-                            <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-200/80 text-emerald-800">
-                              Em tempo real
-                            </span>
-                          </div>
-                          <p className="text-[10px] text-emerald-700 font-medium">
-                            Atendimento humano com nossa equipa técnica
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-center space-x-1.5">
-                        {supportUnreadCount > 0 && (
-                          <span className="bg-red-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full animate-pulse">
-                            {supportUnreadCount > 9 ? "9+" : supportUnreadCount}
-                          </span>
-                        )}
-                        <ChevronRight className="w-4 h-4 text-emerald-600 group-hover:text-emerald-800 transition-colors" />
-                      </div>
-                    </button>
-
-                    {/* 4. Meu Perfil e Segurança */}
-                    <button
-                      type="button"
-                      id="opt-perfil"
-                      onClick={() => {
-                        setIsOptionsOpen(false);
-                        onTabChange("perfil");
-                      }}
-                      className={`w-full flex items-center justify-between p-3 rounded-2xl border shadow-2xs transition-all active:scale-98 cursor-pointer group text-left ${
-                        activeTab === "perfil"
-                          ? "bg-orange-100/80 border-2 border-[#F97316]"
-                          : "bg-orange-50/60 hover:bg-orange-50 border-orange-200/90"
-                      }`}
-                    >
-                      <div className="flex items-center space-x-3">
-                        <div className="w-9 h-9 rounded-xl bg-[#F97316] text-white flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform shadow-2xs">
-                          <UserIcon className="w-4.5 h-4.5" />
-                        </div>
-                        <div>
-                          <h4 className="text-xs font-black text-neutral-900">
-                            Meu Perfil e Segurança
-                          </h4>
-                          <p className="text-[10px] text-neutral-600 font-medium">
-                            Dados do utilizador, sessão, PIN e autenticação
-                          </p>
-                        </div>
-                      </div>
-                      <ChevronRight className="w-4 h-4 text-[#F97316] transition-colors" />
-                    </button>
-
-                    {/* 5. Configurações da Banca */}
+                    {/* Configurações: o perfil fica no topo desta mesma tela */}
                     <button
                       type="button"
                       id="opt-configuracoes-banca"
@@ -564,11 +496,9 @@ export default function MobileTopNav({
                           <Settings className="w-4.5 h-4.5" />
                         </div>
                         <div>
-                          <h4 className="text-xs font-black text-neutral-900">
-                            Configurações da Banca
-                          </h4>
+                          <h4 className="text-xs font-black text-neutral-900">Configurações</h4>
                           <p className="text-[10px] text-neutral-600 font-medium">
-                            Nome da banca, cores, tema, endereço e moeda
+                            Perfil, banca, aparência, equipa e preferências
                           </p>
                         </div>
                       </div>
@@ -671,7 +601,7 @@ export default function MobileTopNav({
       />
 
       {/* Modal Visão Geral do Sistema Lilas */}
-      {user && (
+      {user && isAdminUser && (
         <LilasOverviewModal
           user={user}
           isOpen={isLilasOverviewOpen}

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Gift, FileText, MessageSquare, Settings, Shield, Coins } from "lucide-react";
+import { Gift, FileText, Settings, Shield, Coins } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 
 export interface RightNavItem {
@@ -27,16 +27,12 @@ export interface RightNavItem {
 interface DesktopRightNavProps {
   activeTab: string;
   onTabChange: (tab: string) => void;
-  onOpenSupport: () => void;
-  supportUnreadCount: number;
   isAdminUser: boolean;
 }
 
 export default function DesktopRightNav({
   activeTab,
   onTabChange,
-  onOpenSupport,
-  supportUnreadCount,
   isAdminUser,
 }: DesktopRightNavProps) {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -81,30 +77,9 @@ export default function DesktopRightNav({
       },
     },
     {
-      id: "suporte",
-      shortLabel: "Suporte",
-      fullLabel: "Suporte Técnico",
-      subtitle: "Atendimento & ajuda em tempo real",
-      icon: MessageSquare,
-      isAction: true,
-      badge: supportUnreadCount,
-      compactInactiveClass:
-        "bg-emerald-50/95 text-emerald-800 border border-emerald-300/90 shadow-2xs hover:bg-emerald-100 hover:border-emerald-400",
-      compactActiveClass: "bg-emerald-600 text-white border-2 border-emerald-400 shadow-md",
-      compactIconInactive: "text-emerald-600 stroke-[2.4]",
-      compactIconActive: "text-white stroke-[2.5]",
-      accentColor: {
-        iconBg: "bg-emerald-100 text-emerald-600",
-        activeIconBg: "bg-emerald-600 text-white",
-        iconText: "text-emerald-600",
-        border: "border-emerald-400",
-        subText: "text-emerald-600",
-      },
-    },
-    {
       id: "configuracoes",
-      shortLabel: "Definições",
-      fullLabel: "Definições",
+      shortLabel: "Configurações",
+      fullLabel: "Configurações",
       subtitle: "Preferências da banca & perfil",
       icon: Settings,
       compactInactiveClass:
@@ -122,11 +97,11 @@ export default function DesktopRightNav({
     },
     {
       id: "lilas",
-      shortLabel: "Lilas",
-      fullLabel: isAdminUser ? "Administração de Lilas" : "Sistema de Lilas",
+      shortLabel: "Lilás",
+      fullLabel: isAdminUser ? "Administração de Lilás" : "Lilás — Em breve",
       subtitle: isAdminUser
         ? "Gestão de contas, atribuição e compras"
-        : "Créditos operacionais e transferências",
+        : "As funções chegarão em breve",
       icon: Coins,
       compactInactiveClass:
         "bg-purple-50/95 text-purple-700 border border-purple-300/90 shadow-2xs hover:bg-purple-100 hover:border-purple-400",
@@ -176,18 +151,11 @@ export default function DesktopRightNav({
         {rightNavItems.map((item) => {
           const Icon = item.icon;
           const isAction = item.isAction;
-          const isSupport = item.id === "suporte";
           const isActive = activeTab === item.id;
           const isHovered = hoveredId === item.id;
           const badgeCount = item.badge || 0;
 
-          const handleClick = () => {
-            if (isAction && item.id === "suporte") {
-              onOpenSupport();
-            } else {
-              onTabChange(item.id);
-            }
-          };
+          const handleClick = () => onTabChange(item.id);
 
           return (
             <div
@@ -243,20 +211,14 @@ export default function DesktopRightNav({
                     exit={{ opacity: 0, scale: 0.96, x: 4 }}
                     transition={{ duration: 0.08, ease: "easeOut" }}
                     className={`absolute right-[7px] top-0 h-[54px] z-50 rounded-2xl flex items-center space-x-3 px-3 shadow-2xl cursor-pointer text-left overflow-hidden select-none whitespace-nowrap min-w-[205px] ${
-                      isSupport
-                        ? "bg-white text-neutral-900 border-2 border-emerald-400 shadow-xl"
-                        : isActive
-                          ? "bg-white text-neutral-900 border-2 border-[#F97316] shadow-xl"
-                          : `bg-white text-neutral-900 border-2 ${item.accentColor.border} shadow-xl`
+                      isActive
+                        ? "bg-white text-neutral-900 border-2 border-[#F97316] shadow-xl"
+                        : `bg-white text-neutral-900 border-2 ${item.accentColor.border} shadow-xl`
                     }`}
                   >
                     <div
                       className={`p-1.5 rounded-xl shrink-0 relative flex items-center justify-center ${
-                        isSupport
-                          ? "bg-emerald-500 text-white shadow-xs"
-                          : isActive
-                            ? item.accentColor.activeIconBg
-                            : item.accentColor.iconBg
+                        isActive ? item.accentColor.activeIconBg : item.accentColor.iconBg
                       }`}
                     >
                       <Icon className="w-5 h-5 stroke-[2.5]" />
@@ -269,27 +231,15 @@ export default function DesktopRightNav({
                     <div className="flex flex-col min-w-0 pr-2">
                       <span
                         className={`text-xs tracking-tight font-black leading-none ${
-                          isSupport
-                            ? "text-emerald-950"
-                            : isActive
-                              ? "text-[#F97316]"
-                              : "text-neutral-900"
+                          isActive ? "text-[#F97316]" : "text-neutral-900"
                         }`}
                       >
                         {item.fullLabel}
                       </span>
                       <span
-                        className={`text-[10px] font-semibold leading-none mt-1 ${
-                          isSupport
-                            ? badgeCount > 0
-                              ? "text-red-600 font-bold"
-                              : "text-emerald-600"
-                            : item.accentColor.subText
-                        }`}
+                        className={`text-[10px] font-semibold leading-none mt-1 ${item.accentColor.subText}`}
                       >
-                        {isSupport && badgeCount > 0
-                          ? `${badgeCount} nova(s) mensagem(ns)`
-                          : item.subtitle}
+                        {item.subtitle}
                       </span>
                     </div>
                   </motion.button>

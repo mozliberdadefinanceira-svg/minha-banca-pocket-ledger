@@ -10,10 +10,8 @@ import {
   Users,
   CheckCircle,
   AlertCircle,
-  Smartphone,
 } from "lucide-react";
 import SquarePinInput from "./SquarePinInput";
-import { AndroidDownloadModal } from "./AndroidDownloadModal";
 import {
   notifyAdminNewUserRegistered,
   notifyReferrerInviteeSignedUp,
@@ -253,7 +251,6 @@ export default function Login({ onLoginSuccess, initialMode, onBack }: LoginProp
   const [selectedPrimaryColor, setSelectedPrimaryColor] = useState<PrimaryColorId>("cinza");
   const [avatarPhoto, setAvatarPhoto] = useState("");
   const [showLoginVideoModal, setShowLoginVideoModal] = useState(false);
-  const [showAndroidDownloadModal, setShowAndroidDownloadModal] = useState(false);
 
   // Recovery Mode States
   const [isRecovering, setIsRecovering] = useState(false);
@@ -1902,33 +1899,6 @@ export default function Login({ onLoginSuccess, initialMode, onBack }: LoginProp
                   </div>
                 </form>
 
-                {/* Visual and Discrete Android App Download Section (Requirement 2) */}
-                {isRegister && (
-                  <div className="mt-5 p-3.5 bg-orange-50/60 border border-orange-200/70 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-3 text-left">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-[#F97316] text-white flex items-center justify-center shrink-0 shadow-sm">
-                        <Smartphone className="w-5 h-5" />
-                      </div>
-                      <div className="min-w-0">
-                        <h4 className="text-xs font-black text-neutral-800 leading-tight">
-                          Instale o Minha Banca no seu telemóvel (PWA)
-                        </h4>
-                        <p className="text-[11px] text-neutral-500 mt-0.5 leading-normal">
-                          Adicione ao ecrã inicial para acesso rápido e funcionamento offline.
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowAndroidDownloadModal(true)}
-                      className="w-full sm:w-auto shrink-0 flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white border border-orange-300 hover:bg-orange-100/60 text-[#EA580C] text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer active:scale-95"
-                    >
-                      <Smartphone className="w-3.5 h-3.5 stroke-[2.5]" />
-                      <span>Ver Instruções de Instalação</span>
-                    </button>
-                  </div>
-                )}
-
                 {/* Demo Mode Button on Account Creation / Login */}
                 <div className="mt-4 pt-4 border-t border-neutral-100 flex flex-col items-center">
                   <button
@@ -1946,12 +1916,6 @@ export default function Login({ onLoginSuccess, initialMode, onBack }: LoginProp
                 </div>
               </>
             )}
-
-            {/* Android Official App Download Modal */}
-            <AndroidDownloadModal
-              isOpen={showAndroidDownloadModal}
-              onClose={() => setShowAndroidDownloadModal(false)}
-            />
 
             <div id="recaptcha-container"></div>
 

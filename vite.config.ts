@@ -41,7 +41,11 @@ export default defineConfig({
           additionalManifestEntries: [{ url: "/", revision: shellRevision }],
           maximumFileSizeToCacheInBytes: 15 * 1024 * 1024,
           cleanupOutdatedCaches: true,
-          clientsClaim: true,
+          // Workbox 7.4 calls clients.claim() without waitUntil during activation.
+          // Chromium rejects that call while the worker is still "activating",
+          // which discards the worker and makes every offline open fail.
+          // UpdatePrompt reloads after SKIP_WAITING, so claiming is unnecessary.
+          clientsClaim: false,
           // Install shell and all chunks atomically; do not replace the worker
           // underneath an open sale. Activate after the old app closes.
           skipWaiting: false,

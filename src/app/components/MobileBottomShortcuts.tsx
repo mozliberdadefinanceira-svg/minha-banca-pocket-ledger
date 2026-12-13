@@ -25,7 +25,7 @@ export default function MobileBottomShortcuts({
 
   const activeBancaName = activeBanca?.name || user?.shopName || "Minha Banca";
   const profilePhoto = user?.avatarPhoto || activeBanca?.logoUrl;
-  const isProfileActive = activeTab === "perfil" || activeTab === "configuracoes";
+  const isProfileActive = activeTab === "configuracoes";
   const isPartnersActive = activeTab === "parceiros";
 
   return (
@@ -33,17 +33,17 @@ export default function MobileBottomShortcuts({
       id="mobile-bottom-fixed-bar"
       className="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t-2 border-orange-200/90 px-1.5 py-1.5 flex items-center justify-between gap-1 z-30 shadow-[0_-2px_12px_rgba(0,0,0,0.06)] pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] select-none"
     >
-      {/* ITEM 1: PERFIL (FOTO REAL DO PERFIL + NOME DA BANCA ATIVA) */}
+      {/* ITEM 1: CONFIGURAÇÕES (PERFIL NO TOPO DA MESMA TELA) */}
       <button
         type="button"
-        id="mobile-bottom-perfil"
-        onClick={() => onTabChange("perfil")}
+        id="mobile-bottom-configuracoes"
+        onClick={() => onTabChange("configuracoes")}
         className={`flex-1 flex flex-col items-center justify-center py-1 px-0.5 rounded-xl transition-all cursor-pointer active:scale-95 min-w-0 ${
           isProfileActive
             ? "bg-[#F97316] text-white border-2 border-[#F97316] shadow-xs font-black"
             : "bg-orange-50/90 text-neutral-800 border border-orange-200/90 hover:bg-orange-100 font-bold"
         }`}
-        title={`Perfil • Banca: ${activeBancaName}`}
+        title={`Configurações • Banca: ${activeBancaName}`}
       >
         <div className="relative mb-0.5 shrink-0 flex items-center justify-center">
           {profilePhoto ? (
@@ -71,7 +71,7 @@ export default function MobileBottomShortcuts({
             isProfileActive ? "font-black text-white" : "font-bold text-neutral-800"
           }`}
         >
-          {activeBancaName}
+          Configurações
         </span>
       </button>
 

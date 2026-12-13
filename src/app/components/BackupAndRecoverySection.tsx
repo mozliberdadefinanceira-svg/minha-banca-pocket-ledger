@@ -28,10 +28,9 @@ import {
   recoverStaleInFlightOperations,
 } from "../db/db";
 import { performFullIntegrityCheck, VerificationReport } from "../services/integrityService";
-import { executeSyncCycle, runSyncDiagnostics, SyncDiagnosticReport } from "../services/syncEngine";
+import { executeSyncCycle } from "../services/syncEngine";
 import { detectDeviceOrigin, getRelativeTime } from "../lib/deviceUtils";
 import { User, OutboxOperation } from "../types";
-import { SyncDiagnosticsLogViewer } from "./SyncDiagnosticsLogViewer";
 
 interface BackupAndRecoverySectionProps {
   user: User;
@@ -45,7 +44,6 @@ export const BackupAndRecoverySection: React.FC<BackupAndRecoverySectionProps> =
   const [isSyncingNow, setIsSyncingNow] = useState(false);
   const [isCheckingIntegrity, setIsCheckingIntegrity] = useState(false);
   const [report, setReport] = useState<VerificationReport | null>(null);
-  const [diagReport, setDiagReport] = useState<SyncDiagnosticReport | null>(null);
   const [showReportDetails, setShowReportDetails] = useState(false);
   const [showQueueDetails, setShowQueueDetails] = useState(false);
   const [syncFeedback, setSyncFeedback] = useState<{
@@ -245,21 +243,12 @@ export const BackupAndRecoverySection: React.FC<BackupAndRecoverySectionProps> =
     }
   };
 
-  // Handler: Verificar Integridade & Diagnóstico
   const handleVerifyIntegrity = async () => {
     setIsCheckingIntegrity(true);
     setSyncFeedback(null);
     try {
-      const [reportRes, diagRes] = await Promise.allSettled([
-        performFullIntegrityCheck(false),
-        runSyncDiagnostics(),
-      ]);
-
-      const resReport = reportRes.status === "fulfilled" ? reportRes.value : null;
-      const resDiag = diagRes.status === "fulfilled" ? diagRes.value : null;
-
-      if (resReport) setReport(resReport);
-      if (resDiag) setDiagReport(resDiag);
+      const resReport = await performFullIntegrityCheck(false);
+      setReport(resReport);
       setShowReportDetails(true);
 
       if (resReport) {
@@ -629,37 +618,9 @@ export const BackupAndRecoverySection: React.FC<BackupAndRecoverySectionProps> =
               ))}
             </div>
           )}
-
-          {/* Diagnostic latency & auth info if available */}
-          {diagReport && showReportDetails && (
-            <div className="bg-neutral-100 rounded-lg p-3 text-[10px] space-y-1 text-neutral-600 font-mono">
-              <div className="flex justify-between">
-                <span>Latência Nuvem:</span>
-                <span className="font-bold text-neutral-900">{diagReport.latencyMs}ms</span>
-              </div>
-              <div className="flex justify-between">
-                <span>Estado Auth:</span>
-                <span className="font-bold text-neutral-900">
-                  {diagReport.authStatus.canonicalUid ? "Autenticado" : "Offline/Demo"}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span>Saúde do Sync:</span>
-                <span
-                  className={`font-bold uppercase ${diagReport.health === "healthy" ? "text-emerald-600" : "text-amber-600"}`}
-                >
-                  {diagReport.health}
-                </span>
-              </div>
-            </div>
-          )}
         </div>
       )}
 
-      {/* Persistent IndexedDB Sync Diagnostic Logs */}
-      <SyncDiagnosticsLogViewer
-        targetUid={user.firebaseUid || (user.id ? String(user.id) : undefined)}
-      />
     </div>
   );
 };

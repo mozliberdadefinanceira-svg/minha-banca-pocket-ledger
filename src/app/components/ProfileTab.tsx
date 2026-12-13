@@ -1,13 +1,10 @@
 import { verifyLocalPin } from "../lib/localPin";
 import { ADMIN_PHONE } from "../lib/country";
-import { getLocaleConfig } from "../services/localeService";
 import { safeParseDate, safeFormatDate } from "../lib/dateUtils";
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
-  User,
   Store,
-  Phone,
   ShieldAlert,
   Shield,
   Trash2,
@@ -17,7 +14,6 @@ import {
   RefreshCw,
   Camera,
   Settings,
-  ChevronLeft,
   ChevronRight,
   Package,
   Receipt,
@@ -54,13 +50,12 @@ import { updateShopNameAndPartnerCode } from "../services/partnerService";
 import { getUserRoleInfo } from "../services/profileService";
 import PlanSubscriptionSection from "./PlanSubscriptionSection";
 import AppearanceSettingsCard from "./AppearanceSettingsCard";
-import { LilasBalanceCard } from "./LilasBalanceCard";
+import { LilasComingSoonCard } from "./LilasComingSoonCard";
 
 interface ProfileTabProps {
   user: any;
   onUserUpdate: (updatedUser: any) => void;
   onLogout: () => void;
-  isDesktop?: boolean;
   onTabChange?: (tab: string) => void;
   onViewPlans?: (planId?: string) => void;
   initialSubView?: "main" | "documents";
@@ -119,7 +114,6 @@ export default function ProfileTab({
   user,
   onUserUpdate,
   onLogout,
-  isDesktop = false,
   onTabChange,
   onViewPlans,
   initialSubView,
@@ -180,9 +174,6 @@ export default function ProfileTab({
     initialSubView || "main",
   );
 
-  // Mobile navigation state ('profile' | 'settings')
-  const [mobileSubView, setMobileSubView] = useState<"profile" | "settings">("profile");
-
   // Document settings states
   const [ownerName, setOwnerName] = useState(activeBanca.ownerName || user.fullName || "");
   const [bancaPhone, setBancaPhone] = useState(
@@ -217,7 +208,7 @@ export default function ProfileTab({
   // Dual confirmation state & PIN security
   const [confirmStep, setConfirmStep] = useState<number>(0); // 0 = none, 1 = PIN check, 2 = final confirmation
   const [targetDeletion, setTargetDeletion] = useState<
-    "estoque" | "vendas" | "dividas" | "historico" | "financeiro" | "completo" | null
+    "estoque" | "vendas" | "dividas" | "historico" | "completo" | null
   >(null);
   const [deletionPin, setDeletionPin] = useState<string>("");
   const [deletionPinError, setDeletionPinError] = useState<string>("");
@@ -934,12 +925,6 @@ export default function ProfileTab({
         await clearCloudUserCollection("history");
         await clearCloudUserCollection("metrics");
         actionMsg = "Limpando extrato comercial...";
-      } else if (targetDeletion === "financeiro") {
-        await db.history.clear(); // Reset ledger log
-        await db.metrics.clear();
-        await clearCloudUserCollection("history");
-        await clearCloudUserCollection("metrics");
-        actionMsg = "Reiniciando painel financeiro...";
       } else if (targetDeletion === "completo") {
         await Promise.all([
           db.products.clear(),
@@ -998,13 +983,6 @@ export default function ProfileTab({
             "Tem certeza que deseja apagar o histórico completo de transações e logs financeiros?",
           desc2:
             "Última confirmação. O histórico de atividades comerciais será limpo por completo.",
-        };
-      case "financeiro":
-        return {
-          title: "Limpar Painel Financeiro",
-          desc1:
-            "Tem certeza que deseja repor a zero o painel financeiro? Isso limpará as métricas de Saldo e Lucro acumulado.",
-          desc2: `Última confirmação. Os saldos financeiros do painel serão redefinidos para 0,00 ${getLocaleConfig(user?.country).currencySymbol}.`,
         };
       case "completo":
         return {
@@ -1307,874 +1285,182 @@ export default function ProfileTab({
     );
   }
 
-  // RENDER FOR DESKTOP & TABLET LANDSCAPE (4 Cards base layout)
-  if (isDesktop) {
-    return (
-      <div className="space-y-6 pb-12 animate-fade-in" id="profile-tab-desktop-root">
-        {/* HIDDEN FILE INPUT FOR PHOTO UPLOAD */}
-        <input
-          type="file"
-          ref={fileInputRef}
-          onChange={handleFileChange}
-          accept="image/*"
-          className="hidden"
-        />
+  return (
+    <div className="space-y-6 pb-12 animate-fade-in" id="profile-tab-root">
+      <input type="file" ref={fileInputRef} onChange={handleFileChange} accept="image/*" className="hidden" />
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* CARD 1: PERFIL */}
-          <div className="bg-white rounded-2xl border border-neutral-200 p-6 shadow-xs flex flex-col justify-between">
-            <div className="space-y-6">
-              <div className="border-b border-neutral-100 pb-3">
-                <h3 className="text-sm font-black text-neutral-800 uppercase tracking-wider">
-                  Meu Perfil de Utilizador
-                </h3>
-                <p className="text-[11px] text-neutral-400">
-                  Identificação básica permanente da conta
-                </p>
-              </div>
+      <header className="flex items-center gap-3 rounded-2xl border border-neutral-200 bg-white p-5 shadow-xs">
+        <span className="rounded-xl bg-orange-50 p-2.5 text-[#F97316]">
+          <Settings className="h-5 w-5" />
+        </span>
+        <div>
+          <h2 className="text-base font-black uppercase tracking-wide text-neutral-800">Configurações</h2>
+          <p className="text-xs text-neutral-500">Perfil, banca e preferências num único lugar.</p>
+        </div>
+      </header>
 
-              <div className="flex flex-col items-center text-center space-y-4">
-                {/* Clickable Profile Photo */}
-                <div
-                  onClick={handlePhotoClick}
-                  className="relative group cursor-pointer select-none"
-                  title="Clique para alterar a foto"
-                >
-                  {user.avatarPhoto ? (
-                    <img
-                      src={user.avatarPhoto}
-                      alt={user.fullName}
-                      referrerPolicy="no-referrer"
-                      className="w-24 h-24 rounded-full object-cover shadow-md border-4 border-white transition-all duration-300 group-hover:brightness-90 group-hover:scale-102"
-                    />
-                  ) : (
-                    <div
-                      className={`w-24 h-24 rounded-full bg-gradient-to-br ${avatarPreset.bg} ${avatarPreset.text} flex items-center justify-center text-3xl font-black shadow-md border-4 border-white transition-all duration-300 group-hover:scale-102`}
-                    >
-                      {getInitials(user.fullName)}
-                    </div>
-                  )}
-                  {/* Photo Edit Badge overlay */}
-                  <div className="absolute bottom-0 right-0 bg-[#F97316] text-white p-1.5 rounded-full shadow-sm border border-white">
-                    <Camera className="w-3.5 h-3.5" />
-                  </div>
-                </div>
-
-                <div className="w-full space-y-3">
-                  {/* Nome Completo */}
-                  <div className="bg-neutral-50 rounded-xl px-4 py-3 border border-neutral-100 text-left flex items-center justify-between">
-                    <div>
-                      <span className="text-[10px] font-black text-neutral-400 uppercase tracking-widest leading-none block">
-                        Nome Completo
-                      </span>
-                      <p className="text-xs font-bold text-neutral-700 mt-1">
-                        {user.fullName || activeBanca?.ownerName || "Utilizador"}
-                      </p>
-                    </div>
-                    <User className="w-4 h-4 text-neutral-400 shrink-0" />
-                  </div>
-
-                  {/* Nome da Banca */}
-                  <div className="bg-neutral-50 rounded-xl px-4 py-3 border border-neutral-100 text-left flex items-center justify-between">
-                    <div>
-                      <span className="text-[10px] font-black text-neutral-400 uppercase tracking-widest leading-none block">
-                        Nome Comercial da Banca
-                      </span>
-                      <p className="text-xs font-bold text-neutral-700 mt-1">
-                        {activeBanca?.name || user.shopName || "Minha Banca"}
-                      </p>
-                    </div>
-                    <Store className="w-4 h-4 text-neutral-400 shrink-0" />
-                  </div>
-
-                  {/* Número de Celular */}
-                  <div className="bg-neutral-50 rounded-xl px-4 py-3 border border-neutral-100 text-left flex items-center justify-between">
-                    <div>
-                      <span className="text-[10px] font-black text-neutral-400 uppercase tracking-widest leading-none block">
-                        Número de Celular {user.country === "BR" ? "(Brasil)" : "(Moçambique)"}
-                      </span>
-                      <p className="text-xs font-mono font-bold text-neutral-700 mt-1">
-                        {user.phone || activeBanca?.phone || "Não informado"}
-                      </p>
-                    </div>
-                    <Phone className="w-4 h-4 text-neutral-400 shrink-0" />
-                  </div>
-
-                  {/* Tipo de Utilizador / Função */}
-                  <div className="bg-neutral-50 rounded-xl px-4 py-3 border border-neutral-100 text-left flex items-center justify-between">
-                    <div className="min-w-0 pr-2">
-                      <span className="text-[10px] font-black text-neutral-400 uppercase tracking-widest leading-none block">
-                        Tipo de Utilizador / Função
-                      </span>
-                      <div className="flex items-center space-x-2 mt-1">
-                        <p className="text-xs font-bold text-neutral-700 truncate">
-                          {roleInfo.title}
-                        </p>
-                        <span
-                          className={`text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border ${roleInfo.badgeColor} shrink-0`}
-                        >
-                          {roleInfo.badgeLabel}
-                        </span>
-                      </div>
-                      <p className="text-[10px] text-neutral-400 mt-0.5 leading-snug">
-                        {roleInfo.description}
-                      </p>
-                    </div>
-                    <Shield className="w-4 h-4 text-neutral-400 shrink-0" />
-                  </div>
-
-                  {/* Plano de Assinatura (Desktop) */}
-                  {user.phone !== ADMIN_PHONE && (
-                    <div className="mt-6 mb-2 animate-fade-in">
-                      <PlanSubscriptionSection
-                        user={user}
-                        onSelectPlan={(planId) => (onViewPlans ? onViewPlans(planId) : undefined)}
-                      />
-                    </div>
-                  )}
-                </div>
+      {/* 1. Perfil e assinatura */}
+      <section aria-labelledby="settings-profile-title" className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-xs sm:p-6">
+        <div className="border-b border-neutral-100 pb-3">
+          <h3 id="settings-profile-title" className="text-sm font-black uppercase tracking-wider text-neutral-800">Meu perfil e assinatura</h3>
+          <p className="mt-0.5 text-[11px] text-neutral-400">Toque na foto para a alterar.</p>
+        </div>
+        <div className="mt-5 flex flex-col items-center gap-5">
+          <button type="button" onClick={handlePhotoClick} className="relative cursor-pointer rounded-full" title="Alterar foto de perfil">
+            {user.avatarPhoto ? (
+              <img src={user.avatarPhoto} alt={user.fullName} referrerPolicy="no-referrer" className="h-24 w-24 rounded-full border-4 border-white object-cover shadow-md" />
+            ) : (
+              <span className={`flex h-24 w-24 items-center justify-center rounded-full border-4 border-white bg-gradient-to-br text-3xl font-black shadow-md ${avatarPreset.bg} ${avatarPreset.text}`}>
+                {getInitials(user.fullName)}
+              </span>
+            )}
+            <span className="absolute bottom-0 right-0 rounded-full border border-white bg-[#F97316] p-1.5 text-white shadow-sm">
+              <Camera className="h-3.5 w-3.5" />
+            </span>
+          </button>
+          <div className="grid w-full gap-3 sm:grid-cols-2">
+            <div className="rounded-xl border border-neutral-100 bg-neutral-50 px-4 py-3">
+              <span className="block text-[10px] font-black uppercase tracking-widest text-neutral-400">Nome completo</span>
+              <p className="mt-1 text-xs font-bold text-neutral-700">{user.fullName || activeBanca?.ownerName || "Utilizador"}</p>
+            </div>
+            <div className="rounded-xl border border-neutral-100 bg-neutral-50 px-4 py-3">
+              <span className="block text-[10px] font-black uppercase tracking-widest text-neutral-400">Banca</span>
+              <p className="mt-1 text-xs font-bold text-neutral-700">{activeBanca?.name || user.shopName || "Minha Banca"}</p>
+            </div>
+            <div className="rounded-xl border border-neutral-100 bg-neutral-50 px-4 py-3">
+              <span className="block text-[10px] font-black uppercase tracking-widest text-neutral-400">Telefone</span>
+              <p className="mt-1 font-mono text-xs font-bold text-neutral-700">{user.phone || activeBanca?.phone || "Não informado"}</p>
+            </div>
+            <div className="rounded-xl border border-neutral-100 bg-neutral-50 px-4 py-3">
+              <span className="block text-[10px] font-black uppercase tracking-widest text-neutral-400">Função</span>
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <p className="text-xs font-bold text-neutral-700">{roleInfo.title}</p>
+                <span className={`rounded-full border px-2 py-0.5 text-[9px] font-black uppercase ${roleInfo.badgeColor}`}>{roleInfo.badgeLabel}</span>
               </div>
             </div>
           </div>
+          {user.phone !== ADMIN_PHONE && (
+            <div className="w-full">
+              <PlanSubscriptionSection user={user} onSelectPlan={(planId) => onViewPlans?.(planId)} />
+            </div>
+          )}
+          {user.phone === ADMIN_PHONE && onTabChange && (
+            <button type="button" onClick={() => onTabChange("administracao")} className="flex w-full items-center justify-center gap-2 rounded-xl bg-neutral-900 px-4 py-3 text-xs font-black text-white">
+              <Shield className="h-4 w-4" /> Administração
+            </button>
+          )}
+        </div>
+      </section>
 
-          {/* CARD: VÍDEO DE APRESENTAÇÃO (DESKTOP) */}
+      {/* 2. Aparência e apresentação */}
+      <section aria-label="Aparência e apresentação" className="space-y-4">
+        <h3 className="px-1 text-xs font-black uppercase tracking-widest text-neutral-500">Aparência e apresentação</h3>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {renderVideoPresentationCard()}
+          <AppearanceSettingsCard user={user} onUserUpdate={onUserUpdate} />
+        </div>
+      </section>
 
-          {/* CARD: PERSONALIZAÇÃO (COR PRINCIPAL & TEMA) (DESKTOP) */}
-          <AppearanceSettingsCard user={user} onUserUpdate={onUserUpdate} isDesktop={true} />
-
-          {/* CARD 2: NOME DA BANCA */}
+      {/* 3. Banca, documentos, histórico e cópia de segurança */}
+      <section aria-label="Banca e documentos" className="space-y-4">
+        <h3 className="px-1 text-xs font-black uppercase tracking-widest text-neutral-500">Banca, documentos e dados</h3>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {renderShopNameCard()}
-
-          {/* CARD 2.5: DADOS DA BANCA NOS DOCUMENTOS */}
           {renderDocSettingsCard()}
-
-          {/* CARD: DOCUMENTOS E IMPRESSÕES (DESKTOP) */}
-          <div className="bg-white rounded-2xl border border-neutral-200 p-6 shadow-xs space-y-6">
-            <div className="border-b border-neutral-100 pb-3">
-              <h3 className="text-sm font-black text-neutral-800 uppercase tracking-wider flex items-center">
-                <FileText className="w-4.5 h-4.5 text-[#F97316] mr-2" />
-                <span>Documentos e Impressões</span>
-              </h3>
-              <p className="text-[11px] text-neutral-400 mt-1">
-                Gerencie relatórios, faturas, recibos e configurações de impressão.
-              </p>
-            </div>
-            <div className="flex justify-center">
-              <button
-                onClick={() => setActiveSubView("documents")}
-                className="w-full flex items-center justify-center space-x-2 py-3 bg-[#F97316]/10 text-[#F97316] hover:bg-[#F97316]/20 font-bold rounded-xl transition-colors cursor-pointer text-sm"
-              >
-                <FileText className="w-4 h-4" />
-                <span>Acessar Documentos</span>
-              </button>
-            </div>
-          </div>
-
-          {/* CARD: SISTEMA DE LILAS (CRÉDITO INTERNO) (DESKTOP) */}
-          <div className="md:col-span-2">
-            <LilasBalanceCard user={user} variant="full" />
-          </div>
-
-          {/* CARD: GESTÃO DE EQUIPA E BANCAS (DESKTOP) */}
-          <div className="md:col-span-2">
-            <TeamManagementSection
-              user={user}
-              onUserUpdate={onUserUpdate}
-              onViewPlans={onViewPlans}
-              isDesktop={true}
-            />
-          </div>
-
-          {/* CARD: BACKUP & RECOVERY (DESKTOP) */}
-          <div className="md:col-span-2">
-            <BackupAndRecoverySection user={user} onUserUpdate={onUserUpdate} />
-          </div>
-
-          {/* CARD: UNIDADES DE MEDIDA (DESKTOP) */}
-          <div className="bg-white rounded-2xl border border-neutral-200 p-6 shadow-xs space-y-6">
-            <div className="border-b border-neutral-100 pb-3">
-              <h3 className="text-sm font-black text-neutral-800 uppercase tracking-wider flex items-center">
-                <Package className="w-4.5 h-4.5 text-[#F97316] mr-2" />
-                <span>Unidades de Medida</span>
-              </h3>
-              <p className="text-[11px] text-neutral-400 mt-1">
-                Configure as unidades exibidas no cadastro de produtos ou crie unidades
-                personalizadas.
-              </p>
-            </div>
-
-            {/* Add custom unit form */}
-            <form onSubmit={handleAddUnit} className="space-y-3">
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  required
-                  placeholder="Nova unidade (ex: Fardo, Balde, etc.)"
-                  value={newUnitLabel}
-                  onChange={(e) => setNewUnitLabel(e.target.value)}
-                  className="flex-1 block px-3 py-2 border border-neutral-200 bg-white rounded-xl text-xs font-medium text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#F97316] transition-all"
-                />
-                <button
-                  type="submit"
-                  className="bg-[#F97316] text-white p-2.5 rounded-xl font-bold text-xs shadow-md shadow-orange-100 active:scale-95 transition-all cursor-pointer flex items-center justify-center shrink-0"
-                >
-                  <Plus className="w-4 h-4 stroke-[2.5]" />
-                </button>
-              </div>
-              {unitError && (
-                <p className="text-[10px] text-red-600 font-bold bg-red-50 p-2 rounded-lg border border-red-200">
-                  {unitError}
-                </p>
-              )}
-            </form>
-
-            {/* Units list */}
-            <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
-              {units.map((u) => (
-                <div
-                  key={u.id}
-                  className="flex items-center justify-between p-2 rounded-xl border border-neutral-100 bg-neutral-50/50 hover:bg-neutral-50 transition-all duration-150"
-                >
-                  <span className="text-xs font-bold text-neutral-700">{u.label}</span>
-                  <div className="flex items-center space-x-2">
-                    <button
-                      type="button"
-                      onClick={() => handleToggleUnit(u.id)}
-                      className={`w-9 h-5 rounded-full p-0.5 transition-colors duration-200 focus:outline-none cursor-pointer flex items-center ${
-                        u.enabled ? "bg-[#16A34A]" : "bg-neutral-300"
-                      }`}
-                    >
-                      <div
-                        className={`bg-white w-4 h-4 rounded-full shadow-xs transform transition-transform duration-200 ${
-                          u.enabled ? "translate-x-4" : "translate-x-0"
-                        }`}
-                      />
-                    </button>
-                    {u.isCustom && (
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteCustomUnit(u.id)}
-                        className="p-1 text-neutral-400 hover:text-red-500 rounded-lg hover:bg-neutral-100 transition-colors"
-                        title="Excluir unidade"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* CARD 3: GERENCIAMENTO DE DADOS COMERCIAIS */}
-          <div className="bg-white rounded-2xl border border-neutral-200 p-6 shadow-xs md:col-span-2 space-y-6">
-            <div className="border-b border-neutral-100 pb-3">
-              <h3 className="text-sm font-black text-neutral-800 uppercase tracking-wider flex items-center">
-                <Trash2 className="w-4.5 h-4.5 text-[#F97316] mr-2" />
-                <span>Gerenciamento de Dados Comerciais</span>
-              </h3>
-              <p className="text-[11px] text-neutral-400 mt-1">
-                Toque em qualquer bloco para iniciar a dupla exclusão segura. Sem ícones isolados.
-              </p>
-            </div>
-
-            <div
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
-              id="database-cleanup-actions"
-            >
-              {/* Clear Stock */}
-              <div
-                onClick={() => initiateDeletion("estoque")}
-                className="group p-4 rounded-xl border border-neutral-100 bg-neutral-50 hover:bg-[#DC2626]/5 hover:border-[#DC2626]/20 transition-all duration-200 cursor-pointer hover:scale-[0.98] active:scale-[0.95]"
-              >
-                <div className="flex items-start space-x-3">
-                  <div className="p-2 bg-white rounded-lg text-neutral-500 group-hover:text-[#DC2626] group-hover:bg-red-50 border border-neutral-100 transition-all">
-                    <Package className="w-5 h-5" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <h4 className="text-xs font-black text-neutral-700 group-hover:text-[#DC2626]">
-                      Limpar Estoque
-                    </h4>
-                    <p className="text-[10px] text-neutral-400 leading-snug mt-1">
-                      Remove permanentemente os produtos físicos
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Clear Sales */}
-              <div
-                onClick={() => initiateDeletion("vendas")}
-                className="group p-4 rounded-xl border border-neutral-100 bg-neutral-50 hover:bg-[#DC2626]/5 hover:border-[#DC2626]/20 transition-all duration-200 cursor-pointer hover:scale-[0.98] active:scale-[0.95]"
-              >
-                <div className="flex items-start space-x-3">
-                  <div className="p-2 bg-white rounded-lg text-neutral-500 group-hover:text-[#DC2626] group-hover:bg-red-50 border border-neutral-100 transition-all">
-                    <TrendingUp className="w-5 h-5" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <h4 className="text-xs font-black text-neutral-700 group-hover:text-[#DC2626]">
-                      Limpar Vendas
-                    </h4>
-                    <p className="text-[10px] text-neutral-400 leading-snug mt-1">
-                      Apaga registros e faturamento acumulado
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Clear Debts */}
-              <div
-                onClick={() => initiateDeletion("dividas")}
-                className="group p-4 rounded-xl border border-neutral-100 bg-neutral-50 hover:bg-[#DC2626]/5 hover:border-[#DC2626]/20 transition-all duration-200 cursor-pointer hover:scale-[0.98] active:scale-[0.95]"
-              >
-                <div className="flex items-start space-x-3">
-                  <div className="p-2 bg-white rounded-lg text-neutral-500 group-hover:text-[#DC2626] group-hover:bg-red-50 border border-neutral-100 transition-all">
-                    <Receipt className="w-5 h-5" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <h4 className="text-xs font-black text-neutral-700 group-hover:text-[#DC2626]">
-                      Limpar Dívidas
-                    </h4>
-                    <p className="text-[10px] text-neutral-400 leading-snug mt-1">
-                      Deleta fiados pendentes de clientes
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Clear History */}
-              <div
-                onClick={() => initiateDeletion("historico")}
-                className="group p-4 rounded-xl border border-neutral-100 bg-neutral-50 hover:bg-[#DC2626]/5 hover:border-[#DC2626]/20 transition-all duration-200 cursor-pointer hover:scale-[0.98] active:scale-[0.95]"
-              >
-                <div className="flex items-start space-x-3">
-                  <div className="p-2 bg-white rounded-lg text-neutral-500 group-hover:text-[#DC2626] group-hover:bg-red-50 border border-neutral-100 transition-all">
-                    <History className="w-5 h-5" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <h4 className="text-xs font-black text-neutral-700 group-hover:text-[#DC2626]">
-                      Limpar Histórico
-                    </h4>
-                    <p className="text-[10px] text-neutral-400 leading-snug mt-1">
-                      Limpa o diário e logs comerciais
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Clear Financial Panel */}
-              <div
-                onClick={() => initiateDeletion("financeiro")}
-                className="group p-4 rounded-xl border border-neutral-100 bg-neutral-50 hover:bg-[#DC2626]/5 hover:border-[#DC2626]/20 transition-all duration-200 cursor-pointer hover:scale-[0.98] active:scale-[0.95]"
-              >
-                <div className="flex items-start space-x-3">
-                  <div className="p-2 bg-white rounded-lg text-neutral-500 group-hover:text-[#DC2626] group-hover:bg-red-50 border border-neutral-100 transition-all">
-                    <TrendingUp className="w-5 h-5" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <h4 className="text-xs font-black text-neutral-700 group-hover:text-[#DC2626]">
-                      Limpar Painel Financeiro
-                    </h4>
-                    <p className="text-[10px] text-neutral-400 leading-snug mt-1">
-                      Zera saldo comercial de caixa
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Reset Completo */}
-              <div
-                onClick={() => initiateDeletion("completo")}
-                className="group p-4 rounded-xl border border-dashed border-red-200 bg-red-50/20 hover:bg-red-50 hover:border-red-300 transition-all duration-200 cursor-pointer hover:scale-[0.98] active:scale-[0.95]"
-              >
-                <div className="flex items-start space-x-3">
-                  <div className="p-2 bg-white rounded-lg text-[#DC2626] group-hover:bg-red-100 border border-red-100 transition-all">
-                    <RefreshCw className="w-5 h-5" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <h4 className="text-xs font-black text-red-700 group-hover:text-red-800">
-                      Reset Completo da Banca
-                    </h4>
-                    <p className="text-[10px] text-red-600 font-medium leading-snug mt-1">
-                      Limpa todo o aplicativo de fábrica
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* CARD: SOBRE O MINHA BANCA */}
-          <div className="md:col-span-2">
-            <AboutSection />
-          </div>
-
-          {/* CARD: SAIR DA CONTA (O ÚLTIMO ITEM DA PÁGINA) */}
-          <div className="md:col-span-2">
-            <div className="bg-red-50/40 border border-red-200/60 rounded-2xl p-6 shadow-xs flex items-center justify-between gap-4">
-              <div className="space-y-1">
-                <h4 className="text-sm font-black text-red-700 flex items-center">
-                  <LogOut className="w-4 h-4 mr-1.5" />
-                  <span>Terminar Sessão</span>
-                </h4>
-                <p className="text-[11px] text-red-600 font-medium leading-snug">
-                  Encerra a sessão da sua banca no dispositivo de forma segura.
-                </p>
-              </div>
-              <button
-                onClick={onLogout}
-                className="px-6 py-3 bg-[#DC2626] hover:bg-[#DC2626]/90 text-white text-xs font-black rounded-xl transition-all shadow-md shadow-red-100 cursor-pointer text-center whitespace-nowrap active:scale-[0.98] shrink-0"
-              >
-                Sair da Conta
-              </button>
-            </div>
+        </div>
+        <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-xs">
+          <h4 className="flex items-center gap-2 text-sm font-black uppercase tracking-wider text-neutral-800">
+            <FileText className="h-4 w-4 text-[#F97316]" /> Documentos e impressões
+          </h4>
+          <p className="mt-1 text-[11px] text-neutral-400">Relatórios, recibos, histórico e painel financeiro.</p>
+          <div className="mt-4 grid gap-2 sm:grid-cols-3">
+            <button type="button" onClick={() => setActiveSubView("documents")} className="rounded-xl bg-[#F97316]/10 px-3 py-2.5 text-xs font-bold text-[#F97316]">Documentos</button>
+            <button type="button" onClick={() => onTabChange?.("historico")} className="rounded-xl bg-neutral-100 px-3 py-2.5 text-xs font-bold text-neutral-700">Histórico</button>
+            <button type="button" onClick={() => onTabChange?.("painel")} className="rounded-xl bg-neutral-100 px-3 py-2.5 text-xs font-bold text-neutral-700">Painel</button>
           </div>
         </div>
+        <BackupAndRecoverySection user={user} onUserUpdate={onUserUpdate} />
+      </section>
 
-        {/* DOUBLE CONFIRMATION MODAL */}
-        <AnimatePresence>{confirmStep > 0 && renderConfirmModal()}</AnimatePresence>
-      </div>
-    );
-  }
+      {/* 4. Lilás */}
+      <section aria-label="Lilás">
+        <LilasComingSoonCard />
+      </section>
 
-  // RENDER FOR MOBILE & TABLET PORTRAIT
-  return (
-    <div className="space-y-6 pb-12 animate-fade-in" id="profile-tab-mobile-root">
-      {/* HIDDEN FILE INPUT FOR PHOTO UPLOAD */}
-      <input
-        type="file"
-        ref={fileInputRef}
-        onChange={handleFileChange}
-        accept="image/*"
-        className="hidden"
-      />
+      {/* 5. Equipa e bancas */}
+      <section aria-label="Equipa e bancas">
+        <TeamManagementSection user={user} onUserUpdate={onUserUpdate} onViewPlans={onViewPlans} />
+      </section>
 
-      <AnimatePresence mode="wait">
-        {mobileSubView === "profile" ? (
-          /* VIEW 1: MEU PERFIL (MOBILE) */
-          <motion.div
-            key="mobile-view-profile"
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -15 }}
-            transition={{ duration: 0.15 }}
-            className="space-y-6"
-          >
-            {/* Upper Profile View Container */}
-            <div className="bg-white rounded-2xl border border-neutral-200 p-6 shadow-xs flex flex-col items-center text-center space-y-5">
-              {/* Clickable Profile Photo */}
-              <div
-                onClick={handlePhotoClick}
-                className="relative active:scale-98 transition-transform cursor-pointer select-none"
-                title="Toque para alterar a foto"
-              >
-                {user.avatarPhoto ? (
-                  <img
-                    src={user.avatarPhoto}
-                    alt={user.fullName}
-                    referrerPolicy="no-referrer"
-                    className="w-28 h-28 rounded-full object-cover shadow-md border-4 border-white"
-                  />
-                ) : (
-                  <div
-                    className={`w-28 h-28 rounded-full bg-gradient-to-br ${avatarPreset.bg} ${avatarPreset.text} flex items-center justify-center text-4xl font-black shadow-md border-4 border-white`}
-                  >
-                    {getInitials(user.fullName)}
-                  </div>
-                )}
-                {/* Visual camera touch badge */}
-                <div className="absolute bottom-0 right-1 bg-[#F97316] text-white p-2 rounded-full border-2 border-white shadow-sm">
-                  <Camera className="w-4 h-4" />
-                </div>
-              </div>
-
-              {/* Details and Info (Read-only) */}
-              <div className="w-full space-y-3 pt-2">
-                {/* Full Name Block */}
-                <div className="text-left bg-neutral-50 px-4 py-3 rounded-xl border border-neutral-100 flex items-center justify-between">
-                  <div>
-                    <span className="text-[10px] font-black text-neutral-400 uppercase tracking-widest leading-none block">
-                      Nome Completo
-                    </span>
-                    <p className="text-xs font-bold text-neutral-700 mt-1">
-                      {user.fullName || activeBanca?.ownerName || "Utilizador"}
-                    </p>
-                  </div>
-                  <User className="w-4 h-4 text-neutral-400" />
-                </div>
-
-                {/* Shop Name Block */}
-                <div className="text-left bg-neutral-50 px-4 py-3 rounded-xl border border-neutral-100 flex items-center justify-between">
-                  <div>
-                    <span className="text-[10px] font-black text-neutral-400 uppercase tracking-widest leading-none block">
-                      Nome da Banca
-                    </span>
-                    <p className="text-xs font-bold text-neutral-700 mt-1">
-                      {activeBanca?.name || user.shopName || "Minha Banca"}
-                    </p>
-                  </div>
-                  <Store className="w-4 h-4 text-neutral-400" />
-                </div>
-
-                {/* Phone Number Block */}
-                <div className="text-left bg-neutral-50 px-4 py-3 rounded-xl border border-neutral-100 flex items-center justify-between">
-                  <div>
-                    <span className="text-[10px] font-black text-neutral-400 uppercase tracking-widest leading-none block">
-                      Número de Celular {user.country === "BR" ? "(Brasil)" : "(Moçambique)"}
-                    </span>
-                    <p className="text-xs font-mono font-bold text-neutral-700 mt-1">
-                      {user.phone || activeBanca?.phone || "Não informado"}
-                    </p>
-                  </div>
-                  <Phone className="w-4 h-4 text-neutral-400" />
-                </div>
-
-                {/* Tipo de Utilizador / Função */}
-                <div className="text-left bg-neutral-50 px-4 py-3 rounded-xl border border-neutral-100 flex items-center justify-between">
-                  <div className="min-w-0 pr-2">
-                    <span className="text-[10px] font-black text-neutral-400 uppercase tracking-widest leading-none block">
-                      Tipo de Utilizador / Função
-                    </span>
-                    <div className="flex items-center space-x-2 mt-1">
-                      <p className="text-xs font-bold text-neutral-700 truncate">
-                        {roleInfo.title}
-                      </p>
-                      <span
-                        className={`text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border ${roleInfo.badgeColor} shrink-0`}
-                      >
-                        {roleInfo.badgeLabel}
-                      </span>
-                    </div>
-                    <p className="text-[10px] text-neutral-400 mt-0.5 leading-snug">
-                      {roleInfo.description}
-                    </p>
-                  </div>
-                  <Shield className="w-4 h-4 text-neutral-400 shrink-0" />
-                </div>
-
-                {/* Plano de Assinatura (Mobile) */}
-                {user.phone !== ADMIN_PHONE && (
-                  <div className="mt-4 mb-2 animate-fade-in">
-                    <PlanSubscriptionSection
-                      user={user}
-                      onSelectPlan={(planId) => (onViewPlans ? onViewPlans(planId) : undefined)}
-                    />
-                  </div>
-                )}
-              </div>
-
-              {/* Single button below: "Configurações" */}
-              <div className="w-full pt-4 space-y-2.5">
-                {user.phone === ADMIN_PHONE && onTabChange && (
-                  <button
-                    onClick={() => onTabChange("administracao")}
-                    className="w-full flex items-center justify-center space-x-2 bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-black py-3 px-4 rounded-xl transition-all shadow-md active:scale-[0.98] cursor-pointer"
-                  >
-                    <Shield className="w-4 h-4 text-white" />
-                    <span>Administração</span>
-                  </button>
-                )}
-
-                <button
-                  id="mobile-btn-go-settings"
-                  onClick={() => setMobileSubView("settings")}
-                  className="w-full flex items-center justify-center space-x-2 bg-neutral-900 hover:bg-neutral-800 text-white text-xs font-black py-3 px-4 rounded-xl transition-all shadow-md active:scale-[0.98] cursor-pointer"
-                >
-                  <Settings className="w-4 h-4 text-[#F97316] animate-spin-slow" />
-                  <span>Configurações do Sistema</span>
+      {/* 6. Unidades */}
+      <section aria-labelledby="settings-units-title" className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-xs sm:p-6">
+        <h3 id="settings-units-title" className="flex items-center gap-2 text-sm font-black uppercase tracking-wider text-neutral-800">
+          <Package className="h-4 w-4 text-[#F97316]" /> Unidades de medida
+        </h3>
+        <p className="mt-1 text-[11px] text-neutral-400">Escolha as unidades usadas no cadastro de produtos.</p>
+        <form onSubmit={handleAddUnit} className="mt-4 space-y-3">
+          <div className="flex gap-2">
+            <input type="text" required placeholder="Nova unidade (ex.: Fardo, Balde)" value={newUnitLabel} onChange={(event) => setNewUnitLabel(event.target.value)} className="min-w-0 flex-1 rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs font-medium text-neutral-800" />
+            <button type="submit" className="rounded-xl bg-[#F97316] p-2.5 text-white" title="Adicionar unidade"><Plus className="h-4 w-4" /></button>
+          </div>
+          {unitError && <p className="rounded-lg border border-red-200 bg-red-50 p-2 text-[10px] font-bold text-red-600">{unitError}</p>}
+        </form>
+        <div className="mt-4 grid max-h-60 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+          {units.map((unit) => (
+            <div key={unit.id} className="flex items-center justify-between rounded-xl border border-neutral-100 bg-neutral-50/50 p-2.5">
+              <span className="text-xs font-bold text-neutral-700">{unit.label}</span>
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={() => handleToggleUnit(unit.id)} className={`flex h-5 w-9 items-center rounded-full p-0.5 ${unit.enabled ? "bg-[#16A34A]" : "bg-neutral-300"}`} aria-label={`${unit.enabled ? "Desativar" : "Ativar"} ${unit.label}`}>
+                  <span className={`h-4 w-4 rounded-full bg-white shadow-xs transition-transform ${unit.enabled ? "translate-x-4" : "translate-x-0"}`} />
                 </button>
+                {unit.isCustom && <button type="button" onClick={() => handleDeleteCustomUnit(unit.id)} className="p-1 text-neutral-400 hover:text-red-500" title="Excluir unidade"><Trash2 className="h-3.5 w-3.5" /></button>}
               </div>
             </div>
+          ))}
+        </div>
+      </section>
 
-            {/* Subtle disclaimer */}
-            <p className="text-[10px] text-center text-neutral-400 font-bold select-none uppercase tracking-wider">
-              Para alterar foto toque na imagem acima
-            </p>
-          </motion.div>
-        ) : (
-          /* VIEW 2: CONFIGURAÇÕES (MOBILE) */
-          <motion.div
-            key="mobile-view-settings"
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -15 }}
-            transition={{ duration: 0.15 }}
-            className="space-y-6"
-          >
-            {/* Return/Back Nav bar */}
-            <div className="flex items-center">
-              <button
-                onClick={() => setMobileSubView("profile")}
-                className="flex items-center space-x-1 text-xs font-black text-neutral-600 bg-white border border-neutral-200 px-3 py-1.5 rounded-xl cursor-pointer active:scale-95 transition-all"
-              >
-                <ChevronLeft className="w-4 h-4" />
-                <span>Voltar ao Perfil</span>
+      {/* 7. Sobre, contacto e sessão */}
+      <section aria-label="Sobre e sessão" className="grid gap-4 lg:grid-cols-[1fr_auto]">
+        <AboutSection />
+        <div className="flex flex-col justify-center rounded-2xl border border-red-200/60 bg-red-50/40 p-5 shadow-xs lg:w-64">
+          <LogOut className="mb-2 h-5 w-5 text-red-700" />
+          <h3 className="text-sm font-black text-red-700">Terminar sessão</h3>
+          <p className="mt-1 text-[11px] font-medium text-red-600">Encerre a sessão neste dispositivo com segurança.</p>
+          <button type="button" onClick={onLogout} className="mt-4 rounded-xl bg-[#DC2626] px-4 py-2.5 text-xs font-black text-white">Sair da conta</button>
+        </div>
+      </section>
+
+      {/* 8. Zona de perigo: sempre por último */}
+      <section aria-labelledby="settings-danger-title" className="rounded-2xl border border-red-200 bg-red-50/30 p-5 shadow-xs sm:p-6">
+        <div className="border-b border-red-100 pb-3">
+          <h3 id="settings-danger-title" className="flex items-center gap-2 text-sm font-black uppercase tracking-wider text-red-700">
+            <ShieldAlert className="h-4 w-4" /> Zona de perigo
+          </h3>
+          <p className="mt-1 text-[11px] text-red-600">Ações permanentes, protegidas pelo PIN e por confirmação final.</p>
+        </div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2" id="database-cleanup-actions">
+          {[
+            { id: "estoque" as const, title: "Limpar Estoque", description: "Apaga todos os produtos", icon: Package },
+            { id: "vendas" as const, title: "Limpar Vendas", description: "Apaga vendas e faturamento", icon: TrendingUp },
+            { id: "dividas" as const, title: "Limpar Dívidas", description: "Apaga dívidas e fiados", icon: Receipt },
+            { id: "historico" as const, title: "Limpar Histórico", description: "Apaga o extrato comercial", icon: History },
+          ].map((action) => {
+            const Icon = action.icon;
+            return (
+              <button key={action.id} type="button" onClick={() => initiateDeletion(action.id)} className="flex items-center gap-3 rounded-xl border border-neutral-100 bg-white p-4 text-left transition-colors hover:border-red-200 hover:bg-red-50">
+                <Icon className="h-5 w-5 shrink-0 text-neutral-500" />
+                <span><span className="block text-xs font-black text-neutral-700">{action.title}</span><span className="mt-1 block text-[10px] text-neutral-400">{action.description}</span></span>
               </button>
-            </div>
+            );
+          })}
+          <button type="button" onClick={() => initiateDeletion("completo")} className="flex items-center gap-3 rounded-xl border border-dashed border-red-300 bg-red-50 p-4 text-left sm:col-span-2">
+            <RefreshCw className="h-5 w-5 shrink-0 text-red-600" />
+            <span><span className="block text-xs font-black text-red-700">Reset Completo da Banca</span><span className="mt-1 block text-[10px] font-medium text-red-600">Apaga todos os dados comerciais de fábrica</span></span>
+          </button>
+        </div>
+      </section>
 
-            {/* CARD: VÍDEO DE APRESENTAÇÃO (MOBILE) */}
-            {renderVideoPresentationCard()}
-
-            {/* CARD: PERSONALIZAÇÃO (COR PRINCIPAL & TEMA) (MOBILE) */}
-            <AppearanceSettingsCard user={user} onUserUpdate={onUserUpdate} isDesktop={false} />
-
-            {/* CARD: SISTEMA DE LILAS (CRÉDITO INTERNO) (MOBILE) */}
-            <LilasBalanceCard user={user} variant="full" />
-
-            {/* CARD: GESTÃO DE EQUIPA E BANCAS (MOBILE) */}
-            <TeamManagementSection
-              user={user}
-              onUserUpdate={onUserUpdate}
-              onViewPlans={onViewPlans}
-              isDesktop={false}
-            />
-
-            {/* CARD: BACKUP & RECOVERY */}
-            <BackupAndRecoverySection user={user} onUserUpdate={onUserUpdate} />
-
-            {/* CARD A: NOME DA BANCA */}
-            {renderShopNameCard()}
-
-            {/* CARD A.2: DADOS DA BANCA NOS DOCUMENTOS */}
-            {renderDocSettingsCard()}
-
-            {/* CARD: DOCUMENTOS E IMPRESSÕES (MOBILE) */}
-            <div className="bg-white rounded-2xl border border-neutral-200 p-5 shadow-xs space-y-4">
-              <div className="border-b border-neutral-100 pb-2">
-                <h3 className="text-xs font-black text-neutral-800 uppercase tracking-wider flex items-center">
-                  <FileText className="w-4 h-4 text-[#F97316] mr-1.5" />
-                  <span>Documentos e Impressões</span>
-                </h3>
-                <p className="text-[10px] text-neutral-400">Relatórios, recibos e configurações.</p>
-              </div>
-              <div className="flex justify-center">
-                <button
-                  onClick={() => setActiveSubView("documents")}
-                  className="w-full flex items-center justify-center space-x-2 py-2.5 bg-[#F97316]/10 text-[#F97316] hover:bg-[#F97316]/20 font-bold rounded-xl transition-colors cursor-pointer text-xs"
-                >
-                  <FileText className="w-3.5 h-3.5" />
-                  <span>Acessar Documentos</span>
-                </button>
-              </div>
-            </div>
-
-            {/* CARD: UNIDADES DE MEDIDA (MOBILE) */}
-            <div className="bg-white rounded-2xl border border-neutral-200 p-5 shadow-xs space-y-4">
-              <div className="border-b border-neutral-100 pb-2">
-                <h3 className="text-xs font-black text-neutral-800 uppercase tracking-wider flex items-center">
-                  <Package className="w-4.5 h-4.5 text-[#F97316] mr-1.5" />
-                  <span>Unidades de Medida</span>
-                </h3>
-                <p className="text-[10px] text-neutral-400">
-                  Configure as unidades que aparecem no cadastro de produtos.
-                </p>
-              </div>
-
-              {/* Add custom unit form */}
-              <form onSubmit={handleAddUnit} className="space-y-3">
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    required
-                    placeholder="Nova unidade (ex: Fardo, Balde)"
-                    value={newUnitLabel}
-                    onChange={(e) => setNewUnitLabel(e.target.value)}
-                    className="flex-1 block px-3 py-2 border border-neutral-200 bg-white rounded-xl text-xs font-medium text-neutral-800 focus:outline-none focus:ring-2 focus:ring-[#F97316] transition-all"
-                  />
-                  <button
-                    type="submit"
-                    className="bg-[#F97316] text-white p-2.5 rounded-xl font-bold text-xs shadow-md shadow-orange-100 active:scale-95 transition-all cursor-pointer flex items-center justify-center shrink-0"
-                  >
-                    <Plus className="w-4 h-4 stroke-[2.5]" />
-                  </button>
-                </div>
-                {unitError && (
-                  <p className="text-[10px] text-red-600 font-bold bg-red-50 p-2 rounded-lg border border-red-200">
-                    {unitError}
-                  </p>
-                )}
-              </form>
-
-              {/* Units Toggles List */}
-              <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
-                {units.map((u) => (
-                  <div
-                    key={u.id}
-                    className="flex items-center justify-between p-2.5 rounded-xl border border-neutral-100 bg-neutral-50/50 hover:bg-neutral-50 transition-all duration-150"
-                  >
-                    <span className="text-xs font-bold text-neutral-700">{u.label}</span>
-                    <div className="flex items-center space-x-2">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleUnit(u.id)}
-                        className={`w-9 h-5 rounded-full p-0.5 transition-colors duration-200 focus:outline-none cursor-pointer flex items-center ${
-                          u.enabled ? "bg-[#16A34A]" : "bg-neutral-300"
-                        }`}
-                      >
-                        <div
-                          className={`bg-white w-4 h-4 rounded-full shadow-xs transform transition-transform duration-200 ${
-                            u.enabled ? "translate-x-4" : "translate-x-0"
-                          }`}
-                        />
-                      </button>
-                      {u.isCustom && (
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteCustomUnit(u.id)}
-                          className="p-1 text-neutral-400 hover:text-red-500 rounded-lg hover:bg-neutral-100 transition-colors"
-                          title="Excluir unidade"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* CARD B: GERENCIAMENTO DE DADOS COMERCIAIS */}
-            <div className="bg-white rounded-2xl border border-neutral-200 p-5 shadow-xs space-y-4">
-              <div className="border-b border-neutral-100 pb-2">
-                <h3 className="text-xs font-black text-neutral-800 uppercase tracking-wider">
-                  Gerenciamento de Dados
-                </h3>
-                <p className="text-[10px] text-neutral-400">
-                  Exclusões de dados e tabelas com segurança
-                </p>
-              </div>
-
-              {/* Clickable full-block row elements (no separate icons!) */}
-              <div className="space-y-2.5" id="database-cleanup-actions">
-                {/* Limpar Estoque */}
-                <div
-                  onClick={() => initiateDeletion("estoque")}
-                  className="flex items-center justify-between p-3 rounded-xl border border-neutral-100 bg-neutral-50 hover:bg-neutral-100 active:bg-red-50/40 active:border-red-200 transition-all duration-200 hover:scale-[0.98] active:scale-[0.95] cursor-pointer"
-                >
-                  <div className="flex items-center space-x-3">
-                    <Package className="w-4 h-4 text-neutral-500 shrink-0" />
-                    <div>
-                      <h4 className="text-xs font-bold text-neutral-700">Limpar Estoque</h4>
-                      <p className="text-[9px] text-neutral-400">
-                        Apaga permanentemente os produtos físicos
-                      </p>
-                    </div>
-                  </div>
-                  <ChevronRight className="w-3.5 h-3.5 text-neutral-400" />
-                </div>
-
-                {/* Limpar Vendas */}
-                <div
-                  onClick={() => initiateDeletion("vendas")}
-                  className="flex items-center justify-between p-3 rounded-xl border border-neutral-100 bg-neutral-50 hover:bg-neutral-100 active:bg-red-50/40 active:border-red-200 transition-all duration-200 hover:scale-[0.98] active:scale-[0.95] cursor-pointer"
-                >
-                  <div className="flex items-center space-x-3">
-                    <TrendingUp className="w-4 h-4 text-neutral-500 shrink-0" />
-                    <div>
-                      <h4 className="text-xs font-bold text-neutral-700">Limpar Vendas</h4>
-                      <p className="text-[9px] text-neutral-400">Apaga registros de faturamento</p>
-                    </div>
-                  </div>
-                  <ChevronRight className="w-3.5 h-3.5 text-neutral-400" />
-                </div>
-
-                {/* Limpar Dívidas */}
-                <div
-                  onClick={() => initiateDeletion("dividas")}
-                  className="flex items-center justify-between p-3 rounded-xl border border-neutral-100 bg-neutral-50 hover:bg-neutral-100 active:bg-red-50/40 active:border-red-200 transition-all duration-200 hover:scale-[0.98] active:scale-[0.95] cursor-pointer"
-                >
-                  <div className="flex items-center space-x-3">
-                    <Receipt className="w-4 h-4 text-neutral-500 shrink-0" />
-                    <div>
-                      <h4 className="text-xs font-bold text-neutral-700">Limpar Dívidas</h4>
-                      <p className="text-[9px] text-neutral-400">
-                        Zera contas e fiados de clientes
-                      </p>
-                    </div>
-                  </div>
-                  <ChevronRight className="w-3.5 h-3.5 text-neutral-400" />
-                </div>
-
-                {/* Limpar Histórico */}
-                <div
-                  onClick={() => initiateDeletion("historico")}
-                  className="flex items-center justify-between p-3 rounded-xl border border-neutral-100 bg-neutral-50 hover:bg-neutral-100 active:bg-red-50/40 active:border-red-200 transition-all duration-200 hover:scale-[0.98] active:scale-[0.95] cursor-pointer"
-                >
-                  <div className="flex items-center space-x-3">
-                    <History className="w-4 h-4 text-neutral-400 shrink-0" />
-                    <div>
-                      <h4 className="text-xs font-bold text-neutral-700">Limpar Histórico</h4>
-                      <p className="text-[9px] text-neutral-400">Limpa logs do extrato de caixa</p>
-                    </div>
-                  </div>
-                  <ChevronRight className="w-3.5 h-3.5 text-neutral-400" />
-                </div>
-
-                {/* Limpar Painel Financeiro */}
-                <div
-                  onClick={() => initiateDeletion("financeiro")}
-                  className="flex items-center justify-between p-3 rounded-xl border border-neutral-100 bg-neutral-50 hover:bg-neutral-100 active:bg-red-50/40 active:border-red-200 transition-all duration-200 hover:scale-[0.98] active:scale-[0.95] cursor-pointer"
-                >
-                  <div className="flex items-center space-x-3">
-                    <TrendingUp className="w-4 h-4 text-neutral-400 shrink-0" />
-                    <div>
-                      <h4 className="text-xs font-bold text-neutral-700">
-                        Limpar Painel Financeiro
-                      </h4>
-                      <p className="text-[9px] text-neutral-400">
-                        Reseta saldo disponível de caixa
-                      </p>
-                    </div>
-                  </div>
-                  <ChevronRight className="w-3.5 h-3.5 text-neutral-400" />
-                </div>
-
-                {/* Reset Completo */}
-                <div
-                  onClick={() => initiateDeletion("completo")}
-                  className="flex items-center justify-between p-3 rounded-xl border border-dashed border-red-200 bg-red-50/30 hover:bg-red-100/40 active:bg-red-50 active:border-red-300 transition-all duration-200 hover:scale-[0.98] active:scale-[0.95] cursor-pointer mt-4"
-                >
-                  <div className="flex items-center space-x-3">
-                    <RefreshCw className="w-4 h-4 text-red-600 shrink-0" />
-                    <div>
-                      <h4 className="text-xs font-black text-red-700">Reset Completo</h4>
-                      <p className="text-[9px] text-red-600 font-semibold">
-                        Repõe todo o sistema comercial de fábrica
-                      </p>
-                    </div>
-                  </div>
-                  <ChevronRight className="w-3.5 h-3.5 text-red-500" />
-                </div>
-              </div>
-            </div>
-
-            {/* CARD: SOBRE O MINHA BANCA */}
-            <AboutSection />
-
-            {/* CARD C: SAIR DA CONTA (O ÚLTIMO ITEM DA PÁGINA) */}
-            <div className="bg-red-50/40 border border-red-200/55 rounded-2xl p-5 shadow-xs space-y-3.5">
-              <div>
-                <h4 className="text-xs font-black text-red-700 flex items-center">
-                  <LogOut className="w-3.5 h-3.5 mr-1" />
-                  <span>Sair da Minha Conta</span>
-                </h4>
-                <p className="text-[10px] text-red-600 font-semibold leading-relaxed mt-1">
-                  Encerra a sessão da sua banca no dispositivo de forma segura.
-                </p>
-              </div>
-              <button
-                onClick={onLogout}
-                className="w-full py-2.5 bg-[#DC2626] hover:bg-[#DC2626]/90 text-white text-xs font-black rounded-xl transition-all shadow-xs cursor-pointer text-center active:scale-[0.98]"
-              >
-                Sair da Minha Conta
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* DOUBLE CONFIRMATION MODAL */}
       <AnimatePresence>{confirmStep > 0 && renderConfirmModal()}</AnimatePresence>
     </div>
   );

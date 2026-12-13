@@ -10,7 +10,7 @@
 <!-- LOVABLE:END -->
 
 ## Minha Banca migration
-- Offline uses generated Workbox workers with an atomically precached root shell, revision-scoped NetworkFirst navigation keys and delayed activation; the sole guarded registrar stays in `src/app/lib/registerOfflineWorker.ts` so previews never cache the app. Capture installation before login and keep its control in authenticated layouts.
+- Offline uses generated Workbox workers with an atomically precached root shell, revision-scoped NetworkFirst navigation keys and delayed activation; keep `clientsClaim` disabled because Workbox 7.4's unawaited claim rejects during Chromium activation and discards the worker. The sole guarded registrar stays in `src/app/lib/registerOfflineWorker.ts` so previews never cache the app. Capture installation before login and keep its control in authenticated layouts.
 - The migrated app lives in `src/app/` and is rendered client-only from `src/routes/index.tsx`; keep its original code structure so future syncs with the old repo stay easy.
 - Firebase imports point to `src/app/shims/*` (Firestore/Auth/Storage APIs over Lovable Cloud); data lives in `public.app_docs` keyed by Firestore-style paths, with access rules in `public.app_can` ported from firestore.rules.
 - Migrated accounts keep their original Firebase UID through `public.legacy_uid_map`; `public.app_uid()` returns it so old paths keep working.

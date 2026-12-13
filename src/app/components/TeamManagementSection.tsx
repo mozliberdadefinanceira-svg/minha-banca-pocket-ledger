@@ -39,8 +39,7 @@ import { getCountryConfig, CountryCode } from "../lib/country";
 import { triggerProcessing } from "../lib/processing";
 import { getPlanLimits } from "../services/subscriptionUtils";
 import PortalModal from "./PortalModal";
-import { formatLilas, getMemberLilasStats } from "../services/lilasService";
-import { MemberLilasDetailModal } from "./MemberLilasDetailModal";
+import { LilasComingSoonCard } from "./LilasComingSoonCard";
 
 interface TeamManagementSectionProps {
   user: User;
@@ -203,27 +202,6 @@ export default function TeamManagementSection({ user, onViewPlans }: TeamManagem
   const [isInviteOpen, setIsInviteOpen] = useState(false);
   const [editingMember, setEditingMember] = useState<BancaMembership | null>(null);
   const [confirmRemoveMember, setConfirmRemoveMember] = useState<BancaMembership | null>(null);
-  const [selectedLilasMember, setSelectedLilasMember] = useState<BancaMembership | null>(null);
-  const [memberLilasMap, setMemberLilasMap] = useState<
-    Record<string, { balance: number; totalSpent: number }>
-  >({});
-
-  // Carregar dados de Lilas dos membros da equipa
-  useEffect(() => {
-    if (bancaMembers.length > 0) {
-      bancaMembers.forEach(async (m) => {
-        if (m.userUid) {
-          try {
-            const stats = await getMemberLilasStats(m.userUid, activeCountryCode);
-            setMemberLilasMap((prev) => ({
-              ...prev,
-              [m.userUid]: { balance: stats.balance, totalSpent: stats.totalSpent },
-            }));
-          } catch (e) {}
-        }
-      });
-    }
-  }, [bancaMembers, activeCountryCode]);
 
   // New Banca Form
   const [newBancaName, setNewBancaName] = useState("");
@@ -993,25 +971,7 @@ export default function TeamManagementSection({ user, onViewPlans }: TeamManagem
                   </span>
                 </div>
 
-                {/* Lilas Info Strip */}
-                <div className="flex items-center justify-between bg-purple-50/70 border border-purple-200/80 px-2.5 py-1.5 rounded-lg text-xs">
-                  <div className="flex items-center space-x-1.5 text-purple-950 font-bold min-w-0">
-                    <Sparkles className="w-3.5 h-3.5 text-purple-600 shrink-0" />
-                    <span className="text-[11px] text-purple-900">Saldo de Lilas:</span>
-                    <span className="font-mono text-xs font-black text-purple-950">
-                      {formatLilas(memberLilasMap[member.userUid]?.balance ?? 0)}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedLilasMember(member)}
-                    className="text-[10px] font-bold text-purple-700 hover:text-purple-900 hover:underline inline-flex items-center space-x-1 cursor-pointer shrink-0"
-                    title="Ver detalhes de Lilas do membro"
-                  >
-                    <span>Ver Lilas</span>
-                    <ChevronRight className="w-3 h-3" />
-                  </button>
-                </div>
+                <LilasComingSoonCard className="p-2.5 shadow-none" />
 
                 {/* Action Buttons */}
                 {effectivePermissions.canManageMembers && !isSelf && (
@@ -1250,8 +1210,7 @@ export default function TeamManagementSection({ user, onViewPlans }: TeamManagem
                 <div className="p-3 bg-purple-50 rounded-xl border border-purple-100 text-xs text-purple-900 flex items-start space-x-2">
                   <Sparkles className="w-4 h-4 text-purple-600 shrink-0 mt-0.5" />
                   <span className="text-[11px] leading-tight">
-                    <strong>Sistema Lilas:</strong> A gestão e convite de membros utiliza a
-                    estrutura do seu plano ativo e créditos Lilas.
+                    <strong>Lilás:</strong> As funções de Lilás chegarão em breve.
                   </span>
                 </div>
                 {/* Role selection */}
@@ -1578,13 +1537,6 @@ export default function TeamManagementSection({ user, onViewPlans }: TeamManagem
         </PortalModal>
       )}
 
-      {/* Modal de Detalhes de Lilas do Membro */}
-      <MemberLilasDetailModal
-        member={selectedLilasMember}
-        isOpen={!!selectedLilasMember}
-        onClose={() => setSelectedLilasMember(null)}
-        bancaCountry={activeCountryCode}
-      />
     </div>
   );
 }

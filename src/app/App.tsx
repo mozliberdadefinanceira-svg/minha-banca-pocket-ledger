@@ -20,10 +20,9 @@ import Logo from "./components/Logo";
 import ProfileTab from "./components/ProfileTab";
 import InstallPrompt, { useInstallApp } from "./components/InstallPrompt";
 import UpdatePrompt from "./components/UpdatePrompt";
-import { AndroidDownloadModal } from "./components/AndroidDownloadModal";
 import AdminTab from "./components/AdminTab";
 import { AdminLilasManagement } from "./components/AdminLilasManagement";
-import { LilasBalanceCard } from "./components/LilasBalanceCard";
+import { LilasComingSoonCard } from "./components/LilasComingSoonCard";
 import BlockedScreen from "./components/BlockedScreen";
 import CheckoutScreen from "./components/CheckoutScreen";
 import DemoCountrySelector from "./components/DemoCountrySelector";
@@ -38,12 +37,7 @@ import { temporaryAccess } from "./lib/manualPayment";
 import { ActiveBancaProvider, useActiveBancaController } from "./hooks/useActiveBanca";
 import { forceUnlockScroll } from "./lib/scrollLock";
 import { resolveAppTabAction } from "./lib/appNavigation";
-import SupportModule from "./components/SupportModule";
 import PresentationVideoModal from "./components/PresentationVideoModal";
-import {
-  subscribeToUserSupportMessages,
-  subscribeToAllSupportMessages,
-} from "./services/supportService";
 
 import {
   getReadNotificationIds,
@@ -107,12 +101,8 @@ function getHeaderTabTitle(tab: string): string {
       return "CONFIGURAÇÕES DO SISTEMA";
     case "parceiros":
       return "PROGRAMA DE PARCERIA";
-    case "perfil":
-      return "MEU PERFIL";
-    case "suporte":
-      return "SUPORTE E AJUDA";
     case "lilas":
-      return "ADMINISTRAÇÃO DE LILAS";
+      return "LILAS";
     default:
       return "PAINEL FINANCEIRO";
   }
@@ -253,33 +243,10 @@ export default function App() {
 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isNotificationModalOpen, setIsNotificationModalOpen] = useState(false);
-  const [isSupportOpen, setIsSupportOpen] = useState(false);
-  const [supportUnreadCount, setSupportUnreadCount] = useState(0);
 
   // Video Presentation Modal State & Auto-trigger on initial entry
   const [showPresentationVideoModal, setShowPresentationVideoModal] = useState<boolean>(false);
   const [hasAutoOpenedVideoModal, setHasAutoOpenedVideoModal] = useState<boolean>(false);
-
-  // Android Official App Download Modal (Manual trigger from settings/profile only)
-  const [showAndroidDownloadModal, setShowAndroidDownloadModal] = useState<boolean>(false);
-  const [isPostRegistrationDownload, setIsPostRegistrationDownload] = useState<boolean>(false);
-
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      // Clean up legacy flag if present
-      safeLocalStorage.removeItem("minha_banca_just_registered");
-
-      // Listen for manual event from Settings / Profile
-      const handleOpenAndroidDownload = () => {
-        setIsPostRegistrationDownload(false);
-        setShowAndroidDownloadModal(true);
-      };
-      window.addEventListener("open-android-download-modal", handleOpenAndroidDownload);
-      return () => {
-        window.removeEventListener("open-android-download-modal", handleOpenAndroidDownload);
-      };
-    }
-  }, [user?.firebaseUid]);
 
   useEffect(() => {
     if (!user || hasAutoOpenedVideoModal || isEmbedMode) return;
@@ -322,25 +289,6 @@ export default function App() {
       console.warn("Error reading URL search params for partner code in App:", e);
     }
   }, []);
-
-  useEffect(() => {
-    if (!user?.firebaseUid) return;
-    let unsub: (() => void) | null = null;
-    if (isAdmin(user)) {
-      unsub = subscribeToAllSupportMessages((allMsgs) => {
-        const count = allMsgs.filter((m) => m.senderRole === "user" && !m.readByAdmin).length;
-        setSupportUnreadCount(count);
-      });
-    } else {
-      unsub = subscribeToUserSupportMessages(user.firebaseUid, (userMsgs) => {
-        const count = userMsgs.filter((m) => m.senderRole === "admin" && !m.readByUser).length;
-        setSupportUnreadCount(count);
-      });
-    }
-    return () => {
-      if (unsub) unsub();
-    };
-  }, [user?.firebaseUid]);
 
   // --------------------------------------------------------------------------
   // Realtime Synchronized System Notifications & Commission Engine
@@ -1562,7 +1510,7 @@ export default function App() {
 
         {/* Top-Right: Sync Badge, Notification Bell, Search, Demo Exit, User Widget */}
         <div className="flex items-center space-x-2">
-          <SyncStatusBadge user={user} />
+          <SyncStatusBadge />
 
           {/* Notification Bell Button Desktop */}
           <button
@@ -1654,8 +1602,6 @@ export default function App() {
           activeTab={activeTab}
           onTabChange={handleTabChange}
           onNewSaleClick={handleOpenNewSale}
-          onOpenSupport={() => setIsSupportOpen(true)}
-          supportUnreadCount={supportUnreadCount}
           isAdminUser={isAdmin(user)}
           user={user}
           onViewPlans={() => setViewingPlans(true)}
@@ -1841,7 +1787,6 @@ export default function App() {
                   user={user}
                   onUserUpdate={handleUserUpdate}
                   onLogout={handleLogout}
-                  isDesktop={true}
                   onTabChange={handleTabChange}
                   onViewPlans={() => setViewingPlans(true)}
                   initialSubView="documents"
@@ -1861,26 +1806,14 @@ export default function App() {
               )}
               {activeTab === "lilas" && !isAdmin(user) && (
                 <div className="max-w-2xl mx-auto p-4 sm:p-6">
-                  <LilasBalanceCard user={user} variant="full" />
+                  <LilasComingSoonCard />
                 </div>
-              )}
-              {activeTab === "perfil" && (
-                <ProfileTab
-                  user={user}
-                  onUserUpdate={handleUserUpdate}
-                  onLogout={handleLogout}
-                  isDesktop={false}
-                  onTabChange={handleTabChange}
-                  onViewPlans={() => setViewingPlans(true)}
-                  onOpenVideoPresentation={() => setShowPresentationVideoModal(true)}
-                />
               )}
               {activeTab === "configuracoes" && (
                 <ProfileTab
                   user={user}
                   onUserUpdate={handleUserUpdate}
                   onLogout={handleLogout}
-                  isDesktop={true}
                   onTabChange={handleTabChange}
                   onViewPlans={() => setViewingPlans(true)}
                   onOpenVideoPresentation={() => setShowPresentationVideoModal(true)}
@@ -1907,8 +1840,6 @@ export default function App() {
         <DesktopRightNav
           activeTab={activeTab}
           onTabChange={handleTabChange}
-          onOpenSupport={() => setIsSupportOpen(true)}
-          supportUnreadCount={supportUnreadCount}
           isAdminUser={isAdmin(user)}
         />
       </div>
@@ -1940,9 +1871,6 @@ export default function App() {
           }}
         />
       )}
-
-      {/* Support Chat Module */}
-      <SupportModule user={user} isOpen={isSupportOpen} onClose={() => setIsSupportOpen(false)} />
 
       {/* 5. INTEGRATED OFFICAL LOGO PROCESSING INDICATOR (No white card background, transparent, non-blocking) */}
       <AnimatePresence>
@@ -2067,14 +1995,6 @@ export default function App() {
         onUserUpdate={handleUserUpdate}
       />
 
-      {/* Official Android App Download Modal (Requirements 3 & 4) */}
-      <AndroidDownloadModal
-        isOpen={showAndroidDownloadModal}
-        onClose={() => setShowAndroidDownloadModal(false)}
-        user={user}
-        isPostRegistration={isPostRegistrationDownload}
-        onContinueToDashboard={() => setShowAndroidDownloadModal(false)}
-      />
     </div>
     </ActiveBancaProvider>
   );

@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { manualPaymentSchema, temporaryAccess } from "../lib/manualPayment";
 import { PendingReviewBanner } from "./PendingReviewBanner";
+import { LilasComingSoonCard } from "./LilasComingSoonCard";
 import {
   Upload,
   Sparkles,
@@ -648,23 +649,8 @@ export default function CheckoutScreen({
                 })}
               </div>
 
-              {/* LILAS PREVIEW BANNER IN CHECKOUT */}
-              <div className="p-4 bg-gradient-to-r from-purple-50 via-indigo-50 to-purple-50 border border-purple-200/80 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-purple-900 max-w-4xl mx-auto shadow-xs">
-                <div className="flex items-center space-x-3">
-                  <div className="p-2 bg-purple-100 text-purple-600 rounded-xl shrink-0">
-                    <Sparkles className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <div className="flex items-center space-x-2">
-                      <span className="font-bold text-sm text-purple-900">
-                        Sistema Lilas (Ducma)
-                      </span>
-                    </div>
-                    <p className="text-purple-700 mt-0.5 text-xs">
-                      Lilas: Sistema de utilização e gestão de créditos do seu negócio.
-                    </p>
-                  </div>
-                </div>
+              <div className="mx-auto max-w-4xl">
+                <LilasComingSoonCard />
               </div>
             </motion.div>
           )}

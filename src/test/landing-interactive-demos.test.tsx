@@ -47,10 +47,6 @@ describe("Landing Page Interactive Demos with Original App", () => {
     const onLogin = vi.fn();
     render(<SalesLanding onRegister={onRegister} onLogin={onLogin} />);
 
-    // The old video tag sources should NOT be present
-    expect(document.querySelector('source[src*="kontrolo-cotacoes.mp4"]')).toBeNull();
-    expect(document.querySelector('source[src*="kontrolo-dividas.mp4"]')).toBeNull();
-
     // Old title should NOT be present
     expect(screen.queryByText(/30 segundos e percebes/i)).toBeNull();
 

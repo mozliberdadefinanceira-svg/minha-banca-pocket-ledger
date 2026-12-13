@@ -12,4 +12,8 @@ describe("app navigation actions", () => {
       expect(resolveAppTabAction(tab)).toEqual({ type: "change-tab", tab });
     },
   );
+
+  it("opens the unified settings screen for legacy profile links", () => {
+    expect(resolveAppTabAction("perfil")).toEqual({ type: "change-tab", tab: "configuracoes" });
+  });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useMemo } from "react";
-import { KONTROLO_CSS, KONTROLO_HTML } from "./landing/kontroloPage";
+import { MINHA_BANCA_CSS, MINHA_BANCA_HTML } from "./landing/minhaBancaPage";
 import InteractiveDemoPhones from "./landing/InteractiveDemoPhones";
 
 interface Props {
@@ -28,9 +28,9 @@ export default function SalesLanding({ onRegister, onLogin }: Props) {
 
   // Split HTML to remove the old static video section and embed InteractiveDemoPhones
   const { htmlBeforeDemo, htmlAfterDemo } = useMemo(() => {
-    const [before, rest] = KONTROLO_HTML.split("<!-- Demonstração -->");
+    const [before, rest] = MINHA_BANCA_HTML.split("<!-- Demonstração -->");
     if (!rest) {
-      return { htmlBeforeDemo: KONTROLO_HTML, htmlAfterDemo: "" };
+      return { htmlBeforeDemo: MINHA_BANCA_HTML, htmlAfterDemo: "" };
     }
     const splitIndex = rest.indexOf("<!-- Antes / depois -->");
     const after = splitIndex !== -1 ? rest.substring(splitIndex) : "";
@@ -78,7 +78,7 @@ export default function SalesLanding({ onRegister, onLogin }: Props) {
       } else if (/\/login/.test(href)) {
         ev.preventDefault();
         onLogin();
-      } else if (href === "#" || /^https:\/\/kontrolomz\.com\/?$/.test(href)) {
+      } else if (href === "#") {
         ev.preventDefault();
         getScroller(root)?.scrollTo({ top: 0, behavior: "smooth" });
       }
@@ -145,8 +145,8 @@ export default function SalesLanding({ onRegister, onLogin }: Props) {
 
   return (
     <>
-      <style>{KONTROLO_CSS}</style>
-      <div ref={rootRef} className="kontrolo-landing">
+      <style>{MINHA_BANCA_CSS}</style>
+      <div ref={rootRef} className="minha-banca-landing">
         <div dangerouslySetInnerHTML={{ __html: htmlBeforeDemo }} />
         <InteractiveDemoPhones onRegister={onRegister} />
         <div dangerouslySetInnerHTML={{ __html: htmlAfterDemo }} />

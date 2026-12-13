@@ -47,7 +47,7 @@ import {
   savePartnerPayoutSettings,
 } from "../services/partnerService";
 import PortalModal from "./PortalModal";
-import { LilasBalanceCard } from "./LilasBalanceCard";
+import { LilasComingSoonCard } from "./LilasComingSoonCard";
 
 function maskPhone(phone: string): string {
   if (!phone) return "";
@@ -77,7 +77,6 @@ export default function PartnerProgramTab({ user, onUserUpdate }: PartnerProgram
   const [refreshing, setRefreshing] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
-  const [isLilasModalOpen, setIsLilasModalOpen] = useState(false);
   const [activeSubTab, setActiveSubTab] = useState<
     "overview" | "referrals" | "rewards" | "convert" | "withdraw"
   >("overview");
@@ -902,29 +901,6 @@ export default function PartnerProgramTab({ user, onUserUpdate }: PartnerProgram
         </div>
       </div>
 
-      {/* LILAS PREVIEW BANNER IN PARTNER PROGRAM */}
-      <div className="bg-gradient-to-r from-purple-900 via-indigo-900 to-purple-950 text-white rounded-2xl p-4 md:p-5 border border-purple-700/50 shadow-md flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div className="flex items-center space-x-3.5">
-          <div className="p-2.5 bg-purple-500/20 border border-purple-400/30 text-purple-300 rounded-xl shrink-0">
-            <Sparkles className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex items-center space-x-2">
-              <h3 className="text-sm font-black text-white">Sistema Lilas (Ducma)</h3>
-            </div>
-            <p className="text-xs text-purple-200 mt-0.5">
-              Lilas: Sistema de utilização e gestão da Ducma no seu painel de parceiro.
-            </p>
-          </div>
-        </div>
-        <button
-          onClick={() => setIsLilasModalOpen(true)}
-          className="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold rounded-xl transition-all shadow-xs cursor-pointer active:scale-95 shrink-0"
-        >
-          Saiba Mais
-        </button>
-      </div>
-
       {/* 2. METRICS CARDS GRID (Saldos Separados por Moeda: MZN e BRL) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         {/* Card 1: Saldo Disponível (MZN & BRL) */}
@@ -1095,8 +1071,8 @@ export default function PartnerProgramTab({ user, onUserUpdate }: PartnerProgram
         </div>
       </div>
 
-      {/* 2.5 INTEGRACAO COM SISTEMA DE LILAS (SEPARADO DAS COMISSOES FINANCEIRAS) */}
-      <LilasBalanceCard user={user} variant="partner" />
+      {/* Lilás permanece interno; as funções públicas serão ativadas futuramente. */}
+      <LilasComingSoonCard />
 
       {/* 3. PARTNER CODE & REFERRAL LINK SHARING BOX */}
       <div className="bg-white p-6 rounded-2xl border border-neutral-100 shadow-sm space-y-4">
@@ -2815,80 +2791,6 @@ export default function PartnerProgramTab({ user, onUserUpdate }: PartnerProgram
             )}
           </div>
         </div>
-      )}
-
-      {/* LILAS INFO MODAL */}
-      {isLilasModalOpen && (
-        <PortalModal>
-          <div
-            className="fixed inset-0 bg-neutral-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-[60]"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) {
-                e.stopPropagation();
-                setIsLilasModalOpen(false);
-              }
-            }}
-          >
-            <div
-              className="bg-white rounded-3xl p-6 shadow-2xl max-w-md w-full space-y-4"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
-                <div className="flex items-center space-x-2.5">
-                  <div className="p-2 bg-purple-50 text-purple-600 rounded-xl">
-                    <Sparkles className="w-5 h-5" />
-                  </div>
-                  <h3 className="text-sm font-black text-neutral-900 uppercase tracking-wider">
-                    Futuro Sistema Lilas (Ducma)
-                  </h3>
-                </div>
-                <button
-                  onClick={() => setIsLilasModalOpen(false)}
-                  className="p-1 text-neutral-400 hover:text-neutral-700 rounded-lg cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <div className="space-y-4 text-xs text-neutral-600 leading-relaxed">
-                <div className="p-3 bg-purple-50 border border-purple-100 rounded-xl text-purple-900 flex items-center space-x-2">
-                  <Sparkles className="w-5 h-5 text-purple-600 shrink-0" />
-                  <span className="font-bold">Sistema Lilas disponível no Minha Banca.</span>
-                </div>
-                <p>
-                  O <strong>Lilas</strong> é o ecossistema e unidade de utilização da{" "}
-                  <strong>Ducma</strong>, que integra ferramentas avançadas de inteligência
-                  comercial, automação de bancas e programas de incentivo.
-                </p>
-                <div className="space-y-2 bg-neutral-50 p-3.5 rounded-xl border border-neutral-200">
-                  <h4 className="font-bold text-neutral-800">Avisos Importantes:</h4>
-                  <ul className="list-disc pl-4 space-y-1.5 text-neutral-600">
-                    <li>
-                      <strong>Sem Cobrança Atual:</strong> No momento, NENHUMA funcionalidade
-                      realiza qualquer cobrança ou desconto de Lilas.
-                    </li>
-                    <li>
-                      <strong>Assinatura Garantida:</strong> O seu plano ativo garante 100% dos
-                      recursos do aplicativo Minha Banca.
-                    </li>
-                    <li>
-                      <strong>Acesso Antecipado:</strong> Quando o sistema for liberado, os
-                      parceiros ativos receberão informações e benefícios em primeira mão.
-                    </li>
-                  </ul>
-                </div>
-                <div className="pt-2 flex justify-end">
-                  <button
-                    onClick={() => setIsLilasModalOpen(false)}
-                    className="px-4 py-2 bg-neutral-900 hover:bg-neutral-800 text-white font-bold rounded-xl text-xs cursor-pointer active:scale-95 transition-all"
-                  >
-                    Entendido
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </PortalModal>
       )}
 
       {/* PARTNER ACCEPTANCE CONFIRMATION MODAL */}
