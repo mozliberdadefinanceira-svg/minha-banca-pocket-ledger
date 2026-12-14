@@ -17,7 +17,9 @@ import {
   notifyReferrerInviteeSignedUp,
 } from "../services/systemNotificationService";
 import { validatePartnerCode } from "../services/partnerService";
-import { db, clearAllData, isolateLocalDataForPhone } from "../db/db";
+import { db, isolateLocalDataForPhone } from "../db/db";
+import { executeSyncCycle } from "../services/syncEngine";
+import { resolveConfirmedLocalLogin } from "../lib/loginFallback";
 import { doc } from "@/app/shims/firestore";
 import { db as firestoreDb } from "../firebase";
 import Onboarding from "./Onboarding";
@@ -391,7 +393,9 @@ export default function Login({ onLoginSuccess, initialMode, onBack }: LoginProp
       // Safe cleanup of any previous session without reloading the window
       safeLocalStorage.removeItem("minha_banca_user");
       safeLocalStorage.removeItem("force_logged_out");
-      await clearAllData();
+      await isolateLocalDataForPhone(fullPhone, {
+        trySync: () => executeSyncCycle(false, { pushOnly: true }),
+      });
 
       // Proceed to Profile Photo Step
       setIsSettingPhoto(true);
@@ -492,6 +496,7 @@ export default function Login({ onLoginSuccess, initialMode, onBack }: LoginProp
   const handleLoginSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError("");
+    setSuccessMessage("");
 
     if (!validatePhone(phone, selectedCountry!)) {
       setError(
@@ -507,11 +512,28 @@ export default function Login({ onLoginSuccess, initialMode, onBack }: LoginProp
     }
 
     beginManualLogin();
+    let localUser: any = null;
+    let cloudPinConfirmed = false;
+    let useConfirmedLocalFallback: (() => Promise<boolean>) | null = null;
     try {
       setSmsLoading(true);
       const fullPhone = canonicalizePhone(`${countryConfig.phonePrefix}${phone}`);
       const cleanInputDigits = String(fullPhone).replace(/\D/g, "");
       rememberEnteredPin(sanitizePin(pin));
+      useConfirmedLocalFallback = async () => {
+        const fallbackUser = await resolveConfirmedLocalLogin(
+          localUser,
+          cloudPinConfirmed,
+          fullPhone,
+          pin,
+        );
+        if (!fallbackUser) return false;
+        if (fallbackUser.id) await db.users.put(fallbackUser as any);
+        safeLocalStorage.removeItem("force_logged_out");
+        safeLocalStorage.setItem("minha_banca_user", JSON.stringify(fallbackUser));
+        onLoginSuccess(fallbackUser);
+        return true;
+      };
 
       // 1. Mandatory Isolation: Cancel any active sync listeners and purge stale canonical cache
       try {
@@ -519,8 +541,14 @@ export default function Login({ onLoginSuccess, initialMode, onBack }: LoginProp
         invalidateCanonicalUidCache();
       } catch (e) {}
 
-      // Never mix two accounts on one device: wipe local data that belongs to another phone.
-      await isolateLocalDataForPhone(fullPhone);
+      // Push first when possible; otherwise pending work is archived by owner.
+      // This operation never rejects a valid login because of unsent data.
+      const preservedPendingWork = await isolateLocalDataForPhone(fullPhone, {
+        trySync: () => executeSyncCycle(false, { pushOnly: true }),
+      });
+      if (preservedPendingWork) {
+        setSuccessMessage("Dados pendentes foram preservados neste aparelho.");
+      }
 
       // If current Firebase Auth session belongs to a different phone number, sign out cleanly
       const curAuthUser = auth.currentUser;
@@ -562,7 +590,7 @@ export default function Login({ onLoginSuccess, initialMode, onBack }: LoginProp
 
       // 2. Check local Dexie first strictly for THIS phone (Offline-First)
       const phoneVars = getPhoneVariations(fullPhone);
-      let localUser = null;
+      localUser = null;
       for (const pVar of phoneVars) {
         localUser = await db.users.where("phone").equals(pVar).first();
         if (localUser) break;
@@ -637,6 +665,7 @@ export default function Login({ onLoginSuccess, initialMode, onBack }: LoginProp
             if (cred && cred.user) {
               firebaseUid = cred.user.uid;
               authSuccess = true;
+              cloudPinConfirmed = true;
               logPinEvent("Firebase Email/Password Auth Success", {
                 phone: fullPhone,
                 matchedEmail: email,
@@ -672,6 +701,7 @@ export default function Login({ onLoginSuccess, initialMode, onBack }: LoginProp
               const vData: any = await vRes.json();
               if (vData.valid) {
                 firestorePinMatches = true;
+                cloudPinConfirmed = true;
                 if (vData.uid) serverMatchedUid = vData.uid;
                 logPinEvent("Server-side PIN verification succeeded via /api/verify-pin", {
                   phone: fullPhone,
@@ -797,6 +827,7 @@ export default function Login({ onLoginSuccess, initialMode, onBack }: LoginProp
           }
 
           if (firestorePinMatches) {
+            cloudPinConfirmed = true;
             // PIN is CORRECT! Authenticate with primary email/password or create credential if needed
             logPinEvent(
               "Firestore Direct PIN Validation Succeeded. Authenticating via Email/Password.",
@@ -874,6 +905,7 @@ export default function Login({ onLoginSuccess, initialMode, onBack }: LoginProp
       } = await Promise.race([migrationPromise, timeoutPromise]);
 
       if (!success) {
+        if (useConfirmedLocalFallback && await useConfirmedLocalFallback()) return;
         setError(migrationError || "Erro ao sincronizar com os seus dados comerciais.");
         setSmsLoading(false);
         return;
@@ -923,6 +955,13 @@ export default function Login({ onLoginSuccess, initialMode, onBack }: LoginProp
       }
     } catch (err: any) {
       console.error("Error during Login:", err);
+      if (useConfirmedLocalFallback) {
+        try {
+          if (await useConfirmedLocalFallback()) return;
+        } catch (fallbackError) {
+          console.warn("Confirmed local login fallback failed:", fallbackError);
+        }
+      }
       if (
         err?.code === "auth/admin-restricted-operation" ||
         err?.message?.includes("anônimo") ||
@@ -1584,6 +1623,11 @@ export default function Login({ onLoginSuccess, initialMode, onBack }: LoginProp
                         <ArrowRight className="w-3.5 h-3.5" />
                       </button>
                     )}
+                  </div>
+                )}
+                {successMessage && !error && (
+                  <div className="bg-amber-50 border border-amber-200 text-amber-800 text-xs p-3 rounded-xl mb-4 font-medium">
+                    {successMessage}
                   </div>
                 )}
 

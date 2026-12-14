@@ -47,6 +47,7 @@ export function useInstallApp() {
     const onInstalled = () => {
       promptEvent.current = null;
       setCanPrompt(false);
+      setInstalled(true);
       setInstalledElsewhere(true);
       try { localStorage.setItem(INSTALLED_KEY, "1"); } catch { /* ignore */ }
       setShowGuide(false);

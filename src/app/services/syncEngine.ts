@@ -1320,7 +1320,11 @@ export async function executeSyncCycle(
       }
 
       const remainingOutbox = await dexieDb.outbox.toArray();
-      const realPendingCount = remainingOutbox.filter((op) => op.state !== "SYNCED").length;
+      // Permanently failed work remains durable but is not an active pending
+      // operation. It can be retried without blocking login or sync status.
+      const realPendingCount = remainingOutbox.filter(
+        (op) => op.state !== "SYNCED" && op.state !== "FATAL_ERROR",
+      ).length;
 
       updateSyncState({
         pendingOutboxCount: realPendingCount,
@@ -1332,15 +1336,8 @@ export async function executeSyncCycle(
         } as any,
       });
 
-      // Clean up stale fatal errors older than 12h so they do not block future sync status
-      const staleFatalOps = remainingOutbox.filter(
-        (op) =>
-          (op.state === "FATAL_ERROR" || op.state === "PERMISSION_ERROR") &&
-          Date.now() - op.timestamp > 43200000,
-      );
-      if (staleFatalOps.length > 0) {
-        dexieDb.outbox.bulkDelete(staleFatalOps.map((op) => op.id!)).catch(() => {});
-      }
+      // Never expire failed business operations: age and retry count are not
+      // proof that the cloud received them.
 
       const duration = Date.now() - startTime;
       addDiagLog(

@@ -863,7 +863,9 @@ export default function App() {
           if (firebaseUser.email?.includes("@minhabanca.app")) {
             phoneHint = firebaseUser.email.split("@")[0];
             try {
-              await isolateLocalDataForPhone(phoneHint);
+              await isolateLocalDataForPhone(phoneHint, {
+                trySync: () => executeSyncCycle(false, { pushOnly: true }),
+              });
             } catch (e) {}
           }
 

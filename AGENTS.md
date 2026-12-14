@@ -18,7 +18,7 @@
 - Receipt submission and manual review use authenticated legacy API handlers and one service-role-only transactional database function; subscription dates, temporary access and commissions must never be derived from client approval flags.
 - Receipt review uses focused list/viewer components and selects submitted pending proofs before newer empty plan attempts; data-URL attachments become revocable browser Blob URLs so images and PDFs remain inspectable.
 - Temporary access uses separate plan and expiry fields, leaving purchased subscription dates untouched until approval; all access checks must evaluate the temporary deadline as well as paid access.
-- The active local database holds one account at a time; account switching must refuse deletion while any business record, outbox operation or deletion is unsynced, because pending work must survive until its own account uploads it.
+- The active local database holds one account at a time; login must never be refused for pending work. Before switching, try an online push, then atomically archive any unsent account data by phone and restore it only when its owner returns; demo data is freely removable.
 - The database guard discards non-admin profile writes whose phone differs from the signed-in account and rejects demo shop data, as a server-side backstop for the rule above.
 
 - AI receipt checks live in `src/lib/legacy-api/ai-receipt-check.server.ts` (pure `compareReceipt` rule + gateway extraction); AI never calls the approve action, only extends temporary access and creates locked pending commissions.

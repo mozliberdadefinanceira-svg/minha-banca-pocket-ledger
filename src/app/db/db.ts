@@ -119,6 +119,7 @@ export class MinhaBancaDB extends Dexie {
   invitations!: Table<BancaInvitation>;
   syncLogs!: Table<SyncLogEntry>;
   lilas_movements!: Table<LilasMovement, string>;
+  accountArchives!: Table<AccountArchive, string>;
 
   constructor() {
     super("MinhaBancaDB");
@@ -250,6 +251,9 @@ export class MinhaBancaDB extends Dexie {
     });
 
     this.version(17).stores({ users: "++id, phone, firebaseUid, docId" });
+    this.version(18).stores({
+      accountArchives: "&phoneKey, ownerUid, archivedAt",
+    });
     // The persistence boundary protects every profile source, including cloud
     // snapshots and backups, rather than relying on each caller to sanitize it.
     this.use({
@@ -977,7 +981,7 @@ export async function cleanupExcessStorage(): Promise<void> {
  * Completely clears all local data from Dexie DB, localStorage, and sessionStorage.
  * Used during logout or when switching accounts to ensure absolute isolation.
  */
-export async function clearAllData() {
+export async function clearAllData(options: { preserveAccountArchives?: boolean } = {}) {
   console.log("Starting absolute data wipe for account isolation...");
 
   // Disable live sync callbacks during the wipe to prevent accidental cloud deletion
@@ -1000,6 +1004,10 @@ export async function clearAllData() {
       await db.outbox.clear().catch((e) => console.error("Failed to clear outbox:", e));
       if (db.syncLogs)
         await db.syncLogs.clear().catch((e) => console.error("Failed to clear syncLogs:", e));
+      if (db.lilas_movements)
+        await db.lilas_movements.clear().catch((e) => console.error("Failed to clear Lilás movements:", e));
+      if (db.accountArchives && !options.preserveAccountArchives)
+        await db.accountArchives.clear().catch((e) => console.error("Failed to clear account archives:", e));
       console.log("Tables cleared successfully.");
     } catch (err) {
       console.error("Unexpected error during table clear:", err);
@@ -1045,64 +1053,254 @@ export async function migrateLocalCredentials() {
 
 const last9 = (v: unknown) => String(v ?? "").replace(/\D/g, "").slice(-9);
 
+const ACCOUNT_TABLE_NAMES = [
+  "users", "products", "sales", "debts", "history", "documents", "metrics",
+  "bancas", "memberships", "invitations", "outbox", "syncLogs", "lilas_movements",
+] as const;
+
+const ACCOUNT_STORAGE_KEYS = [
+  "minha_banca_user",
+  "minha_banca_active_banca_id",
+  "minha_banca_last_sync_time",
+  "minha_banca_last_sync_status",
+  "minha_banca_canonical_uid",
+] as const;
+
+export interface AccountArchive {
+  phoneKey: string;
+  ownerUid?: string;
+  archivedAt: number;
+  hasPendingWork: boolean;
+  tables: Partial<Record<(typeof ACCOUNT_TABLE_NAMES)[number], any[]>>;
+  storage: Record<string, string | null>;
+  deletionKey: string;
+  deletionQueue: string | null;
+}
+
+export interface AccountIsolationOptions {
+  /** Attempt an online push using the previous account before archiving its work. */
+  trySync?: () => Promise<unknown>;
+}
+
+function isDemoRecord(record: any): boolean {
+  if (!record) return false;
+  return Boolean(
+    record.isDemo ||
+    String(record.bancaId || "").startsWith("demo-") ||
+    String(record.id || "").startsWith("demo-banca-") ||
+    String(record.firebaseUid || "").startsWith("demo-uid-") ||
+    String(record.operatorUid || "").startsWith("demo-uid-") ||
+    String(record.userUid || "").startsWith("demo-uid-") ||
+    String(record.userId || "").startsWith("demo-uid-") ||
+    String(record.payload?.bancaId || "").startsWith("demo-") ||
+    String(record.payload?.operatorUid || "").startsWith("demo-uid-")
+  );
+}
+
+async function deleteDemoRecords(): Promise<boolean> {
+  let found = false;
+  for (const name of ACCOUNT_TABLE_NAMES) {
+    const table = db.table(name);
+    const demoIds = await table.filter(isDemoRecord).primaryKeys();
+    if (demoIds.length) {
+      found = true;
+      await table.bulkDelete(demoIds);
+    }
+  }
+  return found;
+}
+
+function deletionStorageFor(user: any): { key: string; value: string | null; count: number } {
+  const key = user?.firebaseUid
+    ? `minha_banca_deleted_records_${user.firebaseUid}`
+    : "minha_banca_deleted_records";
+  const value = safeLocalStorage.getItem(key);
+  try {
+    const queue = value ? JSON.parse(value) : [];
+    return { key, value, count: Array.isArray(queue) ? queue.length : 0 };
+  } catch {
+    return { key, value, count: value ? 1 : 0 };
+  }
+}
+
+async function inspectPendingWork(user: any) {
+  const businessTables = [
+    db.products, db.sales, db.debts, db.history, db.documents, db.lilas_movements,
+  ];
+  const pendingStatuses = new Set(["pending", "error", "quota_exceeded"]);
+  let pendingRecords = 0;
+  for (const table of businessTables) {
+    pendingRecords += await table
+      .filter((record: any) => pendingStatuses.has(String(record.syncStatus || "").toLowerCase()) && !isDemoRecord(record))
+      .count();
+  }
+  const outbox = await db.outbox.toArray();
+  const realOutbox = outbox.filter((op) => !isDemoRecord(op) && op.state !== "SYNCED" && op.state !== "FATAL_ERROR");
+  const retainedOutbox = outbox.filter((op) => !isDemoRecord(op) && op.state !== "SYNCED");
+  const deletions = deletionStorageFor(user);
+  return {
+    hasPendingWork: pendingRecords + realOutbox.length + deletions.count > 0,
+    hasWorkToArchive: pendingRecords + retainedOutbox.length + deletions.count > 0,
+  };
+}
+
+function accountSnapshot(user: any, hasPendingWork: boolean): AccountArchive {
+  const deletion = deletionStorageFor(user);
+  return {
+    phoneKey: last9(user?.phone),
+    ...(user?.firebaseUid ? { ownerUid: user.firebaseUid } : {}),
+    archivedAt: Date.now(),
+    hasPendingWork,
+    tables: {},
+    storage: {
+      ...Object.fromEntries(ACCOUNT_STORAGE_KEYS.map((key) => [key, safeLocalStorage.getItem(key)])),
+      minha_banca_user: user?.phone ? JSON.stringify(user) : null,
+    },
+    deletionKey: deletion.key,
+    deletionQueue: deletion.value,
+  };
+}
+
+async function restoreAccountArchive(archive: AccountArchive) {
+  for (const name of ACCOUNT_TABLE_NAMES) {
+    const records = archive.tables[name] || [];
+    if (!records.length) continue;
+    const table = db.table(name);
+    // Suppress local-write hooks while restoring; the original outbox is restored verbatim.
+    const values = name === "outbox"
+      ? records
+      : records.map((record) => ({ ...record, _isCloudWrite: true }));
+    await table.bulkPut(values);
+  }
+  for (const [key, value] of Object.entries(archive.storage)) {
+    if (value === null) safeLocalStorage.removeItem(key);
+    else safeLocalStorage.setItem(key, value);
+  }
+  if (archive.deletionQueue) safeLocalStorage.setItem(archive.deletionKey, archive.deletionQueue);
+  else safeLocalStorage.removeItem(archive.deletionKey);
+}
+
+function clearAccountSessionStorage(user?: any) {
+  for (const key of [
+    ...ACCOUNT_STORAGE_KEYS,
+    "minha_banca_real_user_backup",
+    "minha_banca_deleted_records",
+    ...(user?.firebaseUid ? [`minha_banca_deleted_records_${user.firebaseUid}`] : []),
+  ]) safeLocalStorage.removeItem(key);
+}
+
 /**
- * Switching accounts is refused until all local business writes are synced.
- * Never discard a sale, stock update, debt, document or deletion awaiting upload.
+ * Switch accounts without ever refusing login or deleting unsent business work.
+ * A foreign account with pending work is archived atomically and restored only
+ * when that phone logs in again. Legacy records without syncStatus are not pending.
  */
-export async function isolateLocalDataForPhone(phone: string): Promise<boolean> {
+export async function isolateLocalDataForPhone(
+  phone: string,
+  options: AccountIsolationOptions = {},
+): Promise<boolean> {
   const target = last9(phone);
   if (!target) return false;
-  let foreign = false;
-  try {
-    const users = await db.users.toArray();
-    foreign = users.some((u: any) => last9(u.phone) !== target);
-    if (!foreign) {
-      const demoBanca = await db.bancas.filter((b: any) => String(b.id || "").startsWith("demo-")).count();
-      const demoProducts = await db.products
-        .filter((p: any) => String(p.bancaId || "").startsWith("demo-"))
-        .count();
-      foreign = demoBanca + demoProducts > 0;
-    }
-  } catch (e) {
-    console.warn("[Isolation] Could not inspect local data:", e);
-  }
-  try {
-    const saved = JSON.parse(safeLocalStorage.getItem("minha_banca_user") || "null");
-    if (saved?.phone && last9(saved.phone) !== target) foreign = true;
-  } catch (e) {}
-  if (!foreign) return false;
+  let preservedPendingWork = false;
 
-  isLiveSyncingFromCloud = true;
   try {
-    const tables = [
-      db.users, db.products, db.sales, db.debts, db.history, db.documents, db.metrics,
-      db.bancas, db.memberships, db.invitations, db.outbox, db.syncLogs, db.lilas_movements,
-    ].filter(Boolean);
-    await db.transaction("rw", tables, async () => {
-      const pendingOutbox = await db.outbox.filter((op) => op.state !== "SYNCED").count();
-      const businessTables = [db.products, db.sales, db.debts, db.history, db.documents, db.lilas_movements];
-      const pendingRecords = (await Promise.all(businessTables.map((table) => table.filter((record: any) => record.syncStatus !== "synced" && !String(record.bancaId || "").startsWith("demo-")).count()))).reduce((total, count) => total + count, 0);
-      if (pendingOutbox || pendingRecords || getPendingDeletions().length) {
-        throw new Error("Existem dados ainda não sincronizados nesta conta. Entre na conta anterior e sincronize com internet antes de trocar. Os seus dados foram preservados.");
+    let saved: any = null;
+    try { saved = JSON.parse(safeLocalStorage.getItem("minha_banca_user") || "null"); } catch {}
+    const hadDemoSession = String(saved?.firebaseUid || "").startsWith("demo-uid-");
+    const hadDemoRecords = await db.users.filter(isDemoRecord).count() +
+      await db.products.filter(isDemoRecord).count() +
+      await db.sales.filter(isDemoRecord).count() +
+      await db.bancas.filter(isDemoRecord).count() > 0;
+    if (hadDemoSession || hadDemoRecords) await deleteDemoRecords();
+
+    const users = (await db.users.toArray()).filter((user) => !isDemoRecord(user));
+    let realBackup: any = null;
+    try { realBackup = JSON.parse(safeLocalStorage.getItem("minha_banca_real_user_backup") || "null"); } catch {}
+    const foreignUser = users.find((user) => last9(user.phone) !== target) || null;
+    const owner = (!isDemoRecord(saved) && saved?.phone && last9(saved.phone) !== target ? saved : null) ||
+      foreignUser ||
+      (realBackup?.phone && last9(realBackup.phone) !== target ? realBackup : null) ||
+      (!isDemoRecord(saved) && saved?.phone ? saved : null) ||
+      (realBackup?.phone ? realBackup : null) || users[0] || null;
+    const foreign = Boolean(
+      users.some((user) => last9(user.phone) !== target) ||
+      (owner?.phone && last9(owner.phone) !== target)
+    );
+    const targetArchive = await db.accountArchives.get(target).catch(() => undefined);
+
+    if (!foreign) {
+      if (hadDemoSession || hadDemoRecords) {
+        if (owner?.phone && last9(owner.phone) === target) {
+          safeLocalStorage.setItem("minha_banca_user", JSON.stringify(owner));
+        } else if (!owner) {
+          safeLocalStorage.removeItem("minha_banca_user");
+        }
+        safeLocalStorage.removeItem("minha_banca_real_user_backup");
       }
-      for (const table of tables) await table.clear();
-    });
-    for (const k of [
-      "minha_banca_user",
-      "minha_banca_active_banca_id",
-      "minha_banca_last_sync_time",
-      "minha_banca_last_sync_status",
-      "minha_banca_canonical_uid",
-      "minha_banca_real_user_backup",
-      "minha_banca_deleted_records",
-    ])
-      safeLocalStorage.removeItem(k);
+      if (targetArchive) {
+        isLiveSyncingFromCloud = true;
+        try {
+          await db.transaction("rw", [...ACCOUNT_TABLE_NAMES.map((name) => db.table(name)), db.accountArchives], async () => {
+            await restoreAccountArchive(targetArchive);
+            await db.accountArchives.delete(target);
+          });
+          preservedPendingWork = targetArchive.hasPendingWork;
+        } finally {
+          activeSyncsCounter = 0;
+          isLiveSyncingFromCloud = false;
+        }
+      }
+      invalidateLiveQueryCache();
+      return preservedPendingWork;
+    }
+
+    let pending = await inspectPendingWork(owner);
+    if (pending.hasPendingWork && options.trySync && typeof navigator !== "undefined" && navigator.onLine) {
+      try { await options.trySync(); } catch (error) {
+        console.warn("[Isolation] Pre-switch sync failed; preserving account data.", error);
+      }
+      pending = await inspectPendingWork(owner);
+    }
+
+    const shouldArchive = pending.hasWorkToArchive && owner?.phone;
+    const archive = shouldArchive ? accountSnapshot(owner, pending.hasPendingWork) : null;
+    if (archive) {
+      for (const name of ACCOUNT_TABLE_NAMES) archive.tables[name] = await db.table(name).toArray();
+    }
+
+    isLiveSyncingFromCloud = true;
+    try {
+      await db.transaction("rw", [...ACCOUNT_TABLE_NAMES.map((name) => db.table(name)), db.accountArchives], async () => {
+        // The archive and the active-table wipe commit together. A failed archive
+        // therefore leaves the original records untouched rather than losing them.
+        if (archive) await db.accountArchives.put(archive);
+        for (const name of ACCOUNT_TABLE_NAMES) await db.table(name).clear();
+        if (targetArchive) {
+          await restoreAccountArchive(targetArchive);
+          await db.accountArchives.delete(target);
+          preservedPendingWork = targetArchive.hasPendingWork;
+        }
+      });
+      if (archive) preservedPendingWork = true;
+      clearAccountSessionStorage(owner);
+      if (targetArchive) {
+        for (const [key, value] of Object.entries(targetArchive.storage)) {
+          if (value !== null) safeLocalStorage.setItem(key, value);
+        }
+      }
+    } finally {
+      activeSyncsCounter = 0;
+      isLiveSyncingFromCloud = false;
+    }
     invalidateLiveQueryCache();
+  } catch (error) {
+    // Login must remain available even if browser storage fails. Dexie's atomic
+    // transaction keeps the original account intact when an archive cannot finish.
+    console.warn("[Isolation] Account switch continued without discarding local data:", error);
   } finally {
     activeSyncsCounter = 0;
     isLiveSyncingFromCloud = false;
   }
-  return true;
+  return preservedPendingWork;
 }
 
 // In-memory cache for Live Query results to prevent momentary "00" flicker on tab switches or component re-renders

@@ -1717,7 +1717,7 @@ export async function completePhoneAuthLoginOrMigration(
       // Completely new user - initialize basic profile
       // CRITICAL: Clear all residual data from previous users on this device for absolute isolation
       console.log("Clearing residual local data for brand new user...");
-      await clearAllData();
+      await clearAllData({ preserveAccountArchives: true });
 
       return { success: true, user: { phone, firebaseUid, isNew: true } };
     }
@@ -1758,7 +1758,7 @@ export async function registerAccountInCloud(
 
     // 1. Clear local data to ensure a completely clean slate
     console.log("[CREATE_ACCOUNT] 1. Clearing local Dexie data...");
-    await clearAllData();
+    await clearAllData({ preserveAccountArchives: true });
     console.log("[CREATE_ACCOUNT] 1. Local data cleared.");
 
     // 2. Auth creation / sign in with 8s timeout protection

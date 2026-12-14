@@ -42,6 +42,12 @@
 - [x] Testes: 18 passaram (cache local, PIN, limites de rede, preservação e venda imediata)
 - [ ] Verificação final de reabertura e atualização offline no aplicativo publicado e no domínio Cloudflare — teste publicado confirmou worker descartado por clients.claim durante ativação; clientsClaim foi desativado no código, mas a correção ainda precisa ser publicada e retestada
 
+## Login sem bloqueio por pendências
+- [x] Aceitar sempre a troca de conta; ignorar registos antigos/Lilás sem marca e demonstração na deteção de pendências
+- [x] Tentar enviar pendências online e arquivar/restaurar por telefone sem apagar nem misturar dados
+- [x] Permitir dados locais após PIN confirmado quando a leitura da nuvem falhar
+- [x] Testar troca com/sem internet, pendências, falhas permanentes e demonstração; build OK, 71 testes e fluxo móvel offline A→B→A→demonstração→A verificados
+
 ## Limpeza e simplificação
 - [ ] Testar no app publicado: reabertura offline, atalhos Nova Venda/Estoque, atualização sem tela branca e persistência do login; corrigir falhas
 - [x] Remover código e acessos da janela Android, diagnósticos de sincronização, suporte interno, marca antiga e ação duplicada do painel financeiro

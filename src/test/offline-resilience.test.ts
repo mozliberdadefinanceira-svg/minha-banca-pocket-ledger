@@ -5,6 +5,7 @@ import { createLocalPinVerifier, protectLocalUser, verifyLocalPin } from "../app
 import { safeLocalStorage } from "../app/lib/safeStorage";
 import { boundedFetch, withNetworkTimeout } from "../app/lib/networkTimeout";
 import { db, cleanupExcessStorage, isolateLocalDataForPhone } from "../app/db/db";
+import { resolveConfirmedLocalLogin } from "../app/lib/loginFallback";
 import { createOfflineNavigationPlugins, isOfflineNavigation } from "../app/lib/offlinePolicy";
 
 const user = { fullName: "Teste Offline", shopName: "Banca Teste", phone: "+258841111111", pin: "0123", firebaseUid: "offline-owner", createdAt: new Date(), onboardingAnswers: {} };
@@ -50,19 +51,93 @@ describe("durable offline credentials", () => {
 });
 
 describe("pending data isolation", () => {
-  it("preserves an unsynced sale and account when switching phone", async () => {
+  it.each(["pending", "error", "quota_exceeded"])("accepts a switch and restores %s sales only for their owner", async (syncStatus) => {
     await db.users.add(user);
     safeLocalStorage.setItem("minha_banca_user", JSON.stringify(user));
-    const saleId = await db.sales.add({ totalValue: 160, amountReceived: 160, totalProfit: 60, timestamp: new Date(), status: "fully_paid", items: [], syncStatus: "pending", bancaId: "banca_offline-owner" } as any);
-    await expect(isolateLocalDataForPhone("+258842222222")).rejects.toThrow("dados ainda não sincronizados");
+    const saleId = await db.sales.add({ totalValue: 160, amountReceived: 160, totalProfit: 60, timestamp: new Date(), status: "fully_paid", items: [], syncStatus, bancaId: "banca_offline-owner", _isCloudWrite: true } as any);
+    safeLocalStorage.setItem("minha_banca_deleted_records_offline-owner", JSON.stringify([{ collection: "products", id: "old-product", deletedAt: 1 }]));
+
+    await expect(isolateLocalDataForPhone("+258842222222")).resolves.toBe(true);
+    expect(await db.sales.count()).toBe(0);
+    expect(await db.accountArchives.count()).toBe(1);
+    expect(safeLocalStorage.getItem("minha_banca_user")).toBeNull();
+
+    const secondUser = { ...user, phone: "+258842222222", firebaseUid: "second-owner" };
+    await db.users.add(secondUser);
+    safeLocalStorage.setItem("minha_banca_user", JSON.stringify(secondUser));
+    await expect(isolateLocalDataForPhone(user.phone)).resolves.toBe(true);
+
     expect((await db.sales.get(saleId))?.totalValue).toBe(160);
-    expect((await db.users.toArray())[0]?.phone).toBe(user.phone);
+    expect((await db.sales.get(saleId))?.syncStatus).toBe(syncStatus);
+    expect((await db.users.toArray()).map((entry) => entry.phone)).toEqual([user.phone]);
     expect(JSON.parse(safeLocalStorage.getItem("minha_banca_user") || "null").phone).toBe(user.phone);
+    expect(safeLocalStorage.getItem("minha_banca_deleted_records_offline-owner")).toContain("old-product");
+    expect(await db.accountArchives.count()).toBe(0);
   });
-  it("never expires old pending outbox operations during storage cleanup", async () => {
-    const id = await db.outbox.add({ collection: "sales", docId: "sale-160", operation: "create", operationId: "offline-sale", state: "RETRYABLE_ERROR", attempts: 10, timestamp: Date.now() - 30 * 86400000, payload: { totalValue: 160 } } as any);
+
+  it("does not treat legacy records or unmarked Lilás movements as pending", async () => {
+    await db.users.add(user);
+    safeLocalStorage.setItem("minha_banca_user", JSON.stringify(user));
+    await db.products.add({ name: "Produto antigo", quantity: 2, bancaId: "banca_offline-owner", _isCloudWrite: true } as any);
+    await db.lilas_movements.put({ id: "legacy-lilas", userUid: user.firebaseUid, bancaId: "banca_offline-owner", timestamp: Date.now(), type: "earn", operationType: "sale", amount: 5 } as any);
+
+    await expect(isolateLocalDataForPhone("+258842222222")).resolves.toBe(false);
+    expect(await db.products.count()).toBe(0);
+    expect(await db.lilas_movements.count()).toBe(0);
+    expect(await db.accountArchives.count()).toBe(0);
+  });
+
+  it("tries an online push before archiving and clears fully synced work", async () => {
+    await db.users.add(user);
+    safeLocalStorage.setItem("minha_banca_user", JSON.stringify(user));
+    const saleId = await db.sales.add({ totalValue: 80, syncStatus: "pending", bancaId: "banca_offline-owner", _isCloudWrite: true } as any);
+    const trySync = vi.fn(async () => {
+      await db.sales.update(saleId, { syncStatus: "synced", _isCloudWrite: true } as any);
+    });
+
+    await expect(isolateLocalDataForPhone("+258842222222", { trySync })).resolves.toBe(false);
+    expect(trySync).toHaveBeenCalledOnce();
+    expect(await db.accountArchives.count()).toBe(0);
+  });
+
+  it("keeps permanently failed outbox work without letting it block a switch", async () => {
+    await db.users.add(user);
+    safeLocalStorage.setItem("minha_banca_user", JSON.stringify(user));
+    const id = await db.outbox.add({ collection: "sales", docId: "sale-160", operation: "create", operationId: "offline-sale", userId: user.firebaseUid, state: "FATAL_ERROR", attempts: 10, timestamp: Date.now() - 30 * 86400000, payload: { totalValue: 160 } } as any);
     await cleanupExcessStorage();
     expect((await db.outbox.get(id))?.payload.totalValue).toBe(160);
+
+    await expect(isolateLocalDataForPhone("+258842222222")).resolves.toBe(true);
+    expect(await db.outbox.count()).toBe(0);
+    const archived = await db.accountArchives.get("841111111");
+    expect(archived?.tables.outbox?.[0]?.payload.totalValue).toBe(160);
+    expect(archived?.hasPendingWork).toBe(false);
+  });
+
+  it("cleans demo records freely without creating an account archive", async () => {
+    const demoUser = { ...user, phone: "+258841234567", firebaseUid: "demo-uid-mz" };
+    await db.users.add(demoUser);
+    safeLocalStorage.setItem("minha_banca_user", JSON.stringify(demoUser));
+    await db.sales.add({ totalValue: 50, syncStatus: "pending", bancaId: "demo-banca-mz", operatorUid: "demo-uid-mz", _isCloudWrite: true } as any);
+
+    await expect(isolateLocalDataForPhone(user.phone)).resolves.toBe(false);
+    expect(await db.users.count()).toBe(0);
+    expect(await db.sales.count()).toBe(0);
+    expect(await db.accountArchives.count()).toBe(0);
+  });
+});
+
+describe("confirmed local login fallback", () => {
+  it("allows local data after cloud PIN confirmation and protects the entered PIN", async () => {
+    const fallback = await resolveConfirmedLocalLogin(user, true, "+258841111111", "0123");
+    expect(fallback?.phone).toBe(user.phone);
+    expect(fallback).not.toHaveProperty("pin");
+    expect(await verifyLocalPin("0123", fallback)).toBe(true);
+  });
+
+  it("never uses local data without cloud confirmation or for another phone", async () => {
+    await expect(resolveConfirmedLocalLogin(user, false, user.phone, "0123")).resolves.toBeNull();
+    await expect(resolveConfirmedLocalLogin(user, true, "+258842222222", "0123")).resolves.toBeNull();
   });
 });
 
