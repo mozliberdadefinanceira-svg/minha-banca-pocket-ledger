@@ -53,7 +53,7 @@ export default function UpdatePrompt() {
           initial={{ opacity: 0, y: 50, scale: 0.95 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 50, scale: 0.95 }}
-          className="fixed bottom-24 md:bottom-8 left-4 right-4 md:left-auto md:right-8 md:w-96 bg-neutral-900 text-white rounded-2xl shadow-2xl z-50 p-4 border border-neutral-800 flex flex-col space-y-3"
+          className="fixed bottom-24 md:bottom-8 left-4 right-4 md:left-auto md:right-8 md:w-96 bg-neutral-900 text-white rounded-2xl shadow-2xl z-[9995] p-4 border border-neutral-800 flex flex-col space-y-3"
           id="pwa-update-banner"
         >
           <div className="flex items-start justify-between space-x-3">
