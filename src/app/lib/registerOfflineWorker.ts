@@ -25,6 +25,15 @@ export async function registerOfflineWorker() {
   }
   try {
     const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+    // Tell the update prompt as soon as a newer worker finishes installing while the app is open.
+    reg.addEventListener("updatefound", () => {
+      const next = reg.installing;
+      next?.addEventListener("statechange", () => {
+        if (next.state === "installed" && navigator.serviceWorker.controller) {
+          window.dispatchEvent(new CustomEvent("sw-update-available", { detail: reg }));
+        }
+      });
+    });
     if (navigator.storage?.persist) await navigator.storage.persist().catch(() => false);
     // Make sure the page opened now is cached so the app opens from zero with no internet.
     const cache = await caches.open(`workbox-runtime-${reg.scope}`);

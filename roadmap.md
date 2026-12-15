@@ -56,3 +56,9 @@
 - [x] Lilás para utilizadores: apenas Em breve e mensagem ao tocar; manter implementação interna
 - [x] Manter vídeo de apresentação, modo demonstração, página de vendas e contactos WhatsApp de pagamento recusado/conta bloqueada
 - [ ] Validar testes, navegação desktop/móvel e offline após a limpeza — build OK; validação visual/publicada interrompida por falta de créditos
+
+## Offline no app instalado (15/12)
+- [x] sw.js gerado sem clientsClaim/skipWaiting automático + teste que lê dist/client/sw.js
+- [x] Teste real da versão final (build de produção local, telemóvel): abrir, atalhos Nova Venda/Estoque, sessão e dados locais, recarregar, aviso de atualização e abertura após atualizar — tudo sem internet
+- [x] Domínio próprio (Cloudflare): sw.js/workbox seguem a pasta pública real do build (.output/public fora da Lovable), tela de reserva embutida no worker, cabeçalhos sem cache longo; teste cobre as duas pastas finais
+- [ ] Publicar na Lovable e refazer o deploy do domínio minhabanca.ducma.online; depois abrir o app uma vez com internet em cada endereço e confirmar no celular em modo voo — depende do utilizador

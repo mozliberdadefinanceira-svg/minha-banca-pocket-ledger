@@ -165,6 +165,19 @@ describe("offline app shell versions", () => {
     if (!old) throw new Error("Missing old plugin");
     expect(await old.cacheKeyWillBeUsed({ request: new Request("https://app.test/") })).not.toBe(root);
   });
+  it("shows the embedded fallback screen without requesting any file when no shell is cached", async () => {
+    const plugin = createOfflineNavigationPlugins("release-3", "<h1>Guardado</h1>")[0];
+    if (!plugin) throw new Error("Missing plugin");
+    const requested: string[] = [];
+    vi.stubGlobal("caches", { match: async (key: string) => { requested.push(key); return undefined; } });
+    try {
+      const response = await plugin.handlerDidError({ request: new Request("https://app.test/?shortcut=stock") });
+      expect(response?.status).toBe(200);
+      expect(response?.headers.get("content-type")).toContain("text/html");
+      expect(await response?.text()).toBe("<h1>Guardado</h1>");
+      expect(requested).toEqual(["https://app.test/?__WB_REVISION__=release-3"]);
+    } finally { vi.unstubAllGlobals(); }
+  });
   it("never caches API or OAuth navigations", () => {
     expect(isOfflineNavigation({ mode: "navigate" }, new URL("https://app.test/api/admin/users"))).toBe(false);
     expect(isOfflineNavigation({ mode: "navigate" }, new URL("https://app.test/~oauth"))).toBe(false);
