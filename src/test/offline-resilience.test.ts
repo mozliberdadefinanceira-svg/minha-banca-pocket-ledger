@@ -152,7 +152,7 @@ describe("bounded network", () => {
 });
 
 describe("offline app shell versions", () => {
-  it("maps all app addresses and shortcuts to the same versioned shell", async () => {
+  it("maps the start page and its shortcuts to one versioned shell, and other pages to their own", async () => {
     const plugin = createOfflineNavigationPlugins("release-2")[0];
     if (!plugin) throw new Error("Missing plugin");
     const root = await plugin.cacheKeyWillBeUsed({ request: new Request("https://app.test/") });
@@ -160,7 +160,9 @@ describe("offline app shell versions", () => {
     const stock = await plugin.cacheKeyWillBeUsed({ request: new Request("https://app.test/?shortcut=stock") });
     const demo = await plugin.cacheKeyWillBeUsed({ request: new Request("https://app.test/demo") });
     expect(root).toBe("https://app.test/?mb-shell=release-2");
-    expect(sale).toBe(root); expect(stock).toBe(root); expect(demo).toBe(root);
+    expect(sale).toBe(root); expect(stock).toBe(root);
+    // The demo page (embedded in the sales page) must never overwrite the start page's saved copy.
+    expect(demo).toBe("https://app.test/demo?mb-shell=release-2");
     const old = createOfflineNavigationPlugins("release-1")[0];
     if (!old) throw new Error("Missing old plugin");
     expect(await old.cacheKeyWillBeUsed({ request: new Request("https://app.test/") })).not.toBe(root);
