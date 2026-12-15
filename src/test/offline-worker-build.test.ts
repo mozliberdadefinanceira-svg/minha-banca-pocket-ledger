@@ -36,7 +36,11 @@ describe("offline worker", () => {
     expect(registrar).toContain("shellCacheKey(revision)");
     expect(registrar).not.toMatch(/cache\.add\(/);
     const [plugin] = createOfflineNavigationPlugins("123");
-    expect(String(plugin?.cacheKeyWillBeUsed)).toContain(JSON.stringify(shellCacheKey("123")));
+    const keyFor = (url: string) => plugin?.cacheKeyWillBeUsed({ request: { url } } as { request: Request });
+    expect(keyFor("https://x.test/")).toBe(`https://x.test${shellCacheKey("123")}`);
+    expect(keyFor("https://x.test/?shortcut=stock")).toBe(`https://x.test${shellCacheKey("123")}`);
+    // Another page (the demo, also embedded in the sales page) never replaces the start page's copy.
+    expect(keyFor("https://x.test/demo?country=MZ&embed=1")).toBe("https://x.test/demo?mb-shell=123");
     expect(shellCacheKey("123")).toBe("/?mb-shell=123");
   });
 

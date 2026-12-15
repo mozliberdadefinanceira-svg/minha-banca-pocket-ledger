@@ -15,7 +15,9 @@ export function createOfflineNavigationPlugins(revision: string, fallbackHtml = 
   const precache = `/?__WB_REVISION__=${encodeURIComponent(revision)}`;
   return [
     {
-      cacheKeyWillBeUsed: new Function("context", `return new URL(${JSON.stringify(key)}, context.request.url).href;`) as (context: { request: Request }) => Promise<string>,
+      // One saved copy per page address (query dropped): "/" keeps the start page's key, so
+      // visiting /demo (also embedded in the sales page) can never overwrite the start page.
+      cacheKeyWillBeUsed: new Function("context", `var u = new URL(context.request.url); return new URL(u.pathname + ${JSON.stringify(key.slice(1))}, u).href;`) as (context: { request: Request }) => Promise<string>,
       cachedResponseWillBeUsed: new Function("context", `return context.cachedResponse || caches.match(new URL(${JSON.stringify(precache)}, context.request.url).href);`) as (context: { request: Request; cachedResponse?: Response }) => Promise<Response | undefined>,
       handlerDidError: new Function("context", `return caches.match(new URL(${JSON.stringify(precache)}, context.request.url).href).then(response => response || new Response(${JSON.stringify(fallbackHtml)}, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } }));`) as (context: { request: Request }) => Promise<Response | undefined>,
     },
