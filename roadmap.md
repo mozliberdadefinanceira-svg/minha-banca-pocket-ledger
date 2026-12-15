@@ -27,7 +27,7 @@
 - [x] Otimizar desempenho global e transições entre abas: estado da banca partilhado, modais pesados montados só ao abrir, consultas reativas sem atualizações globais duplicadas e sincronização incremental com reconciliação completa a cada 5 minutos.
 - [x] Corrigir botões bloqueados nos formulários de venda, estoque e dívidas: atalhos de venda já não abrem ecrã vazio; janelas usam altura dinâmica e área segura; venda, produto e dívida testados no telemóvel.
 - [x] Publicar e verificar produto, venda e dívida no endereço público https://minha-banca-app.lovable.app — fluxos concluídos no telemóvel.
-- [ ] Verificar o domínio externo servido pelo Cloudflare — aguarda o endereço exato; nenhum domínio próprio está ligado ao projeto.
+- [x] Domínio externo identificado: minhabanca.ducma.online (Cloudflare Pages)
 - [x] Offline total: app abre do zero sem internet (modo voo) e sincroniza ao voltar
 - [x] IA confere comprovativo (nome do destinatário, número de transferência, valor do plano); se bater, acesso total aguardando confirmação do admin
 - [x] Comissão de conta aprovada pela IA fica pendente (não sacável) até o admin confirmar; rejeição cancela
@@ -61,4 +61,14 @@
 - [x] sw.js gerado sem clientsClaim/skipWaiting automático + teste que lê dist/client/sw.js
 - [x] Teste real da versão final (build de produção local, telemóvel): abrir, atalhos Nova Venda/Estoque, sessão e dados locais, recarregar, aviso de atualização e abertura após atualizar — tudo sem internet
 - [x] Domínio próprio (Cloudflare): sw.js/workbox seguem a pasta pública real do build (.output/public fora da Lovable), tela de reserva embutida no worker, cabeçalhos sem cache longo; teste cobre as duas pastas finais
-- [ ] Publicar na Lovable e refazer o deploy do domínio minhabanca.ducma.online; depois abrir o app uma vez com internet em cada endereço e confirmar no celular em modo voo — depende do utilizador
+- [x] Substituído pela secção "Offline no domínio próprio e atalhos"
+
+## Offline no domínio próprio e atalhos (15/12, tarde)
+- [x] Precache sem `_worker.js` nem ficheiros de controlo do Cloudflare Pages; teste falha se voltarem ou se algum ficheiro listado não existir na pasta pública
+- [x] Atalhos Nova Venda e Estoque abrem o ecrã certo (com sessão, ou logo após entrar); vídeo de apresentação não cobre o atalho
+- [x] Cópia de reserva da página inicial guardada com a mesma chave que o worker lê
+- [x] sw.js/workbox/offline.html com `no-store` e registo sem cache HTTP
+- [x] Fontes servidas pelo próprio app
+- [x] Demonstrações embutidas na página de vendas deixaram de desinstalar o worker offline
+- [x] Teste real da versão Cloudflare Pages (wrangler, telemóvel): instalar, entrar com telefone+PIN sem internet, Estoque e Nova Venda com dados locais, fontes offline
+- [ ] Publicar na Lovable e refazer o deploy do domínio; abrir uma vez com internet em cada endereço e confirmar em modo voo; confirmar o cabeçalho de cache real do sw.js no domínio — depende do utilizador

@@ -36,7 +36,7 @@ import { PendingReviewBanner } from "./components/PendingReviewBanner";
 import { temporaryAccess } from "./lib/manualPayment";
 import { ActiveBancaProvider, useActiveBancaController } from "./hooks/useActiveBanca";
 import { forceUnlockScroll } from "./lib/scrollLock";
-import { resolveAppTabAction } from "./lib/appNavigation";
+import { resolveAppTabAction, resolveShortcutAction, withoutShortcut, type AppTabAction } from "./lib/appNavigation";
 import PresentationVideoModal from "./components/PresentationVideoModal";
 
 import {
@@ -166,7 +166,13 @@ export default function App() {
   }, [user?.firebaseUid, user?.phone, user?.primaryColor, user?.theme, user?.preferencesUpdatedAt]);
 
   const [isDemoExited, setIsDemoExited] = useState(false);
-  const [authMode, setAuthMode] = useState<null | "login" | "register">(null);
+  // Installed-app shortcut ("Nova Venda" / "Estoque"): applied once the account is open.
+  const pendingShortcut = useRef<AppTabAction | null>(
+    typeof window !== "undefined" ? resolveShortcutAction(window.location.search) : null,
+  );
+  const launchedByShortcut = useRef(pendingShortcut.current !== null);
+  // A shortcut comes from the installed app, so go straight to sign-in instead of the sales page.
+  const [authMode, setAuthMode] = useState<null | "login" | "register">(pendingShortcut.current ? "login" : null);
   useEffect(() => {
     if (isDemoRoute) {
       setIsDemoExited(false);
@@ -249,7 +255,8 @@ export default function App() {
   const [hasAutoOpenedVideoModal, setHasAutoOpenedVideoModal] = useState<boolean>(false);
 
   useEffect(() => {
-    if (!user || hasAutoOpenedVideoModal || isEmbedMode) return;
+    // Opened from a home-screen shortcut: go straight to that screen; the video waits for a normal opening.
+    if (!user || hasAutoOpenedVideoModal || isEmbedMode || launchedByShortcut.current) return;
     const isWatched = Boolean(user.videoPresentationState?.watched);
     if (!isWatched) {
       setShowPresentationVideoModal(true);
@@ -1356,6 +1363,15 @@ export default function App() {
     setActiveTab(action.tab);
     forceUnlockScroll();
   };
+
+  useEffect(() => {
+    const action = pendingShortcut.current;
+    if (!action || !user || loading || isLoginTransition) return;
+    pendingShortcut.current = null;
+    window.history.replaceState(window.history.state, "", withoutShortcut(window.location.pathname, window.location.search, window.location.hash));
+    if (action.type === "open-sale") void handleOpenNewSale();
+    else handleTabChange(action.tab);
+  }, [user?.firebaseUid, user?.phone, loading, isLoginTransition]);
 
   // Safety timer to prevent any lingering transition state
   useEffect(() => {

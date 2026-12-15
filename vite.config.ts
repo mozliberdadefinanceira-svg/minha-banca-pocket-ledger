@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 import { VitePWA } from "vite-plugin-pwa";
-import { createOfflineNavigationPlugins } from "./src/app/lib/offlinePolicy";
+import { NON_PUBLIC_BUILD_FILES, createOfflineNavigationPlugins } from "./src/app/lib/offlinePolicy";
 
 const shellRevision = String(Date.now());
 // Embedded in the worker so the last-resort screen needs no extra request
@@ -26,6 +26,8 @@ export default defineConfig({
     jsxDev: false,
   },
   vite: {
+    // The app stores its reserve copy of the start page under the worker's own key.
+    define: { __MB_SHELL_REVISION__: JSON.stringify(shellRevision) },
     plugins: [
       VitePWA({
         registerType: "autoUpdate",
@@ -55,6 +57,9 @@ export default defineConfig({
         workbox: {
           navigateFallback: null,
           globPatterns: ["**/*.{js,css,woff,woff2,png,svg,ico,webp,jpg,json,webmanifest}"],
+          // Cloudflare Pages writes its server bundle and control files into the
+          // public folder but never serves them; one 404 aborts the whole install.
+          globIgnores: [...NON_PUBLIC_BUILD_FILES],
           additionalManifestEntries: [{ url: "/", revision: shellRevision }],
           maximumFileSizeToCacheInBytes: 15 * 1024 * 1024,
           cleanupOutdatedCaches: true,

@@ -1,11 +1,15 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { NON_PUBLIC_BUILD_FILES, createOfflineNavigationPlugins, shellCacheKey } from "../app/lib/offlinePolicy";
+import { decideOfflineWorker } from "../app/lib/registerOfflineWorker";
 
 const root = resolve(__dirname, "../..");
-// Final public folders: Lovable publishes dist/client; a plain Cloudflare build publishes .output/public.
+// Final public folders: Lovable publishes dist/client; Cloudflare Pages (the owner's
+// domain) publishes dist itself, with its server bundle in dist/_worker.js; other hosts use .output/public.
 const targets = [
   { name: "Lovable (dist/client)", dir: resolve(root, "dist/client") },
+  { name: "Cloudflare Pages (dist)", dir: resolve(root, "dist") },
   { name: "Cloudflare (.output/public)", dir: resolve(root, ".output/public") },
 ].map((target) => ({ ...target, built: existsSync(resolve(target.dir, "assets")) }));
 
@@ -20,6 +24,24 @@ describe("offline worker", () => {
     const hook = config.slice(config.indexOf("beforeBuildServiceWorker"));
     expect(hook).toMatch(/options\.workbox\.clientsClaim\s*=\s*false/);
     expect(hook).toMatch(/options\.workbox\.skipWaiting\s*=\s*false/);
+  });
+
+  it("the build config keeps host-only files out of the precache", () => {
+    expect(readFileSync(resolve(root, "vite.config.ts"), "utf8")).toMatch(/globIgnores:\s*\[\.\.\.NON_PUBLIC_BUILD_FILES\]/);
+    expect(NON_PUBLIC_BUILD_FILES).toEqual(expect.arrayContaining(["_worker.js/**", "_routes.json", "_headers", "_redirects"]));
+  });
+
+  it("the app saves its reserve start page under the key the worker reads", () => {
+    const registrar = readFileSync(resolve(root, "src/app/lib/registerOfflineWorker.ts"), "utf8");
+    expect(registrar).toContain("shellCacheKey(revision)");
+    expect(registrar).not.toMatch(/cache\.add\(/);
+    const [plugin] = createOfflineNavigationPlugins("123");
+    expect(String(plugin?.cacheKeyWillBeUsed)).toContain(JSON.stringify(shellCacheKey("123")));
+    expect(shellCacheKey("123")).toBe("/?mb-shell=123");
+  });
+
+  it("no page asks another site for fonts", () => {
+    expect(readFileSync(resolve(root, "src/routes/__root.tsx"), "utf8")).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
   });
 
   it("the build config follows the real client output folder instead of a fixed one", () => {
@@ -72,11 +94,50 @@ describe("offline worker", () => {
         expect(source).toContain("Tentar abrir novamente");
       });
 
+      it("sw.js precaches only files the host serves publicly", () => {
+        const urls = [...read("sw.js").matchAll(/url:"([^"]+)"/g)].map((match) => match[1] ?? "").filter((url) => url !== "/");
+        expect(urls.length).toBeGreaterThan(0);
+        for (const url of urls) {
+          // Server bundle (_worker.js), control files (_routes.json, _headers, _redirects) and build metadata 404 on the host.
+          expect(url).not.toMatch(/(^|\/)_|(^|\/)(nitro|wrangler)\.json$|\.map$|^downloads\//);
+          expect(existsSync(resolve(target.dir, url)), url).toBe(true);
+        }
+      });
+
+      it("the fonts ship with the app instead of coming from another site", () => {
+        const fonts = readdirSync(resolve(target.dir, "assets")).filter((file) => file.endsWith(".woff2"));
+        expect(fonts.some((file) => file.startsWith("plus-jakarta-sans-latin-wght"))).toBe(true);
+        const urls = [...read("sw.js").matchAll(/url:"([^"]+)"/g)].map((match) => match[1] ?? "");
+        for (const font of fonts) expect(urls).toContain(`assets/${font}`);
+      });
+
       it("sw.js is served without long caching", () => {
         const headers = read("_headers");
-        expect(headers).toMatch(/^\/sw\.js\n\s+Cache-Control: public, max-age=0, must-revalidate/m);
+        expect(headers).toMatch(/^\/sw\.js\n\s+Cache-Control: no-cache, no-store, must-revalidate/m);
         expect(headers).not.toMatch(/^\/\*\s/m);
       });
     });
   }
+});
+
+describe("offline worker registration", () => {
+  const live = { prod: true, framed: false, framedByOwnApp: false, hostname: "minhabanca.ducma.online", search: "" };
+
+  it("registers on the owner's domain and on the published Lovable address", () => {
+    expect(decideOfflineWorker(live)).toBe("register");
+    expect(decideOfflineWorker({ ...live, hostname: "minha-banca-app.lovable.app" })).toBe("register");
+    expect(decideOfflineWorker({ ...live, search: "?shortcut=stock" })).toBe("register");
+  });
+
+  it("the demos embedded in the sales page never remove the worker of the page around them", () => {
+    expect(decideOfflineWorker({ ...live, framed: true, framedByOwnApp: true })).toBe("leave");
+  });
+
+  it("previews, other sites' frames, development and ?sw=off remove it", () => {
+    expect(decideOfflineWorker({ ...live, framed: true })).toBe("unregister");
+    expect(decideOfflineWorker({ ...live, hostname: "id-preview--abc.lovable.app" })).toBe("unregister");
+    expect(decideOfflineWorker({ ...live, hostname: "id-preview--abc.lovable.app", framed: true, framedByOwnApp: true })).toBe("unregister");
+    expect(decideOfflineWorker({ ...live, prod: false })).toBe("unregister");
+    expect(decideOfflineWorker({ ...live, search: "?sw=off" })).toBe("unregister");
+  });
 });
