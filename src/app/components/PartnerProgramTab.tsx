@@ -47,7 +47,6 @@ import {
   savePartnerPayoutSettings,
 } from "../services/partnerService";
 import PortalModal from "./PortalModal";
-import { LilasComingSoonCard } from "./LilasComingSoonCard";
 
 function maskPhone(phone: string): string {
   if (!phone) return "";
@@ -1070,9 +1069,6 @@ export default function PartnerProgramTab({ user, onUserUpdate }: PartnerProgram
           </div>
         </div>
       </div>
-
-      {/* Lilás permanece interno; as funções públicas serão ativadas futuramente. */}
-      <LilasComingSoonCard />
 
       {/* 3. PARTNER CODE & REFERRAL LINK SHARING BOX */}
       <div className="bg-white p-6 rounded-2xl border border-neutral-100 shadow-sm space-y-4">

@@ -17,7 +17,6 @@ import {
   MapPin,
   FileText,
   ChevronRight,
-  Sparkles,
 } from "lucide-react";
 import { User, BancaMembership, BancaInvitation, MemberPermissions } from "../types";
 import { useActiveBanca } from "../hooks/useActiveBanca";
@@ -39,7 +38,6 @@ import { getCountryConfig, CountryCode } from "../lib/country";
 import { triggerProcessing } from "../lib/processing";
 import { getPlanLimits } from "../services/subscriptionUtils";
 import PortalModal from "./PortalModal";
-import { LilasComingSoonCard } from "./LilasComingSoonCard";
 
 interface TeamManagementSectionProps {
   user: User;
@@ -971,8 +969,6 @@ export default function TeamManagementSection({ user, onViewPlans }: TeamManagem
                   </span>
                 </div>
 
-                <LilasComingSoonCard className="p-2.5 shadow-none" />
-
                 {/* Action Buttons */}
                 {effectivePermissions.canManageMembers && !isSelf && (
                   <div className="flex items-center space-x-2 pt-1 border-t border-neutral-100">
@@ -1206,13 +1202,6 @@ export default function TeamManagementSection({ user, onViewPlans }: TeamManagem
               </div>
 
               <form onSubmit={handleInviteSubmit} className="space-y-4">
-                {/* LILAS NOTE */}
-                <div className="p-3 bg-purple-50 rounded-xl border border-purple-100 text-xs text-purple-900 flex items-start space-x-2">
-                  <Sparkles className="w-4 h-4 text-purple-600 shrink-0 mt-0.5" />
-                  <span className="text-[11px] leading-tight">
-                    <strong>Lilás:</strong> As funções de Lilás chegarão em breve.
-                  </span>
-                </div>
                 {/* Role selection */}
                 <div>
                   <label className="block text-[11px] font-bold text-neutral-600 uppercase tracking-wider mb-1.5">

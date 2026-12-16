@@ -3743,7 +3743,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                     <div className="flex items-center justify-between text-[9px] text-neutral-400 font-medium px-1">
                       <span>Sinc: {lastSyncTime.toLocaleDateString()}</span>
                       <span>
-                        v{(u as any).appVersion || "1.0.3"} • {(u as any).environment || "Produção"}
+                        v{(u as any).appVersion || "?"} • {(u as any).environment || "Produção"}
                       </span>
                     </div>
 
@@ -5251,7 +5251,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                             Versão Instalada
                           </span>
                           <span className="font-bold text-neutral-900 font-mono text-sm">
-                            v{(selectedUserForDetails as any).appVersion || "1.0.3"}
+                            v{(selectedUserForDetails as any).appVersion || "?"}
                           </span>
                         </div>
                         <div className="bg-white p-2.5 rounded-xl border border-neutral-100">
@@ -5318,7 +5318,7 @@ export default function AdminTab({ user: _user }: AdminTabProps) {
                                 <div className="flex items-center space-x-2 font-mono text-[11px]">
                                   <span
                                     className={
-                                      devInfo.appVersion === "1.0.3"
+                                      Boolean(devInfo.appVersion)
                                         ? "text-green-600 font-bold"
                                         : "text-orange-500 font-bold"
                                     }

@@ -25,6 +25,7 @@ import {
   query,
   where,
   runTransaction,
+  getSavedCopyReadCount,
 } from "@/app/shims/firestore";
 import {
   db as dexieDb,
@@ -46,6 +47,7 @@ import { canonicalizePhone, getPhoneVariations } from "../lib/pinUtils";
 import { logOutboxState, logFirestoreResponse } from "./syncLogService";
 import { logSyncInstrumentation, updateSyncState } from "./syncState";
 import { shouldFullCollectionPull } from "./syncPolicy";
+import { isOutboxOperationPending, ownsOutboxOperation, recordSyncSuccess } from "./syncStatus";
 
 export interface SyncCycleResult {
   success: boolean;
@@ -392,6 +394,8 @@ export async function getSearchUids(defaultUid: string): Promise<string[]> {
 }
 
 let hasPendingSyncRequest = false;
+// Collections whose cloud read failed in the running cycle (cycles never overlap).
+let pullFailures = 0;
 let pendingSyncIsForced = false;
 let pendingSyncPushOnly = true;
 
@@ -406,6 +410,7 @@ export async function executeSyncCycle(
     let pushedCount = 0;
     let pulledCount = 0;
     let failedCount = 0;
+    let cycleReachedCloud = false;
 
     if (_forced) {
       resetQuotaSuppression();
@@ -582,28 +587,18 @@ export async function executeSyncCycle(
       const allowedUids = new Set<string>();
       if (currentAuthUid) allowedUids.add(currentAuthUid);
       if (targetUid) allowedUids.add(targetUid);
+      // Operations are stamped with the saved session's own id, which can differ
+      // from the canonical id on migrated accounts; they still belong to it.
+      try {
+        const savedUid = JSON.parse(safeLocalStorage.getItem("minha_banca_user") || "null")?.firebaseUid;
+        if (savedUid) allowedUids.add(String(savedUid));
+      } catch (e) {}
 
       let pendingOps = outboxOps.filter((op) => {
         if (op.state === "SYNCED") return false;
-        if (String(op.bancaId || op.payload?.bancaId || "").startsWith("demo-")) return false;
-        // Multi-tenant outbox isolation:
-        // Never push operations created by another account under this session!
-        if (op.userId && allowedUids.size > 0 && !allowedUids.has(op.userId)) {
-          return false;
-        }
-        const opOperatorUid = op.payload?.operatorUid || op.payload?.userUid || op.payload?.userId;
-        if (
-          opOperatorUid &&
-          allowedUids.size > 0 &&
-          !allowedUids.has(opOperatorUid) &&
-          !op.bancaId
-        ) {
-          return false;
-        }
-        // Operations without an unequivocal owner must never be attributed to the current session
-        if (!op.userId && !opOperatorUid && !op.bancaId) {
-          return false;
-        }
+        // Never push demo data, another account's work or ownerless operations
+        // under this session (shared rule with the sync card).
+        if (!ownsOutboxOperation(op, allowedUids)) return false;
         if (op.state === "FATAL_ERROR") {
           // Auto-sync retries fatal errors after 2 minutes
           const lastAttempt = op.lastAttemptAt || op.timestamp || 0;
@@ -1272,6 +1267,8 @@ export async function executeSyncCycle(
       if (!isPushOnly) {
         setLiveSyncingFromCloud(true);
         try {
+          pullFailures = 0;
+          const savedCopyReadsBefore = getSavedCopyReadCount();
           // Pre-pull bancas and memberships so getSearchUids and filters recognize all user workspaces
           const prePullResults = await Promise.all([
             pullCollectionDelta(targetUid, "bancas", dexieDb.bancas, _forced),
@@ -1297,6 +1294,7 @@ export async function executeSyncCycle(
           }
           safeLocalStorage.setItem("minha_banca_last_sync_time", String(Date.now()));
           safeLocalStorage.setItem("minha_banca_last_sync_status", "success");
+          cycleReachedCloud = pullFailures === 0 && getSavedCopyReadCount() === savedCopyReadsBefore;
 
           // Periodically prune old synced operations from outbox to prevent IndexedDB storage bloat
           cleanupExcessStorage().catch(() => {});
@@ -1310,6 +1308,7 @@ export async function executeSyncCycle(
           setLiveSyncingFromCloud(false);
         }
       } else if (pushedCount > 0) {
+        cycleReachedCloud = true;
         safeLocalStorage.setItem("minha_banca_last_sync_time", String(Date.now()));
         safeLocalStorage.setItem("minha_banca_last_sync_status", "success");
         if (typeof window !== "undefined") {
@@ -1319,11 +1318,16 @@ export async function executeSyncCycle(
         }
       }
 
+      // The card's "last sync" only moves when the cloud really answered.
+      if (cycleReachedCloud && failedCount === 0 && errors.length === 0 && (typeof navigator === "undefined" || navigator.onLine)) {
+        recordSyncSuccess();
+      }
+
       const remainingOutbox = await dexieDb.outbox.toArray();
       // Permanently failed work remains durable but is not an active pending
       // operation. It can be retried without blocking login or sync status.
       const realPendingCount = remainingOutbox.filter(
-        (op) => op.state !== "SYNCED" && op.state !== "FATAL_ERROR",
+        (op) => op.state !== "FATAL_ERROR" && isOutboxOperationPending(op, allowedUids),
       ).length;
 
       updateSyncState({
@@ -1495,6 +1499,7 @@ async function pullCollectionDelta(
       if (res.error) anyQueryHadError = true;
       snaps.push(...res.docs);
     }
+    if (anyQueryHadError) pullFailures += 1;
 
     // Only advance checkpoints after a successful cloud response.
     if (!anyQueryHadError || snaps.length > 0) {
@@ -1812,6 +1817,7 @@ async function pullCollectionDelta(
       }
     }
   } catch (err: any) {
+    pullFailures += 1;
     if (!isOfflineError(err)) {
       addDiagLog("warn", `Pull delta for ${collName} encountered error: ${err.message}`);
     }

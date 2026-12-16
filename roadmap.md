@@ -72,3 +72,10 @@
 - [x] Demonstrações embutidas na página de vendas deixaram de desinstalar o worker offline
 - [x] Teste real da versão Cloudflare Pages (wrangler, telemóvel): instalar, entrar com telefone+PIN sem internet, Estoque e Nova Venda com dados locais, fontes offline
 - [ ] Publicar na Lovable e refazer o deploy do domínio; abrir uma vez com internet em cada endereço e confirmar em modo voo; confirmar o cabeçalho de cache real do sw.js no domínio — depende do utilizador
+
+## Sincronização, versão e suporte (16/12)
+- [ ] Cartão de sincronização novo (data real, pendentes reais, Sincronizar agora e Verificar só de leitura) — código escrito, falta testar no app e escrever testes
+- [ ] Lilás "Em breve" retirado dos ecrãs e menus dos utilizadores — código escrito, falta conferir no app
+- [ ] Versão automática por publicação (version.json gerado no build), botão "Procurar atualização" e data da última atualização recebida — código escrito, falta build de produção e teste
+- [ ] WhatsApp flutuante em Configurações, sem número visível — código escrito, falta conferir no telemóvel
+- [ ] Atualizar o teste do build (version.json fora do precache) e as memórias/AGENTS.md

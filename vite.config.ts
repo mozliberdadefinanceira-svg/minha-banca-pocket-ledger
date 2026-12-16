@@ -9,6 +9,7 @@ import { resolve } from "node:path";
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 import { VitePWA } from "vite-plugin-pwa";
 import { NON_PUBLIC_BUILD_FILES, createOfflineNavigationPlugins } from "./src/app/lib/offlinePolicy";
+import { versionFromBuild } from "./src/app/config/version";
 
 const shellRevision = String(Date.now());
 // Embedded in the worker so the last-resort screen needs no extra request
@@ -27,8 +28,22 @@ export default defineConfig({
   },
   vite: {
     // The app stores its reserve copy of the start page under the worker's own key.
-    define: { __MB_SHELL_REVISION__: JSON.stringify(shellRevision) },
+    // __MB_BUILD_ID__ is this build's moment: the app derives its version from it.
+    define: { __MB_SHELL_REVISION__: JSON.stringify(shellRevision), __MB_BUILD_ID__: JSON.stringify(shellRevision) },
     plugins: [
+      {
+        // Publishes the same build moment beside the app, so every address
+        // (Lovable or the owner's Cloudflare) reports the version it really serves.
+        name: "minha-banca-version-file",
+        generateBundle() {
+          if (this.environment.name !== "client") return;
+          this.emitFile({
+            type: "asset",
+            fileName: "version.json",
+            source: JSON.stringify({ version: versionFromBuild(shellRevision), buildId: shellRevision, buildDate: new Date(Number(shellRevision)).toISOString() }),
+          });
+        },
+      },
       VitePWA({
         registerType: "autoUpdate",
         injectRegister: null,
@@ -59,7 +74,8 @@ export default defineConfig({
           globPatterns: ["**/*.{js,css,woff,woff2,png,svg,ico,webp,jpg,json,webmanifest}"],
           // Cloudflare Pages writes its server bundle and control files into the
           // public folder but never serves them; one 404 aborts the whole install.
-          globIgnores: [...NON_PUBLIC_BUILD_FILES],
+          // version.json must always come from the network, never from the precache.
+          globIgnores: [...NON_PUBLIC_BUILD_FILES, "version.json"],
           additionalManifestEntries: [{ url: "/", revision: shellRevision }],
           maximumFileSizeToCacheInBytes: 15 * 1024 * 1024,
           cleanupOutdatedCaches: true,

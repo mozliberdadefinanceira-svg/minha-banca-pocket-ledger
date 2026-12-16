@@ -1023,6 +1023,8 @@ export async function clearAllData(options: { preserveAccountArchives?: boolean 
       // Clear every single key in localStorage to be 100% sure
       const keys = Object.keys(localStorage);
       for (const key of keys) {
+        // Which app version this device runs and when it arrived is not account data.
+        if (key.startsWith("minha_banca_app_")) continue;
         localStorage.removeItem(key);
       }
 
@@ -1063,6 +1065,7 @@ const ACCOUNT_STORAGE_KEYS = [
   "minha_banca_active_banca_id",
   "minha_banca_last_sync_time",
   "minha_banca_last_sync_status",
+  "minha_banca_last_sync_ok_at",
   "minha_banca_canonical_uid",
 ] as const;
 

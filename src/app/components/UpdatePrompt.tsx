@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { RefreshCw, X, Sparkles } from "lucide-react";
-import { recordAppUpdate } from "../config/version";
 
 export default function UpdatePrompt() {
   const [isVisible, setIsVisible] = useState(false);
@@ -33,8 +32,6 @@ export default function UpdatePrompt() {
   }, []);
 
   const handleUpdateClick = () => {
-    recordAppUpdate();
-
     if (swRegistration && swRegistration.waiting) {
       // Send skip waiting message
       swRegistration.waiting.postMessage({ type: "SKIP_WAITING" });

@@ -95,27 +95,30 @@ export default function DesktopRightNav({
         subText: "text-[#F97316]",
       },
     },
-    {
-      id: "lilas",
-      shortLabel: "Lilás",
-      fullLabel: isAdminUser ? "Administração de Lilás" : "Lilás — Em breve",
-      subtitle: isAdminUser
-        ? "Gestão de contas, atribuição e compras"
-        : "As funções chegarão em breve",
-      icon: Coins,
-      compactInactiveClass:
-        "bg-purple-50/95 text-purple-700 border border-purple-300/90 shadow-2xs hover:bg-purple-100 hover:border-purple-400",
-      compactActiveClass: "bg-purple-700 text-white border-2 border-purple-700 shadow-md",
-      compactIconInactive: "text-purple-700 stroke-[2.2]",
-      compactIconActive: "text-yellow-300 stroke-[2.5]",
-      accentColor: {
-        iconBg: "bg-purple-100 text-purple-700",
-        activeIconBg: "bg-purple-700 text-white",
-        iconText: "text-purple-700",
-        border: "border-purple-300",
-        subText: "text-purple-600",
-      },
-    },
+    // Lilás is not shown to users yet; only the administration entry exists.
+    ...(isAdminUser
+      ? [
+          {
+            id: "lilas",
+            shortLabel: "Lilás",
+            fullLabel: "Administração de Lilás",
+            subtitle: "Gestão de contas, atribuição e compras",
+            icon: Coins,
+            compactInactiveClass:
+              "bg-purple-50/95 text-purple-700 border border-purple-300/90 shadow-2xs hover:bg-purple-100 hover:border-purple-400",
+            compactActiveClass: "bg-purple-700 text-white border-2 border-purple-700 shadow-md",
+            compactIconInactive: "text-purple-700 stroke-[2.2]",
+            compactIconActive: "text-yellow-300 stroke-[2.5]",
+            accentColor: {
+              iconBg: "bg-purple-100 text-purple-700",
+              activeIconBg: "bg-purple-700 text-white",
+              iconText: "text-purple-700",
+              border: "border-purple-300",
+              subText: "text-purple-600",
+            },
+          },
+        ]
+      : []),
     ...(isAdminUser
       ? [
           {

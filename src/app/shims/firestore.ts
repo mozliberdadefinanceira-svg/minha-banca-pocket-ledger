@@ -533,18 +533,29 @@ async function fetchRows(q: Query<any>): Promise<{ path: string; data: any }[]> 
   return all;
 }
 
-async function runQuery<T>(q: Query<T>): Promise<{ path: string; data: any }[]> {
+// Number of list reads answered from this device's saved copy instead of the cloud.
+// Sync compares it before and after a cycle to know whether the cloud really answered.
+let savedCopyReads = 0;
+export function getSavedCopyReadCount() {
+  return savedCopyReads;
+}
+
+async function runQuery<T>(q: Query<T>, serverOnly = false): Promise<{ path: string; data: any }[]> {
   try {
-    if (typeof navigator !== "undefined" && !navigator.onLine) return applyClientSide(await cachedCollection(q._path), q._constraints);
+    if (!serverOnly && typeof navigator !== "undefined" && !navigator.onLine) {
+      savedCopyReads += 1;
+      return applyClientSide(await cachedCollection(q._path), q._constraints);
+    }
     const rows = await fetchRows(q);
     await Promise.all(rows.map((row) => cacheDocument(row.path, row.data)));
     return applyClientSide(rows, q._constraints);
   } catch (e) {
     const error = mapError(e);
-    if (error.code === "unavailable" || /timeout/i.test(error.message)) {
+    if (!serverOnly && (error.code === "unavailable" || /timeout/i.test(error.message))) {
+      savedCopyReads += 1;
       return applyClientSide(await cachedCollection(q._path), q._constraints);
     }
-    throw mapError(e);
+    throw error;
   }
 }
 
@@ -589,7 +600,10 @@ export async function getDocFromCache<T>(ref: DocumentReference<T>): Promise<Doc
 export async function getDocs<T>(q: Query<T>): Promise<QuerySnapshot<T>> {
   return toQuerySnapshot(q, await runQuery(q));
 }
-export const getDocsFromServer = getDocs;
+// Never answers from the saved copy: fails when the cloud cannot be reached.
+export async function getDocsFromServer<T>(q: Query<T>): Promise<QuerySnapshot<T>> {
+  return toQuerySnapshot(q, await runQuery(q, true));
+}
 export async function getDocsFromCache<T>(q: Query<T>): Promise<QuerySnapshot<T>> {
   const snapshot = toQuerySnapshot(q, applyClientSide(await cachedCollection(q._path), q._constraints));
   snapshot.metadata = { ...META, fromCache: true };

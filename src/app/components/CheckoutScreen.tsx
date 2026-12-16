@@ -3,7 +3,6 @@ import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { manualPaymentSchema, temporaryAccess } from "../lib/manualPayment";
 import { PendingReviewBanner } from "./PendingReviewBanner";
-import { LilasComingSoonCard } from "./LilasComingSoonCard";
 import {
   Upload,
   Sparkles,
@@ -647,10 +646,6 @@ export default function CheckoutScreen({
                     </div>
                   );
                 })}
-              </div>
-
-              <div className="mx-auto max-w-4xl">
-                <LilasComingSoonCard />
               </div>
             </motion.div>
           )}

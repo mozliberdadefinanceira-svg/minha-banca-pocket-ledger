@@ -376,46 +376,42 @@ export default function MobileTopNav({
 
                   {/* OPÇÕES EM ORDEM ESTRITA */}
                   <div className="space-y-2">
-                    {/* 1. Lilas (Créditos DUCMA / Administração) */}
-                    <button
-                      type="button"
-                      id="opt-lilas"
-                      onClick={() => {
-                        setIsOptionsOpen(false);
-                        if (isAdminUser) {
+                    {/* 1. Administração de Lilás (só administradores) */}
+                    {isAdminUser && (
+                      <button
+                        type="button"
+                        id="opt-lilas"
+                        onClick={() => {
+                          setIsOptionsOpen(false);
                           setIsLilasOverviewOpen(true);
-                        } else {
-                          triggerProcessing("As funções de Lilás chegarão em breve.", 3000, "success");
-                        }
-                      }}
-                      className={`w-full flex items-center justify-between p-3 rounded-2xl border shadow-2xs transition-all active:scale-98 cursor-pointer group text-left ${
-                        isLilasOverviewOpen
-                          ? "bg-purple-100/90 border-2 border-purple-600"
-                          : "bg-purple-50/70 hover:bg-purple-100/70 border-purple-200/90"
-                      }`}
-                    >
-                      <div className="flex items-center space-x-3">
-                        <div className="w-9 h-9 rounded-xl bg-purple-600 text-white flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform shadow-2xs">
-                          <Sparkles className="w-4.5 h-4.5 text-yellow-300" />
-                        </div>
-                        <div>
-                          <div className="flex items-center space-x-1.5">
-                            <h4 className="text-xs font-black text-purple-950">
-                              {isAdminUser ? "Administração de Lilás" : "Lilás"}
-                            </h4>
-                            <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-purple-200 text-purple-900">
-                              {isAdminUser ? "Administração" : "Em breve"}
-                            </span>
+                        }}
+                        className={`w-full flex items-center justify-between p-3 rounded-2xl border shadow-2xs transition-all active:scale-98 cursor-pointer group text-left ${
+                          isLilasOverviewOpen
+                            ? "bg-purple-100/90 border-2 border-purple-600"
+                            : "bg-purple-50/70 hover:bg-purple-100/70 border-purple-200/90"
+                        }`}
+                      >
+                        <div className="flex items-center space-x-3">
+                          <div className="w-9 h-9 rounded-xl bg-purple-600 text-white flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform shadow-2xs">
+                            <Sparkles className="w-4.5 h-4.5 text-yellow-300" />
                           </div>
-                          <p className="text-[10px] text-purple-800/80 font-medium">
-                            {isAdminUser
-                              ? "Gestão global de contas, atribuição direta e comprovativos"
-                              : "As funções de Lilás chegarão em breve"}
-                          </p>
+                          <div>
+                            <div className="flex items-center space-x-1.5">
+                              <h4 className="text-xs font-black text-purple-950">
+                                Administração de Lilás
+                              </h4>
+                              <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-purple-200 text-purple-900">
+                                Administração
+                              </span>
+                            </div>
+                            <p className="text-[10px] text-purple-800/80 font-medium">
+                              Gestão global de contas, atribuição direta e comprovativos
+                            </p>
+                          </div>
                         </div>
-                      </div>
-                      <ChevronRight className="w-4 h-4 text-purple-600 group-hover:text-purple-900 transition-colors" />
-                    </button>
+                        <ChevronRight className="w-4 h-4 text-purple-600 group-hover:text-purple-900 transition-colors" />
+                      </button>
+                    )}
 
                     {/* 2. Programa de Parceiros */}
                     <button

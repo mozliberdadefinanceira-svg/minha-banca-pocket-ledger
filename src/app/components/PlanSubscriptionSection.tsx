@@ -10,7 +10,6 @@ import { formatCurrencyWithSymbol } from "../lib/country";
 import { safeParseDate, safeFormatDate } from "../lib/dateUtils";
 import { temporaryAccess } from "../lib/manualPayment";
 import { PendingReviewBanner, formatCountdownTime } from "./PendingReviewBanner";
-import { LilasComingSoonCard } from "./LilasComingSoonCard";
 import {
   CheckCircle,
   Clock,
@@ -396,8 +395,6 @@ export default function PlanSubscriptionSection({
           })}
         </div>
       </div>
-
-      <LilasComingSoonCard />
     </div>
   );
 }

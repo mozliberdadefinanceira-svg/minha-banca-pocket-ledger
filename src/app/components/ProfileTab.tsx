@@ -50,7 +50,6 @@ import { updateShopNameAndPartnerCode } from "../services/partnerService";
 import { getUserRoleInfo } from "../services/profileService";
 import PlanSubscriptionSection from "./PlanSubscriptionSection";
 import AppearanceSettingsCard from "./AppearanceSettingsCard";
-import { LilasComingSoonCard } from "./LilasComingSoonCard";
 
 interface ProfileTabProps {
   user: any;
@@ -1382,17 +1381,12 @@ export default function ProfileTab({
         <BackupAndRecoverySection user={user} onUserUpdate={onUserUpdate} />
       </section>
 
-      {/* 4. Lilás */}
-      <section aria-label="Lilás">
-        <LilasComingSoonCard />
-      </section>
-
-      {/* 5. Equipa e bancas */}
+      {/* 4. Equipa e bancas */}
       <section aria-label="Equipa e bancas">
         <TeamManagementSection user={user} onUserUpdate={onUserUpdate} onViewPlans={onViewPlans} />
       </section>
 
-      {/* 6. Unidades */}
+      {/* 5. Unidades */}
       <section aria-labelledby="settings-units-title" className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-xs sm:p-6">
         <h3 id="settings-units-title" className="flex items-center gap-2 text-sm font-black uppercase tracking-wider text-neutral-800">
           <Package className="h-4 w-4 text-[#F97316]" /> Unidades de medida
@@ -1420,7 +1414,7 @@ export default function ProfileTab({
         </div>
       </section>
 
-      {/* 7. Sobre, contacto e sessão */}
+      {/* 6. Sobre e sessão (com o atalho flutuante do WhatsApp) */}
       <section aria-label="Sobre e sessão" className="grid gap-4 lg:grid-cols-[1fr_auto]">
         <AboutSection />
         <div className="flex flex-col justify-center rounded-2xl border border-red-200/60 bg-red-50/40 p-5 shadow-xs lg:w-64">
@@ -1431,7 +1425,7 @@ export default function ProfileTab({
         </div>
       </section>
 
-      {/* 8. Zona de perigo: sempre por último */}
+      {/* 7. Zona de perigo: sempre por último */}
       <section aria-labelledby="settings-danger-title" className="rounded-2xl border border-red-200 bg-red-50/30 p-5 shadow-xs sm:p-6">
         <div className="border-b border-red-100 pb-3">
           <h3 id="settings-danger-title" className="flex items-center gap-2 text-sm font-black uppercase tracking-wider text-red-700">
