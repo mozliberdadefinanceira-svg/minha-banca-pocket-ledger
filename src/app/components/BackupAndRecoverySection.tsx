@@ -23,6 +23,23 @@ type Feedback = { tone: "ok" | "warn" | "error"; message: string };
 
 const EMPTY = { sales: 0, products: 0, debts: 0, other: 0, total: 0 };
 
+async function loadPending(accountUids: string[]) {
+  const [outbox, sales, products, debts, history, documents] = await Promise.all([
+    dexieDb.outbox.toArray(),
+    dexieDb.sales.toArray(),
+    dexieDb.products.toArray(),
+    dexieDb.debts.toArray(),
+    dexieDb.history.toArray(),
+    dexieDb.documents.toArray(),
+  ]);
+  return summarizePending({
+    outbox,
+    records: { sales, products, debts, history, documents },
+    deletions: getPendingDeletions(),
+    accountUids: new Set(accountUids),
+  });
+}
+
 export const BackupAndRecoverySection: React.FC<BackupAndRecoverySectionProps> = ({ user }) => {
   const [busy, setBusy] = useState<"sync" | "verify" | null>(null);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
@@ -66,20 +83,7 @@ export const BackupAndRecoverySection: React.FC<BackupAndRecoverySectionProps> =
   const pending = useLiveQuery(
     async () => {
       try {
-        const [outbox, sales, products, debts, history, documents] = await Promise.all([
-          dexieDb.outbox.toArray(),
-          dexieDb.sales.toArray(),
-          dexieDb.products.toArray(),
-          dexieDb.debts.toArray(),
-          dexieDb.history.toArray(),
-          dexieDb.documents.toArray(),
-        ]);
-        return summarizePending({
-          outbox,
-          records: { sales, products, debts, history, documents },
-          deletions: getPendingDeletions(),
-          accountUids: new Set(accountUids),
-        });
+        return await loadPending(accountUids);
       } catch {
         return EMPTY;
       }
@@ -97,17 +101,28 @@ export const BackupAndRecoverySection: React.FC<BackupAndRecoverySectionProps> =
     }
     setBusy("sync");
     try {
+      const pendingBefore = pending.total;
+      const startedAt = Date.now();
       const result = await executeSyncCycle(true);
+      // Items already being sent when the button was pressed finish a moment after
+      // the cycle; wait for them so the answer matches what the card then shows.
+      let left = result.remainingCount === -1 ? -1 : (await loadPending(accountUids).catch(() => EMPTY)).total;
+      for (let tries = 0; left > 0 && result.failedCount === 0 && tries < 10; tries += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        left = (await loadPending(accountUids).catch(() => EMPTY)).total;
+      }
       const reached = readLastSyncAt();
       setLastSyncAt(reached);
       setRefresh((value) => value + 1);
-      if (result.success) {
-        const moved = result.pushedCount + result.pulledCount;
+      // Only a cycle the cloud really answered may be reported as synchronized.
+      const reachedCloud = (reached ?? 0) >= startedAt;
+      if (reachedCloud && (result.success || (left === 0 && result.failedCount === 0))) {
+        const sent = Math.max(result.pushedCount, pendingBefore - Math.max(left, 0), 0);
         setFeedback({
           tone: "ok",
-          message: moved > 0 ? `Sincronizado: ${result.pushedCount} enviados, ${result.pulledCount} recebidos.` : "Sincronizado. Não havia nada novo.",
+          message: sent + result.pulledCount > 0 ? `Sincronizado: ${sent} enviados, ${result.pulledCount} recebidos.` : "Sincronizado. Não havia nada novo.",
         });
-      } else if ((result.remainingCount ?? 0) > 0 || result.failedCount > 0) {
+      } else if (left > 0 || result.failedCount > 0) {
         setFeedback({ tone: "warn", message: "Nem tudo foi enviado. O app volta a tentar sozinho; pode tentar de novo daqui a pouco." });
       } else {
         setFeedback({ tone: "error", message: "Não foi possível sincronizar agora. Verifique a internet e tente de novo." });

@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { NON_PUBLIC_BUILD_FILES, createOfflineNavigationPlugins, shellCacheKey } from "../app/lib/offlinePolicy";
+import { versionFromBuild } from "../app/config/version";
 import { decideOfflineWorker } from "../app/lib/registerOfflineWorker";
 
 const root = resolve(__dirname, "../..");
@@ -27,7 +28,7 @@ describe("offline worker", () => {
   });
 
   it("the build config keeps host-only files out of the precache", () => {
-    expect(readFileSync(resolve(root, "vite.config.ts"), "utf8")).toMatch(/globIgnores:\s*\[\.\.\.NON_PUBLIC_BUILD_FILES\]/);
+    expect(readFileSync(resolve(root, "vite.config.ts"), "utf8")).toMatch(/globIgnores:\s*\[\.\.\.NON_PUBLIC_BUILD_FILES, "version\.json"\]/);
     expect(NON_PUBLIC_BUILD_FILES).toEqual(expect.arrayContaining(["_worker.js/**", "_routes.json", "_headers", "_redirects"]));
   });
 
@@ -113,6 +114,19 @@ describe("offline worker", () => {
         expect(fonts.some((file) => file.startsWith("plus-jakarta-sans-latin-wght"))).toBe(true);
         const urls = [...read("sw.js").matchAll(/url:"([^"]+)"/g)].map((match) => match[1] ?? "");
         for (const font of fonts) expect(urls).toContain(`assets/${font}`);
+      });
+
+      it("publishes this build's own version, always read from the network", () => {
+        const published = JSON.parse(read("version.json")) as { version: string; buildId: string; buildDate: string };
+        expect(Number(published.buildId)).toBeGreaterThan(Date.UTC(2026, 0, 1));
+        expect(published.version).toBe(versionFromBuild(published.buildId));
+        expect(published.buildDate).toBe(new Date(Number(published.buildId)).toISOString());
+        // The app shows the same build it was published with.
+        const scripts = readdirSync(resolve(target.dir, "assets")).filter((file) => file.endsWith(".js"));
+        expect(scripts.some((file) => read(`assets/${file}`).includes(`"${published.buildId}"`))).toBe(true);
+        const urls = [...read("sw.js").matchAll(/url:"([^"]+)"/g)].map((match) => match[1] ?? "");
+        expect(urls).not.toContain("version.json");
+        expect(read("_headers")).toMatch(/^\/version\.json\n\s+Cache-Control: no-cache, no-store, must-revalidate/m);
       });
 
       it("sw.js is served without long caching", () => {

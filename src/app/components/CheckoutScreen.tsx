@@ -1,4 +1,5 @@
 import RejectionWhatsAppButton from "./RejectionWhatsAppButton";
+import { WhatsAppLogo } from "./WhatsAppSupportButton";
 import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { manualPaymentSchema, temporaryAccess } from "../lib/manualPayment";
@@ -475,9 +476,10 @@ export default function CheckoutScreen({
           )
         }
         className="fixed bottom-6 right-6 bg-[#25D366] hover:bg-[#128C7E] text-white p-3.5 sm:p-4 rounded-full shadow-lg shadow-green-600/30 z-50 flex items-center justify-center cursor-pointer transition-all active:scale-95"
-        title="Falar com o Suporte"
+        title="Falar com o suporte no WhatsApp"
+        aria-label="Falar com o suporte no WhatsApp"
       >
-        <MessageSquare className="w-6 h-6 stroke-[2.5]" />
+        <WhatsAppLogo className="w-6 h-6" />
       </button>
 
       {/* COPIED TOAST FEEDBACK */}

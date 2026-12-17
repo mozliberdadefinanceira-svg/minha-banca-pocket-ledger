@@ -74,8 +74,10 @@
 - [ ] Publicar na Lovable e refazer o deploy do domínio; abrir uma vez com internet em cada endereço e confirmar em modo voo; confirmar o cabeçalho de cache real do sw.js no domínio — depende do utilizador
 
 ## Sincronização, versão e suporte (16/12)
-- [ ] Cartão de sincronização novo (data real, pendentes reais, Sincronizar agora e Verificar só de leitura) — código escrito, falta testar no app e escrever testes
-- [ ] Lilás "Em breve" retirado dos ecrãs e menus dos utilizadores — código escrito, falta conferir no app
-- [ ] Versão automática por publicação (version.json gerado no build), botão "Procurar atualização" e data da última atualização recebida — código escrito, falta build de produção e teste
-- [ ] WhatsApp flutuante em Configurações, sem número visível — código escrito, falta conferir no telemóvel
-- [ ] Atualizar o teste do build (version.json fora do precache) e as memórias/AGENTS.md
+- [x] Cartão de sincronização testado numa conta de teste (+258 84 111 7306): pendentes reais, data, "Sincronizar agora" e "Verificar" com e sem internet; corrigida a mensagem "Nem tudo foi enviado" e o indicador do topo preso em "A ligar..."
+- [x] Lilás retirado dos ecrãs e menus dos utilizadores — conferido em Configurações
+- [x] WhatsApp flutuante sem número visível (Configurações e ecrã de planos) — conferido no computador
+- [ ] Versão automática e "Procurar atualização": conferido só no ambiente de desenvolvimento; a versão de produção foi gerada (version.json certo) mas o teste da atualização entre duas versões não foi feito
+- [ ] Correr os testes: `src/test/sync-status.test.ts` (novo) e `offline-worker-build.test.ts` (atualizado) foram escritos mas ainda não corridos, nem a suíte existente
+- [ ] Conferir o WhatsApp flutuante no telemóvel; atualizar AGENTS.md/memórias
+- [ ] Publicar na Lovable e reenviar o domínio — só quando o utilizador pedir

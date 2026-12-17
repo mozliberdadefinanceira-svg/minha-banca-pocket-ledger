@@ -3219,6 +3219,9 @@ export async function startLiveSync(
 
       const now = Date.now();
       updateSyncState({
+        // A snapshot answered by the cloud proves the link is up; without this the
+        // header badge stayed on "A ligar..." for the whole session.
+        ...(fromCache ? {} : { status: "connected" as const }),
         download: {
           status: "listening",
           lastServerSnapshotTime: !fromCache ? now : undefined,
