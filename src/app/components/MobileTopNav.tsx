@@ -17,6 +17,7 @@ import {
   Check,
   LogOut,
   Sparkles,
+  Crown,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { User } from "../types";
@@ -164,7 +165,7 @@ export default function MobileTopNav({
       icon: SlidersHorizontal,
       isActive:
         isOptionsOpen ||
-        ["parceiros", "documentos", "configuracoes", "administracao"].includes(activeTab),
+        ["parceiros", "documentos", "planos", "configuracoes", "administracao"].includes(activeTab),
       action: () => setIsOptionsOpen(true),
       hasBadge: false,
       inactiveClass:
@@ -472,6 +473,36 @@ export default function MobileTopNav({
                       </div>
                       <ChevronRight className="w-4 h-4 text-indigo-600 group-hover:text-indigo-900 transition-colors" />
                     </button>
+
+                    {/* Planos: aba própria, fora das Configurações */}
+                    {!isAdminUser && (
+                      <button
+                        type="button"
+                        id="opt-planos"
+                        onClick={() => {
+                          setIsOptionsOpen(false);
+                          onTabChange("planos");
+                        }}
+                        className={`w-full flex items-center justify-between p-3 rounded-2xl border shadow-2xs transition-all active:scale-98 cursor-pointer group text-left ${
+                          activeTab === "planos"
+                            ? "bg-emerald-100/90 border-2 border-[#F97316]"
+                            : "bg-emerald-50/60 hover:bg-emerald-50 border-emerald-200/90"
+                        }`}
+                      >
+                        <div className="flex items-center space-x-3">
+                          <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform shadow-2xs">
+                            <Crown className="w-4.5 h-4.5" />
+                          </div>
+                          <div>
+                            <h4 className="text-xs font-black text-emerald-950">Planos</h4>
+                            <p className="text-[10px] text-emerald-800/80 font-medium">
+                              O seu plano atual e os planos disponíveis
+                            </p>
+                          </div>
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-emerald-700 group-hover:text-emerald-950 transition-colors" />
+                      </button>
+                    )}
 
                     {/* Configurações: o perfil fica no topo desta mesma tela */}
                     <button

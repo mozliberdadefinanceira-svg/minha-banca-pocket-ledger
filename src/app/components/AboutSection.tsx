@@ -38,7 +38,7 @@ export function AboutSection() {
             <Info className="h-5 w-5" />
           </span>
           <div className="min-w-0">
-            <h3 id="about-minha-banca-title" className="truncate text-sm font-black uppercase tracking-wider text-neutral-800">
+            <h3 id="about-minha-banca-title" className="text-sm font-black uppercase leading-tight tracking-wider text-neutral-800">
               Sobre o Minha Banca
             </h3>
             <p className="mt-0.5 text-[11px] text-neutral-400">Versão e atualizações</p>

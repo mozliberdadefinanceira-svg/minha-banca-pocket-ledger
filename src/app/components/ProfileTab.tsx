@@ -48,7 +48,6 @@ import { useActiveBanca } from "../hooks/useActiveBanca";
 import { updateBanca, syncUserPhotoToMemberships } from "../services/teamService";
 import { updateShopNameAndPartnerCode } from "../services/partnerService";
 import { getUserRoleInfo } from "../services/profileService";
-import PlanSubscriptionSection from "./PlanSubscriptionSection";
 import AppearanceSettingsCard from "./AppearanceSettingsCard";
 
 interface ProfileTabProps {
@@ -1298,10 +1297,10 @@ export default function ProfileTab({
         </div>
       </header>
 
-      {/* 1. Perfil e assinatura */}
+      {/* 1. Perfil */}
       <section aria-labelledby="settings-profile-title" className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-xs sm:p-6">
         <div className="border-b border-neutral-100 pb-3">
-          <h3 id="settings-profile-title" className="text-sm font-black uppercase tracking-wider text-neutral-800">Meu perfil e assinatura</h3>
+          <h3 id="settings-profile-title" className="text-sm font-black uppercase tracking-wider text-neutral-800">Meu perfil</h3>
           <p className="mt-0.5 text-[11px] text-neutral-400">Toque na foto para a alterar.</p>
         </div>
         <div className="mt-5 flex flex-col items-center gap-5">
@@ -1338,11 +1337,6 @@ export default function ProfileTab({
               </div>
             </div>
           </div>
-          {user.phone !== ADMIN_PHONE && (
-            <div className="w-full">
-              <PlanSubscriptionSection user={user} onSelectPlan={(planId) => onViewPlans?.(planId)} />
-            </div>
-          )}
           {user.phone === ADMIN_PHONE && onTabChange && (
             <button type="button" onClick={() => onTabChange("administracao")} className="flex w-full items-center justify-center gap-2 rounded-xl bg-neutral-900 px-4 py-3 text-xs font-black text-white">
               <Shield className="h-4 w-4" /> Administração
@@ -1414,18 +1408,10 @@ export default function ProfileTab({
         </div>
       </section>
 
-      {/* 6. Sobre e sessão (com o atalho flutuante do WhatsApp) */}
-      <section aria-label="Sobre e sessão" className="grid gap-4 lg:grid-cols-[1fr_auto]">
-        <AboutSection />
-        <div className="flex flex-col justify-center rounded-2xl border border-red-200/60 bg-red-50/40 p-5 shadow-xs lg:w-64">
-          <LogOut className="mb-2 h-5 w-5 text-red-700" />
-          <h3 className="text-sm font-black text-red-700">Terminar sessão</h3>
-          <p className="mt-1 text-[11px] font-medium text-red-600">Encerre a sessão neste dispositivo com segurança.</p>
-          <button type="button" onClick={onLogout} className="mt-4 rounded-xl bg-[#DC2626] px-4 py-2.5 text-xs font-black text-white">Sair da conta</button>
-        </div>
-      </section>
+      {/* 6. Sobre (com o atalho flutuante do WhatsApp) */}
+      <AboutSection />
 
-      {/* 7. Zona de perigo: sempre por último */}
+      {/* 7. Zona de perigo */}
       <section aria-labelledby="settings-danger-title" className="rounded-2xl border border-red-200 bg-red-50/30 p-5 shadow-xs sm:p-6">
         <div className="border-b border-red-100 pb-3">
           <h3 id="settings-danger-title" className="flex items-center gap-2 text-sm font-black uppercase tracking-wider text-red-700">
@@ -1453,6 +1439,18 @@ export default function ProfileTab({
             <span><span className="block text-xs font-black text-red-700">Reset Completo da Banca</span><span className="mt-1 block text-[10px] font-medium text-red-600">Apaga todos os dados comerciais de fábrica</span></span>
           </button>
         </div>
+      </section>
+
+      {/* 8. Terminar sessão: sempre o último */}
+      <section aria-labelledby="settings-logout-title" className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-red-200/60 bg-red-50/40 p-5 shadow-xs">
+        <div className="flex min-w-0 items-center gap-3">
+          <LogOut className="h-5 w-5 shrink-0 text-red-700" />
+          <div className="min-w-0">
+            <h3 id="settings-logout-title" className="text-sm font-black text-red-700">Terminar sessão</h3>
+            <p className="mt-0.5 text-[11px] font-medium text-red-600">Encerre a sessão neste dispositivo com segurança.</p>
+          </div>
+        </div>
+        <button type="button" onClick={onLogout} className="shrink-0 rounded-xl bg-[#DC2626] px-4 py-2.5 text-xs font-black text-white">Sair da conta</button>
       </section>
 
       <AnimatePresence>{confirmStep > 0 && renderConfirmModal()}</AnimatePresence>

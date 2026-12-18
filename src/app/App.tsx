@@ -17,6 +17,7 @@ import DebtsTab from "./components/DebtsTab";
 import HistoryTab from "./components/HistoryTab";
 import NewSaleModal from "./components/NewSaleModal";
 import Logo from "./components/Logo";
+import PlanSubscriptionSection from "./components/PlanSubscriptionSection";
 import ProfileTab from "./components/ProfileTab";
 import InstallPrompt, { useInstallApp } from "./components/InstallPrompt";
 import UpdatePrompt from "./components/UpdatePrompt";
@@ -100,6 +101,8 @@ function getHeaderTabTitle(tab: string): string {
       return "CONFIGURAÇÕES DO SISTEMA";
     case "parceiros":
       return "PROGRAMA DE PARCERIA";
+    case "planos":
+      return "PLANOS";
     case "lilas":
       return "LILAS";
     default:
@@ -1821,6 +1824,15 @@ export default function App() {
               {activeTab === "lilas" && isAdmin(user) && (
                 <div className="max-w-7xl mx-auto p-2 sm:p-6">
                   <AdminLilasManagement currentAdminUid={user.firebaseUid || String(user.id)} />
+                </div>
+              )}
+              {activeTab === "planos" && !isAdmin(user) && (
+                <div className="mx-auto max-w-4xl space-y-4 p-3 sm:p-6" data-testid="plans-tab">
+                  <header className="px-1">
+                    <h2 className="text-base font-black uppercase tracking-wide text-neutral-800">Planos</h2>
+                    <p className="text-xs text-neutral-500">O seu plano atual e os planos disponíveis.</p>
+                  </header>
+                  <PlanSubscriptionSection user={user} onSelectPlan={() => setViewingPlans(true)} />
                 </div>
               )}
               {activeTab === "configuracoes" && (

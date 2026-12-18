@@ -276,6 +276,31 @@ export class MinhaBancaDB extends Dexie {
       }),
     });
 
+    // The "_isCloudWrite" marker only tells the hooks above that a write came from the cloud.
+    // It must never be stored: a stored marker hides the next cloud write from the hooks
+    // (the diff no longer contains it), so the record is queued again, sent, echoed back, forever.
+    this.use({
+      stack: "dbcore",
+      name: "strip-cloud-write-marker",
+      level: 1.5, // below the hooks middleware (level 2), so hooks still see the marker
+      create: (down) => ({
+        ...down,
+        table: (name) => {
+          const table = down.table(name);
+          return { ...table, mutate: (request) => {
+            if (request.type === "add" || request.type === "put") {
+              for (const value of request.values as any[]) {
+                if (value && typeof value === "object" && "_isCloudWrite" in value) {
+                  delete value._isCloudWrite;
+                }
+              }
+            }
+            return table.mutate(request);
+          } };
+        },
+      }),
+    });
+
     // Generate unique numeric IDs to prevent conflicts across devices
     let lastId = 0;
     const generateUniqueId = () => {
@@ -729,30 +754,24 @@ export class MinhaBancaDB extends Dexie {
 
 export const db = new MinhaBancaDB();
 
-// Self-healing: scrub legacy markers once per device instead of scanning every table on every launch.
-if (typeof window !== "undefined" && !safeLocalStorage.getItem("minha_banca_cloud_write_scrub_v1")) {
-  setTimeout(() => {
-    Dexie.ignoreTransaction(async () => {
-      try {
-        setLiveSyncingFromCloud(true);
-        const tables = [db.products, db.sales, db.debts, db.history, db.documents, db.metrics];
-        for (const table of tables) {
-          const records = await table.toArray();
-          for (const rec of records) {
-            if ((rec as any)._isCloudWrite !== undefined) {
-              delete (rec as any)._isCloudWrite;
-              await (table as any).put(rec);
-            }
-          }
-        }
-        safeLocalStorage.setItem("minha_banca_cloud_write_scrub_v1", "true");
-      } catch (e) {
-        // Non-fatal; a later launch can retry.
-      } finally {
-        setLiveSyncingFromCloud(false);
+// Self-healing: remove cloud markers stored by earlier versions, once per device, before the
+// cloud listeners replay their data. Each record is rewritten as a cloud write, so nothing is queued.
+if (typeof window !== "undefined" && !safeLocalStorage.getItem("minha_banca_cloud_write_scrub_v2")) {
+  Dexie.ignoreTransaction(async () => {
+    try {
+      const tables = [db.products, db.sales, db.debts, db.history, db.documents, db.metrics];
+      for (const table of tables) {
+        await (table as any)
+          .filter((rec: any) => rec._isCloudWrite !== undefined)
+          .modify((rec: any) => {
+            delete rec._isCloudWrite;
+          });
       }
-    });
-  }, 1000);
+      safeLocalStorage.setItem("minha_banca_cloud_write_scrub_v2", "true");
+    } catch (e) {
+      // Non-fatal; a later launch can retry.
+    }
+  });
 }
 
 export interface DeletionRecord {

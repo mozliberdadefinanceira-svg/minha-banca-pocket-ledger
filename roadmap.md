@@ -81,3 +81,5 @@
 - [x] Testes corridos: 103 verdes (17 ficheiros), incluindo sync-status e offline-worker-build
 - [x] WhatsApp flutuante conferido em ecrã de telemóvel (390x844)
 - [ ] Publicar na Lovable e reenviar o domínio — só quando o utilizador pedir
+- [x] Ciclo de reenvio (pendentes falsos a subir e descer): marcador da nuvem deixou de ser guardado; teste `cloud-echo-loop.test.ts`; conferido na conta de teste com dados antigos simulados
+- [ ] Por conferir no ecrã: título "Sobre o Minha Banca" inteiro no telemóvel, ordem Zona de perigo → Terminar sessão, aba "Planos" no menu Opções (escrito, typecheck limpo, não visto no navegador); botões "Sincronizar agora"/"Verificar" não reconferidos nesta ronda

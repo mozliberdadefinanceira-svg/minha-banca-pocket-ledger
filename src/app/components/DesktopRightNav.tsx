@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Gift, FileText, Settings, Shield, Coins } from "lucide-react";
+import { Gift, FileText, Settings, Shield, Coins, Crown } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 
 export interface RightNavItem {
@@ -76,6 +76,29 @@ export default function DesktopRightNav({
         subText: "text-indigo-600",
       },
     },
+    ...(!isAdminUser
+      ? [
+          {
+            id: "planos",
+            shortLabel: "Planos",
+            fullLabel: "Planos",
+            subtitle: "Plano atual & planos disponíveis",
+            icon: Crown,
+            compactInactiveClass:
+              "bg-emerald-50/95 text-emerald-700 border border-emerald-300/90 shadow-2xs hover:bg-emerald-100 hover:border-emerald-400",
+            compactActiveClass: "bg-emerald-600 text-white border-2 border-[#F97316] shadow-md",
+            compactIconInactive: "text-emerald-600 stroke-[2.2]",
+            compactIconActive: "text-white stroke-[2.5]",
+            accentColor: {
+              iconBg: "bg-emerald-100 text-emerald-600",
+              activeIconBg: "bg-emerald-600 text-white",
+              iconText: "text-emerald-600",
+              border: "border-emerald-300",
+              subText: "text-emerald-600",
+            },
+          },
+        ]
+      : []),
     {
       id: "configuracoes",
       shortLabel: "Configurações",
