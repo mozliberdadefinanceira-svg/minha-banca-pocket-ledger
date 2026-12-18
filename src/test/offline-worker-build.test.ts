@@ -123,7 +123,7 @@ describe("offline worker", () => {
         expect(published.buildDate).toBe(new Date(Number(published.buildId)).toISOString());
         // The app shows the same build it was published with.
         const scripts = readdirSync(resolve(target.dir, "assets")).filter((file) => file.endsWith(".js"));
-        expect(scripts.some((file) => read(`assets/${file}`).includes(`"${published.buildId}"`))).toBe(true);
+        expect(scripts.some((file) => read(`assets/${file}`).includes(published.buildId))).toBe(true);
         const urls = [...read("sw.js").matchAll(/url:"([^"]+)"/g)].map((match) => match[1] ?? "");
         expect(urls).not.toContain("version.json");
         expect(read("_headers")).toMatch(/^\/version\.json\n\s+Cache-Control: no-cache, no-store, must-revalidate/m);

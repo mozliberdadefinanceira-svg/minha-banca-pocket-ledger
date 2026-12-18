@@ -77,7 +77,7 @@
 - [x] Cartão de sincronização testado numa conta de teste (+258 84 111 7306): pendentes reais, data, "Sincronizar agora" e "Verificar" com e sem internet; corrigida a mensagem "Nem tudo foi enviado" e o indicador do topo preso em "A ligar..."
 - [x] Lilás retirado dos ecrãs e menus dos utilizadores — conferido em Configurações
 - [x] WhatsApp flutuante sem número visível (Configurações e ecrã de planos) — conferido no computador
-- [ ] Versão automática e "Procurar atualização": conferido só no ambiente de desenvolvimento; a versão de produção foi gerada (version.json certo) mas o teste da atualização entre duas versões não foi feito
-- [ ] Correr os testes: `src/test/sync-status.test.ts` (novo) e `offline-worker-build.test.ts` (atualizado) foram escritos mas ainda não corridos, nem a suíte existente
-- [ ] Conferir o WhatsApp flutuante no telemóvel; atualizar AGENTS.md/memórias
+- [x] Versão automática e "Procurar atualização": testado entre duas versões de produção locais (encontra a nova, "Atualizar agora" troca sem tela branca, sessão mantida, reabre offline na versão nova)
+- [x] Testes corridos: 103 verdes (17 ficheiros), incluindo sync-status e offline-worker-build
+- [x] WhatsApp flutuante conferido em ecrã de telemóvel (390x844)
 - [ ] Publicar na Lovable e reenviar o domínio — só quando o utilizador pedir
