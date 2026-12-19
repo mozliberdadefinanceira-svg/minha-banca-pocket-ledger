@@ -23,6 +23,40 @@ import { safeLocalStorage } from "../lib/safeStorage";
 import { normalizePhone, getPhoneVariations } from "../lib/pinUtils";
 import { getPlanLimits, getSubscriptionDetails } from "./subscriptionUtils";
 import { isAdmin } from "./subscriptionService";
+import { supabase } from "@/integrations/supabase/client";
+import { withNetworkTimeout } from "../lib/networkTimeout";
+
+async function runTeamAction<T>(action: string, payload: Record<string, unknown>): Promise<T> {
+  const { data, error } = await withNetworkTimeout(
+    supabase.rpc("app_team_action", { _action: action, _payload: payload as any }),
+  );
+  if (error) {
+    const message = String(error.message || "Não foi possível concluir a ação.");
+    if (/fetch|network|failed to fetch/i.test(message)) {
+      throw new Error("Sem internet. Ligue-se à internet para concluir esta ação de equipa.");
+    }
+    throw new Error(message.replace(/^P0001:\s*/, ""));
+  }
+  return data as T;
+}
+
+export function isInvitationPending(invitation: BancaInvitation): boolean {
+  if (invitation.status !== "pending") return false;
+  if (!invitation.expiresAt) return true;
+  const expiry = new Date(invitation.expiresAt).getTime();
+  return Number.isFinite(expiry) && expiry > Date.now();
+}
+
+export function getInvitationShareUrl(invitation: BancaInvitation): string {
+  const origin = typeof window !== "undefined" ? window.location.origin : "https://minha-banca-app.lovable.app";
+  return `${origin}/?invite=${encodeURIComponent(invitation.id)}`;
+}
+
+export function getInvitationWhatsAppUrl(invitation: BancaInvitation): string {
+  const phone = invitation.targetPhone.replace(/\D/g, "");
+  const text = `${invitation.ownerName} convidou você para gerir a banca "${invitation.bancaName}" no Minha Banca. Entre ou crie a sua conta com este telefone e aceite o convite: ${getInvitationShareUrl(invitation)}`;
+  return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
+}
 
 /**
  * Sanitizes object by removing any undefined keys recursively before sending to Firestore
@@ -221,8 +255,18 @@ export function getEffectivePermissions(
     });
   }
 
-  // Default fallback for safe operation
-  return sanitizePermissions(DEFAULT_OWNER_PERMISSIONS);
+  // No active membership means no permissions in somebody else's banca.
+  return {
+    ...sanitizePermissions({
+      canSell: false,
+      canViewStock: false,
+      canViewDebts: false,
+      canViewProfit: false,
+      canEditSettings: false,
+      canManageMembers: false,
+    }),
+    canViewHistory: false,
+  };
 }
 
 /**
@@ -252,6 +296,11 @@ export function subscribeToUserBancas(
           address: d.address || "",
           taxId: d.taxId || "",
           receiptMessage: d.receiptMessage || "",
+          logoUrl: d.logoUrl || d.bancaLogoUrl || "",
+          ownerSubscriptionPlan: d.ownerSubscriptionPlan,
+          ownerSubscriptionStatus: d.ownerSubscriptionStatus,
+          ownerSubscriptionExpiresAt: d.ownerSubscriptionExpiresAt,
+          ownerHasActivePlan: d.ownerHasActivePlan,
           createdAt: d.createdAt || new Date().toISOString(),
           updatedAt: d.updatedAt || Date.now(),
         });
@@ -453,14 +502,16 @@ export function subscribeToPendingInvitationsForPhone(
           ownerName: d.ownerName || "Proprietário",
           ownerPhone: d.ownerPhone || "",
           targetPhone: d.targetPhone,
+          targetUid: d.targetUid,
           targetName: d.targetName,
           role: d.role || "employee",
           permissions: d.permissions || DEFAULT_EMPLOYEE_PERMISSIONS,
           status: d.status || "pending",
+          expiresAt: d.expiresAt,
           createdAt: d.createdAt || new Date().toISOString(),
         });
       });
-      callback(list);
+      callback(list.filter(isInvitationPending));
     },
     (err) => {
       console.warn("subscribeToPendingInvitationsForPhone snapshot error:", err);
@@ -495,10 +546,12 @@ export function subscribeToSentInvitationsForBanca(
           ownerName: d.ownerName || "Proprietário",
           ownerPhone: d.ownerPhone || "",
           targetPhone: d.targetPhone,
+          targetUid: d.targetUid,
           targetName: d.targetName,
           role: d.role || "employee",
           permissions: d.permissions || DEFAULT_EMPLOYEE_PERMISSIONS,
           status: d.status || "pending",
+          expiresAt: d.expiresAt,
           createdAt: d.createdAt || new Date().toISOString(),
         });
       });
@@ -521,108 +574,42 @@ export async function createBanca(
   details?: Partial<Banca>,
 ): Promise<Banca> {
   const canonicalUid = user.firebaseUid || user.phone || "unknown";
-
-  // 0. Check plan limits for creating bancas
-  const limits = getPlanLimits(user);
-  let existingBancasCount = 0;
-  try {
-    const localBancas = await dexieDb.bancas.where("ownerUid").equals(canonicalUid).toArray();
-    existingBancasCount = localBancas.length;
-  } catch (e) {
-    console.warn("Error checking existing bancas count:", e);
-  }
-
-  if (existingBancasCount >= limits.maxBancas) {
-    const msg =
-      limits.maxBancas === 1
-        ? "O seu plano permite 1 banca. Para criar outra banca, faça upgrade para um plano que permita mais bancas."
-        : `O seu plano permite até ${limits.maxBancas} bancas. Para criar outra banca, faça upgrade para um plano superior.`;
-    throw new Error(msg);
-  }
-
-  const bancaId = `banca_${canonicalUid}_${Date.now()}`;
-
-  const ownerIsActive = isAdmin(user) || getSubscriptionDetails(user).isActive;
-
-  const newBanca: Banca = {
-    id: bancaId,
+  const created = await runTeamAction<Banca>("create_banca", {
     name: bancaName.trim(),
-    ownerUid: canonicalUid,
-    ownerName: user.fullName || user.shopName || "Proprietário",
-    ownerPhone: user.phone || "",
-    ownerSubscriptionPlan: user.subscriptionPlan || "MENSAL",
-    ownerSubscriptionStatus: user.subscriptionStatus || "trial",
-    ownerSubscriptionExpiresAt: user.subscriptionExpiresAt || undefined,
-    ownerHasActivePlan: ownerIsActive,
-    country: user.country || "MZ",
     phone: details?.phone || user.bancaPhone || user.phone || "",
-    address: details?.address || user.bancaAddress || "",
-    taxId: details?.taxId || user.bancaTaxId || "",
+    address: details?.address || "",
+    taxId: details?.taxId || "",
     receiptMessage: details?.receiptMessage || user.receiptMessage || "",
-    logoUrl: details?.logoUrl || undefined,
-    createdAt: new Date().toISOString(),
-    updatedAt: Date.now(),
-  };
-
+    logoUrl: details?.logoUrl || "",
+  });
+  const newBanca: Banca = { ...created, syncStatus: "synced" };
   const ownerMembership: BancaMembership = {
-    id: `mem_${bancaId}_${canonicalUid}`,
-    bancaId: bancaId,
-    bancaName: newBanca.name,
+    id: `mem_${created.id}_${canonicalUid}`,
+    bancaId: created.id,
+    bancaName: created.name,
     userUid: canonicalUid,
     userName: user.fullName || "Proprietário",
     userPhone: user.phone || "",
     userPhotoUrl: user.avatarPhoto || "",
+    bancaLogoUrl: created.logoUrl,
     role: "owner",
     permissions: DEFAULT_OWNER_PERMISSIONS,
     status: "active",
-    createdAt: new Date().toISOString(),
+    createdAt: created.createdAt,
     addedByUid: canonicalUid,
     addedByName: user.fullName || "Proprietário",
-    ownerSubscriptionPlan: user.subscriptionPlan || "MENSAL",
-    ownerSubscriptionStatus: user.subscriptionStatus || "trial",
-    ownerSubscriptionExpiresAt: user.subscriptionExpiresAt || undefined,
-    ownerHasActivePlan: ownerIsActive,
+    ownerSubscriptionPlan: created.ownerSubscriptionPlan,
+    ownerSubscriptionStatus: created.ownerSubscriptionStatus,
+    ownerSubscriptionExpiresAt: created.ownerSubscriptionExpiresAt,
+    ownerHasActivePlan: created.ownerHasActivePlan,
     updatedAt: Date.now(),
+    syncStatus: "synced",
   };
-
-  // 1. Save to Dexie immediately (guarantees instantaneous local success)
-  try {
+  await dexieDb.transaction("rw", [dexieDb.bancas, dexieDb.memberships], async () => {
     await dexieDb.bancas.put(newBanca as any);
     await dexieDb.memberships.put(ownerMembership as any);
-  } catch (dbErr) {
-    console.warn("Local Dexie save warning during createBanca:", dbErr);
-  }
-
-  // 2. Sync to Firestore in background / try-catch so it never hangs user interface
-  try {
-    await Promise.all([
-      setDoc(doc(firestoreDb, "bancas", bancaId), cleanForFirestore(newBanca)).catch((e) =>
-        console.warn("Firestore banca sync error:", e),
-      ),
-      setDoc(
-        doc(firestoreDb, "bancas", bancaId, "memberships", ownerMembership.id),
-        cleanForFirestore(ownerMembership),
-      ).catch((e) => console.warn("Firestore membership sync error 1:", e)),
-      setDoc(
-        doc(firestoreDb, "users", canonicalUid, "memberships", ownerMembership.id),
-        cleanForFirestore(ownerMembership),
-      ).catch((e) => console.warn("Firestore membership sync error 2:", e)),
-    ]);
-  } catch (fsErr) {
-    console.warn("Cloud sync warning during createBanca:", fsErr);
-  }
-
-  // 3. Log audit action
-  try {
-    await logAuditAction(
-      bancaId,
-      user,
-      "ajuste",
-      "Criação de Banca",
-      `Banca "${newBanca.name}" criada com sucesso.`,
-    );
-  } catch (e) {}
-
+  });
+  await logAuditAction(created.id, user, "ajuste", "Criação de Banca", `Banca "${created.name}" criada com sucesso.`);
   return newBanca;
 }
 
@@ -721,104 +708,21 @@ export async function inviteMember(
   permissions: MemberPermissions,
   targetName?: string,
 ): Promise<BancaInvitation> {
-  const limits = getPlanLimits(owner);
-
-  if (limits.maxMembers === 0) {
-    throw new Error(
-      "Para convidar membros para gerir a sua banca, é necessário ter pelo menos o plano trimestral.",
-    );
-  }
-
-  // Count existing active members + pending invitations across all owner's bancas
-  let totalMembersCount = 0;
-  try {
-    const canonicalOwnerUid = owner.firebaseUid || owner.phone || "";
-    const ownerBancas = await dexieDb.bancas.where("ownerUid").equals(canonicalOwnerUid).toArray();
-    const ownerBancaIds = ownerBancas.map((b) => b.id);
-    if (!ownerBancaIds.includes(banca.id)) ownerBancaIds.push(banca.id);
-
-    const allMemberships = await dexieDb.memberships.toArray();
-    const activeNonOwnerMembers = allMemberships.filter(
-      (m) => ownerBancaIds.includes(m.bancaId) && m.role !== "owner" && m.status === "active",
-    );
-
-    const allInvitations = await dexieDb.invitations.toArray();
-    const pendingInvitations = allInvitations.filter(
-      (i) => ownerBancaIds.includes(i.bancaId) && i.status === "pending",
-    );
-
-    totalMembersCount = activeNonOwnerMembers.length + pendingInvitations.length;
-  } catch (e) {
-    console.warn("Error counting active members for limit verification:", e);
-  }
-
-  if (totalMembersCount >= limits.maxMembers) {
-    throw new Error(
-      `O seu plano permite até ${limits.maxMembers} ${limits.maxMembers === 1 ? "membro" : "membros"}. Para adicionar mais pessoas, escolha um plano superior.`,
-    );
-  }
-
-  // Also check per-banca seller limit if maxSellersPerBanca exists (e.g. 9 for 2 years plan)
-  if (limits.maxSellersPerBanca) {
-    try {
-      const bancaMembers = await dexieDb.memberships.where("bancaId").equals(banca.id).toArray();
-      const nonOwnerInBanca = bancaMembers.filter(
-        (m) => m.role !== "owner" && m.status === "active",
-      );
-      if (nonOwnerInBanca.length >= limits.maxSellersPerBanca) {
-        throw new Error(
-          `Esta banca atingiu o limite máximo de ${limits.maxSellersPerBanca} vendedores/membros permitidos.`,
-        );
-      }
-    } catch (e) {
-      console.warn("Error checking per-banca seller limit:", e);
-    }
-  }
-
-  const normalized = normalizePhone(targetPhone);
-  const invitationId = `inv_${banca.id}_${Date.now()}`;
-
-  let resolvedTargetName = (targetName || "").trim();
-  if (!resolvedTargetName) {
-    const lookup = await lookupUserByPhone(normalized);
-    if (lookup.fullName) {
-      resolvedTargetName = lookup.fullName;
-    }
-  }
-
-  const ownerIsActive = isAdmin(owner) || getSubscriptionDetails(owner).isActive;
-
-  const invitation: BancaInvitation = {
-    id: invitationId,
+  const invitation = await runTeamAction<BancaInvitation>("invite", {
     bancaId: banca.id,
-    bancaName: banca.name,
-    ownerUid: owner.firebaseUid || "",
-    ownerName: owner.fullName || owner.shopName || "Proprietário",
-    ownerPhone: owner.phone || "",
-    targetPhone: normalized,
-    targetName: resolvedTargetName,
-    role: role,
-    permissions: permissions,
-    status: "pending",
-    ownerSubscriptionPlan: owner.subscriptionPlan || "MENSAL",
-    ownerSubscriptionStatus: owner.subscriptionStatus || "trial",
-    ownerSubscriptionExpiresAt: owner.subscriptionExpiresAt || undefined,
-    ownerHasActivePlan: ownerIsActive,
-    createdAt: new Date().toISOString(),
-    updatedAt: Date.now(),
-  };
-
-  await setDoc(doc(firestoreDb, "invitations", invitationId), cleanForFirestore(invitation));
-  await dexieDb.invitations.put(invitation as any);
-
+    targetPhone: normalizePhone(targetPhone),
+    role,
+    permissions: sanitizePermissions(permissions),
+    targetName: targetName || "",
+  });
+  await dexieDb.invitations.put({ ...invitation, syncStatus: "synced" } as any);
   await logAuditAction(
     banca.id,
     owner,
     "ajuste",
     "Convite Enviado",
-    `Convite enviado para ${resolvedTargetName || normalized} (${normalized}) com cargo de ${role === "manager" ? "Gerente" : "Funcionário"}.`,
+    `Convite enviado para ${invitation.targetName || invitation.targetPhone} com validade de 7 dias.`,
   );
-
   return invitation;
 }
 
@@ -827,129 +731,44 @@ export async function inviteMember(
  */
 export async function acceptInvitation(user: User, invitation: BancaInvitation): Promise<void> {
   const canonicalUid = await getCanonicalUid(user.firebaseUid || "", user.phone);
-  const membershipId = `mem_${invitation.bancaId}_${canonicalUid}`;
-
-  const membership: BancaMembership = {
-    id: membershipId,
-    bancaId: invitation.bancaId,
-    bancaName: invitation.bancaName,
-    userUid: canonicalUid,
-    userName: user.fullName || invitation.targetName || "Membro",
-    userPhone: user.phone || "",
-    userPhotoUrl: user.avatarPhoto || "",
-    role: invitation.role,
-    permissions: invitation.permissions,
-    status: "active",
-    createdAt: new Date().toISOString(),
-    addedByUid: invitation.ownerUid || "",
-    addedByName: invitation.ownerName || "",
-    ownerSubscriptionPlan: invitation.ownerSubscriptionPlan,
-    ownerSubscriptionStatus: invitation.ownerSubscriptionStatus,
-    ownerSubscriptionExpiresAt: invitation.ownerSubscriptionExpiresAt,
-    ownerHasActivePlan: invitation.ownerHasActivePlan ?? true,
-    updatedAt: Date.now(),
-  };
-
-  // 1. Update invitation status to accepted
-  await updateDoc(doc(firestoreDb, "invitations", invitation.id), {
-    status: "accepted",
-    updatedAt: Date.now(),
-  }).catch(() => {});
-
-  // 2. Add membership in banca subcollection & user memberships
-  await setDoc(
-    doc(firestoreDb, "bancas", invitation.bancaId, "memberships", membershipId),
-    cleanForFirestore(membership),
-  ).catch(() => {});
-  await setDoc(
-    doc(firestoreDb, "users", canonicalUid, "memberships", membershipId),
-    cleanForFirestore(membership),
-  ).catch(() => {});
-  if (user.firebaseUid && user.firebaseUid !== canonicalUid) {
-    const authMembershipId = `mem_${invitation.bancaId}_${user.firebaseUid}`;
-    await setDoc(
-      doc(firestoreDb, "users", user.firebaseUid, "memberships", authMembershipId),
-      cleanForFirestore({
-        ...membership,
-        id: authMembershipId,
-        userUid: user.firebaseUid,
-      }),
-    ).catch(() => {});
-  }
-
-  // 3. Update Dexie: put membership, update invitation, AND register Banca in dexieDb.bancas
-  await dexieDb.memberships.put(membership as any);
-  if (user.firebaseUid && user.firebaseUid !== canonicalUid) {
-    await dexieDb.memberships
-      .put({
-        ...membership,
-        id: `mem_${invitation.bancaId}_${user.firebaseUid}`,
-        userUid: user.firebaseUid,
-      } as any)
-      .catch(() => {});
-  }
-  await dexieDb.invitations.update(invitation.id, { status: "accepted" } as any).catch(() => {});
-
+  const result = await runTeamAction<{ membership: BancaMembership }>("accept", {
+    invitationId: invitation.id,
+  });
+  const membership = result.membership;
+  if (!membership) throw new Error("A banca não devolveu o acesso do membro.");
+  await dexieDb.memberships.put({ ...membership, syncStatus: "synced" } as any);
+  await dexieDb.invitations.put({ ...invitation, status: "accepted", targetUid: canonicalUid } as any);
   const memberBanca: Banca = {
-    id: invitation.bancaId,
-    name: invitation.bancaName,
-    ownerUid: invitation.ownerUid || "",
-    ownerName: invitation.ownerName || "Proprietário",
-    ownerPhone: invitation.ownerPhone || "",
+    id: membership.bancaId,
+    name: membership.bancaName,
+    ownerUid: invitation.ownerUid,
+    ownerName: invitation.ownerName,
+    ownerPhone: invitation.ownerPhone,
     country: user.country || "MZ",
-    ownerSubscriptionPlan: invitation.ownerSubscriptionPlan,
-    ownerSubscriptionStatus: invitation.ownerSubscriptionStatus,
-    ownerSubscriptionExpiresAt: invitation.ownerSubscriptionExpiresAt,
-    ownerHasActivePlan: invitation.ownerHasActivePlan ?? true,
+    logoUrl: membership.bancaLogoUrl,
+    ownerSubscriptionPlan: membership.ownerSubscriptionPlan,
+    ownerSubscriptionStatus: membership.ownerSubscriptionStatus,
+    ownerSubscriptionExpiresAt: membership.ownerSubscriptionExpiresAt,
+    ownerHasActivePlan: membership.ownerHasActivePlan,
     createdAt: invitation.createdAt,
     updatedAt: Date.now(),
+    syncStatus: "synced",
   };
   await dexieDb.bancas.put(memberBanca as any);
-
-  // 4. Switch active banca context immediately for this user and broadcast events
-  setActiveBancaId(invitation.bancaId, user.firebaseUid || canonicalUid);
-
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(
-      new CustomEvent("membership-updated", {
-        detail: {
-          bancaId: invitation.bancaId,
-          memberUid: canonicalUid,
-          permissions: invitation.permissions,
-          role: invitation.role,
-        },
-      }),
-    );
-    window.dispatchEvent(
-      new CustomEvent("banca-changed", { detail: { bancaId: invitation.bancaId } }),
-    );
-  }
-
-  // 5. Trigger cloud sync to pull all products and data from the owner's banca
-  try {
-    const { executeSyncCycle } = await import("./syncEngine");
-    executeSyncCycle(true).catch(() => {});
-  } catch (e) {}
-
-  // 6. Log audit action
-  await logAuditAction(
-    invitation.bancaId,
-    user,
-    "ajuste",
-    "Membro Entrou na Equipa",
-    `${user.fullName} (${user.phone}) aceitou o convite e agora faz parte da equipa como ${invitation.role === "manager" ? "Gerente" : "Funcionário"}.`,
-  ).catch(() => {});
+  setActiveBancaId(membership.bancaId, user.firebaseUid || canonicalUid);
+  window.dispatchEvent(new CustomEvent("membership-updated", {
+    detail: { bancaId: membership.bancaId, memberUid: canonicalUid, permissions: membership.permissions, role: membership.role },
+  }));
+  const { executeSyncCycle } = await import("./syncEngine");
+  await executeSyncCycle(true).catch(() => {});
 }
 
 /**
  * Declines an invitation
  */
 export async function declineInvitation(invitationId: string): Promise<void> {
-  await updateDoc(doc(firestoreDb, "invitations", invitationId), {
-    status: "declined",
-    updatedAt: Date.now(),
-  });
-  await dexieDb.invitations.update(invitationId, { status: "declined" } as any);
+  const result = await runTeamAction<{ invitation: BancaInvitation }>("decline", { invitationId });
+  await dexieDb.invitations.put({ ...result.invitation, syncStatus: "synced" } as any);
 }
 
 /**
@@ -960,25 +779,15 @@ export async function cancelInvitation(
   bancaId: string,
   owner: User,
 ): Promise<void> {
-  await dexieDb.invitations.delete(invitationId).catch(() => {});
+  const result = await runTeamAction<{ invitation: BancaInvitation }>("cancel", { invitationId });
+  await dexieDb.invitations.put({ ...result.invitation, syncStatus: "synced" } as any);
+  await logAuditAction(bancaId, owner, "ajuste", "Convite Cancelado", `Convite cancelado pelo proprietário.`);
+}
 
-  await logAuditAction(
-    bancaId,
-    owner,
-    "ajuste",
-    "Convite Cancelado",
-    `Convite #${invitationId} cancelado pelo proprietário (${owner.fullName || "Proprietário"}).`,
-  );
-
-  const firestorePromise = (async () => {
-    try {
-      await deleteDoc(doc(firestoreDb, "invitations", invitationId));
-    } catch (err) {
-      console.warn("Firestore deleteDoc cancelInvitation warning:", err);
-    }
-  })();
-
-  await Promise.race([firestorePromise, new Promise((resolve) => setTimeout(resolve, 3000))]);
+export async function resendInvitation(invitationId: string): Promise<BancaInvitation> {
+  const result = await runTeamAction<{ invitation: BancaInvitation }>("resend", { invitationId });
+  await dexieDb.invitations.put({ ...result.invitation, syncStatus: "synced" } as any);
+  return result.invitation;
 }
 
 /**
@@ -994,117 +803,18 @@ export async function updateMemberPermissions(
   memberPhone?: string,
 ): Promise<void> {
   const membershipId = targetMembershipId || `mem_${bancaId}_${memberUid}`;
-  const cleanPermissions = sanitizePermissions(permissions);
-  const nowMs = Date.now();
-
-  // 1. Immediate local IndexedDB write for zero UI lag
-  try {
-    await dexieDb.memberships.update(membershipId, {
-      permissions: cleanPermissions,
-      updatedAt: nowMs,
-    });
-    // Also update any matching membership in Dexie by userUid or phone in this banca
-    const localMatches = await dexieDb.memberships.where("bancaId").equals(bancaId).toArray();
-    for (const m of localMatches) {
-      if (
-        m.userUid === memberUid ||
-        (memberPhone && m.userPhone === memberPhone) ||
-        m.id === membershipId
-      ) {
-        await dexieDb.memberships.update(m.id, {
-          permissions: cleanPermissions,
-          updatedAt: nowMs,
-        });
-      }
-    }
-  } catch (e) {
-    console.warn("Dexie update error:", e);
-  }
-
-  // 2. Dispatch cross-component and cross-tab update event immediately
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(
-      new CustomEvent("membership-updated", {
-        detail: { bancaId, memberUid, memberPhone, membershipId, permissions: cleanPermissions },
-      }),
-    );
-  }
-
-  // 3. Audit log with operator attribution
-  await logAuditAction(
+  const existing = await dexieDb.memberships.get(membershipId);
+  const membership = await runTeamAction<BancaMembership>("update_member", {
     bancaId,
-    editor,
-    "ajuste",
-    "Permissões Atualizadas",
-    `Permissões de membro atualizadas por ${editor.fullName || "Proprietário"}.`,
-  );
-
-  // 4. Resilient Firestore write across all canonical and user subcollections
-  const payload = {
-    permissions: cleanPermissions,
-    updatedAt: nowMs,
-  };
-
-  const firestorePromise = (async () => {
-    try {
-      // Write to primary membership document in the banca
-      await setDoc(
-        doc(firestoreDb, "bancas", bancaId, "memberships", membershipId),
-        cleanForFirestore(payload),
-        { merge: true },
-      );
-
-      // Also ensure standard ID document is updated if different
-      const standardId = `mem_${bancaId}_${memberUid}`;
-      if (standardId !== membershipId) {
-        await setDoc(
-          doc(firestoreDb, "bancas", bancaId, "memberships", standardId),
-          cleanForFirestore(payload),
-          { merge: true },
-        ).catch(() => {});
-      }
-
-      // Write to user's personal memberships subcollection
-      if (memberUid) {
-        await setDoc(
-          doc(firestoreDb, "users", memberUid, "memberships", membershipId),
-          cleanForFirestore(payload),
-          { merge: true },
-        ).catch(() => {});
-        if (standardId !== membershipId) {
-          await setDoc(
-            doc(firestoreDb, "users", memberUid, "memberships", standardId),
-            cleanForFirestore(payload),
-            { merge: true },
-          ).catch(() => {});
-        }
-      }
-
-      // If phone is known, resolve canonical UID and also mirror update there
-      if (memberPhone) {
-        try {
-          const canonicalUid = await getCanonicalUid(memberUid || "", memberPhone);
-          if (canonicalUid && canonicalUid !== memberUid) {
-            await setDoc(
-              doc(firestoreDb, "users", canonicalUid, "memberships", membershipId),
-              cleanForFirestore(payload),
-              { merge: true },
-            ).catch(() => {});
-            await setDoc(
-              doc(firestoreDb, "users", canonicalUid, "memberships", standardId),
-              cleanForFirestore(payload),
-              { merge: true },
-            ).catch(() => {});
-          }
-        } catch (e) {}
-      }
-    } catch (err) {
-      console.warn("Firestore setDoc updateMemberPermissions warning:", err);
-    }
-  })();
-
-  // Wait max 3 seconds for network, but proceed if offline or slow
-  await Promise.race([firestorePromise, new Promise((resolve) => setTimeout(resolve, 3000))]);
+    memberUid,
+    role: existing?.role === "manager" ? "manager" : "employee",
+    permissions: sanitizePermissions(permissions),
+  });
+  await dexieDb.memberships.put({ ...membership, syncStatus: "synced" } as any);
+  window.dispatchEvent(new CustomEvent("membership-updated", {
+    detail: { bancaId, memberUid, memberPhone, membershipId, permissions: membership.permissions },
+  }));
+  await logAuditAction(bancaId, editor, "ajuste", "Permissões Atualizadas", `Permissões atualizadas por ${editor.fullName || "Proprietário"}.`);
 }
 
 /**
@@ -1120,114 +830,17 @@ export async function updateMemberRole(
   memberPhone?: string,
 ): Promise<void> {
   const membershipId = targetMembershipId || `mem_${bancaId}_${memberUid}`;
-  const cleanPermissions = sanitizePermissions(permissions);
-  const nowMs = Date.now();
-
-  try {
-    await dexieDb.memberships.update(membershipId, {
-      role,
-      permissions: cleanPermissions,
-      updatedAt: nowMs,
-    });
-    const localMatches = await dexieDb.memberships.where("bancaId").equals(bancaId).toArray();
-    for (const m of localMatches) {
-      if (
-        m.userUid === memberUid ||
-        (memberPhone && m.userPhone === memberPhone) ||
-        m.id === membershipId
-      ) {
-        await dexieDb.memberships.update(m.id, {
-          role,
-          permissions: cleanPermissions,
-          updatedAt: nowMs,
-        });
-      }
-    }
-  } catch (e) {
-    console.warn("Dexie update error:", e);
-  }
-
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(
-      new CustomEvent("membership-updated", {
-        detail: {
-          bancaId,
-          memberUid,
-          memberPhone,
-          membershipId,
-          role,
-          permissions: cleanPermissions,
-        },
-      }),
-    );
-  }
-
-  await logAuditAction(
+  const membership = await runTeamAction<BancaMembership>("update_member", {
     bancaId,
-    editor,
-    "ajuste",
-    "Cargo Alterado",
-    `Cargo do membro alterado para ${role === "manager" ? "Gerente" : "Funcionário"} por ${editor.fullName || "Proprietário"}.`,
-  );
-
-  const payload = {
+    memberUid,
     role,
-    permissions: cleanPermissions,
-    updatedAt: nowMs,
-  };
-
-  const firestorePromise = (async () => {
-    try {
-      await setDoc(
-        doc(firestoreDb, "bancas", bancaId, "memberships", membershipId),
-        cleanForFirestore(payload),
-        { merge: true },
-      );
-      const standardId = `mem_${bancaId}_${memberUid}`;
-      if (standardId !== membershipId) {
-        await setDoc(
-          doc(firestoreDb, "bancas", bancaId, "memberships", standardId),
-          cleanForFirestore(payload),
-          { merge: true },
-        ).catch(() => {});
-      }
-      if (memberUid) {
-        await setDoc(
-          doc(firestoreDb, "users", memberUid, "memberships", membershipId),
-          cleanForFirestore(payload),
-          { merge: true },
-        ).catch(() => {});
-        if (standardId !== membershipId) {
-          await setDoc(
-            doc(firestoreDb, "users", memberUid, "memberships", standardId),
-            cleanForFirestore(payload),
-            { merge: true },
-          ).catch(() => {});
-        }
-      }
-      if (memberPhone) {
-        try {
-          const canonicalUid = await getCanonicalUid(memberUid || "", memberPhone);
-          if (canonicalUid && canonicalUid !== memberUid) {
-            await setDoc(
-              doc(firestoreDb, "users", canonicalUid, "memberships", membershipId),
-              cleanForFirestore(payload),
-              { merge: true },
-            ).catch(() => {});
-            await setDoc(
-              doc(firestoreDb, "users", canonicalUid, "memberships", standardId),
-              cleanForFirestore(payload),
-              { merge: true },
-            ).catch(() => {});
-          }
-        } catch (e) {}
-      }
-    } catch (err) {
-      console.warn("Firestore setDoc updateMemberRole warning:", err);
-    }
-  })();
-
-  await Promise.race([firestorePromise, new Promise((resolve) => setTimeout(resolve, 3000))]);
+    permissions: sanitizePermissions(permissions),
+  });
+  await dexieDb.memberships.put({ ...membership, syncStatus: "synced" } as any);
+  window.dispatchEvent(new CustomEvent("membership-updated", {
+    detail: { bancaId, memberUid, memberPhone, membershipId, role, permissions: membership.permissions },
+  }));
+  await logAuditAction(bancaId, editor, "ajuste", "Cargo Alterado", `Cargo alterado para ${role === "manager" ? "Gerente" : "Funcionário"}.`);
 }
 
 /**
@@ -1240,116 +853,36 @@ export async function removeMember(
   targetMembershipId?: string,
   memberPhone?: string,
 ): Promise<void> {
-  const membershipId = targetMembershipId || `mem_${bancaId}_${memberUid}`;
+  const membership = await runTeamAction<BancaMembership>("remove", { bancaId, memberUid });
+  await dexieDb.memberships.put({ ...membership, syncStatus: "synced" } as any);
+  window.dispatchEvent(new CustomEvent("membership-updated", {
+    detail: { bancaId, memberUid, memberPhone, removed: true },
+  }));
+  await logAuditAction(bancaId, editor, "ajuste", "Membro Removido", `Acesso removido; vendas e histórico preservados.`);
+}
 
-  // 1. Delete locally from Dexie first
-  try {
-    await dexieDb.memberships.delete(membershipId);
-    const localMatches = await dexieDb.memberships.where("bancaId").equals(bancaId).toArray();
-    for (const m of localMatches) {
-      if (
-        m.userUid === memberUid ||
-        (memberPhone && m.userPhone === memberPhone) ||
-        m.id === membershipId
-      ) {
-        await dexieDb.memberships.delete(m.id);
-      }
-    }
-  } catch (e) {}
-
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(
-      new CustomEvent("membership-updated", {
-        detail: { bancaId, memberUid, removed: true },
-      }),
-    );
-  }
-
-  // 2. Log audit action
-  await logAuditAction(
-    bancaId,
-    editor,
-    "ajuste",
-    "Membro Removido",
-    `Membro removido da equipa por ${editor.fullName || "Proprietário"}.`,
-  );
-
-  // 3. Firestore background delete with fallback
-  const firestorePromise = (async () => {
-    try {
-      await deleteDoc(doc(firestoreDb, "bancas", bancaId, "memberships", membershipId));
-      const standardId = `mem_${bancaId}_${memberUid}`;
-      if (standardId !== membershipId) {
-        await deleteDoc(doc(firestoreDb, "bancas", bancaId, "memberships", standardId)).catch(
-          () => {},
-        );
-      }
-      if (memberUid) {
-        await deleteDoc(doc(firestoreDb, "users", memberUid, "memberships", membershipId)).catch(
-          () => {},
-        );
-        if (standardId !== membershipId) {
-          await deleteDoc(doc(firestoreDb, "users", memberUid, "memberships", standardId)).catch(
-            () => {},
-          );
-        }
-      }
-      if (memberPhone) {
-        try {
-          const canonicalUid = await getCanonicalUid(memberUid || "", memberPhone);
-          if (canonicalUid && canonicalUid !== memberUid) {
-            await deleteDoc(
-              doc(firestoreDb, "users", canonicalUid, "memberships", membershipId),
-            ).catch(() => {});
-            await deleteDoc(
-              doc(firestoreDb, "users", canonicalUid, "memberships", standardId),
-            ).catch(() => {});
-          }
-        } catch (e) {}
-      }
-    } catch (err) {
-      console.warn("Firestore deleteDoc removeMember warning:", err);
-    }
-  })();
-
-  await Promise.race([firestorePromise, new Promise((resolve) => setTimeout(resolve, 3000))]);
+export async function suspendMember(
+  bancaId: string,
+  memberUid: string,
+  editor: User,
+): Promise<void> {
+  const membership = await runTeamAction<BancaMembership>("suspend", { bancaId, memberUid });
+  await dexieDb.memberships.put({ ...membership, syncStatus: "synced" } as any);
+  window.dispatchEvent(new CustomEvent("membership-updated", {
+    detail: { bancaId, memberUid, suspended: true },
+  }));
+  await logAuditAction(bancaId, editor, "ajuste", "Membro Suspenso", `Acesso suspenso; vendas e histórico preservados.`);
 }
 
 /**
  * Leave a banca as an employee (Renúncia)
  */
 export async function leaveBanca(user: User, bancaId: string): Promise<void> {
-  const canonicalUid = await getCanonicalUid(user.firebaseUid || "");
-  const membershipId = `mem_${bancaId}_${canonicalUid}`;
-
-  // 1. Log audit action
-  await logAuditAction(
-    bancaId,
-    user,
-    "ajuste",
-    "Renúncia de Cargo",
-    `${user.fullName || "Membro"} (${user.phone || "Sem telefone"}) renunciou ao cargo e saiu voluntariamente da equipa.`,
-  );
-
-  // 2. Delete locally
-  await dexieDb.memberships.delete(membershipId).catch(() => {});
-
-  // 3. Switch active banca context back to personal banca
-  setActiveBancaId(`banca_${canonicalUid}`);
-
-  // 4. Firestore delete
-  const firestorePromise = (async () => {
-    try {
-      await deleteDoc(doc(firestoreDb, "bancas", bancaId, "memberships", membershipId));
-      await deleteDoc(doc(firestoreDb, "users", canonicalUid, "memberships", membershipId)).catch(
-        () => {},
-      );
-    } catch (err) {
-      console.warn("Firestore deleteDoc leaveBanca warning:", err);
-    }
-  })();
-
-  await Promise.race([firestorePromise, new Promise((resolve) => setTimeout(resolve, 3000))]);
+  const canonicalUid = await getCanonicalUid(user.firebaseUid || "", user.phone);
+  const membership = await runTeamAction<BancaMembership>("leave", { bancaId, memberUid: canonicalUid });
+  await dexieDb.memberships.put({ ...membership, syncStatus: "synced" } as any);
+  setActiveBancaId(`banca_${canonicalUid}`, user.firebaseUid || canonicalUid);
+  window.dispatchEvent(new CustomEvent("membership-updated", { detail: { bancaId, memberUid: canonicalUid, removed: true } }));
 }
 
 /**

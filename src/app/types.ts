@@ -640,7 +640,7 @@ export interface BancaMembership {
   bancaLogoUrl?: string;
   role: "owner" | "manager" | "employee";
   permissions: MemberPermissions;
-  status: "active" | "invited" | "declined" | "removed";
+  status: "active" | "invited" | "declined" | "suspended" | "removed";
   createdAt: Date | string;
   addedByUid?: string;
   addedByName?: string;
@@ -662,10 +662,12 @@ export interface BancaInvitation {
   ownerName: string;
   ownerPhone: string;
   targetPhone: string;
+  targetUid?: string;
   targetName?: string;
   role: "employee" | "manager";
   permissions: MemberPermissions;
-  status: "pending" | "accepted" | "declined" | "cancelled";
+  status: "pending" | "accepted" | "declined" | "cancelled" | "expired";
+  expiresAt?: string;
   ownerSubscriptionPlan?: string;
   ownerSubscriptionStatus?: string;
   ownerSubscriptionExpiresAt?: string;

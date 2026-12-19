@@ -1270,6 +1270,7 @@ export default function DebtsTab({
                     <span>Data: {safeFormatDate(debt.timestamp, "pt-PT") || "Recente"}</span>
                     {debt.dueDate && <span>• Venc: {safeFormatDate(debt.dueDate, "pt-PT")}</span>}
                     {debt.customerPhone && <span>• Tel: {debt.customerPhone}</span>}
+                    {debt.operatorName && <span>• Por: {debt.operatorName}</span>}
                   </div>
 
                   {/* Products breakdown - compact */}

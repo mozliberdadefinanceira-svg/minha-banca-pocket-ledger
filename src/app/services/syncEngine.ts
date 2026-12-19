@@ -24,7 +24,6 @@ import {
   deleteDoc,
   query,
   where,
-  runTransaction,
   getSavedCopyReadCount,
 } from "@/app/shims/firestore";
 import {
@@ -48,6 +47,8 @@ import { logOutboxState, logFirestoreResponse } from "./syncLogService";
 import { logSyncInstrumentation, updateSyncState } from "./syncState";
 import { shouldFullCollectionPull } from "./syncPolicy";
 import { isOutboxOperationPending, ownsOutboxOperation, recordSyncSuccess } from "./syncStatus";
+import { cloudRecordKey, ownerPrincipalBancaId, sameBanca } from "../lib/bancaIdentity";
+import { supabase } from "@/integrations/supabase/client";
 
 export interface SyncCycleResult {
   success: boolean;
@@ -117,14 +118,14 @@ export interface SyncDiagnosticReport {
 /**
  * Executes a promise with an enforced timeout. Prevents hanging Firebase SDK promises.
  */
-export function withTimeout<T>(promise: Promise<T>, ms: number, timeoutMsg: string): Promise<T> {
+export function withTimeout<T>(promise: PromiseLike<T>, ms: number, timeoutMsg: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     let timer: any = setTimeout(() => {
       timer = null;
       reject(new Error(timeoutMsg));
     }, ms);
 
-    promise
+    Promise.resolve(promise)
       .then((result) => {
         if (timer) {
           clearTimeout(timer);
@@ -140,6 +141,43 @@ export function withTimeout<T>(promise: Promise<T>, ms: number, timeoutMsg: stri
         }
       });
   });
+}
+
+async function applyStockDeltaCloud(
+  path: string,
+  payload: any,
+  delta: number,
+  operationId: string,
+): Promise<number> {
+  const cleanPayload = cleanUndefined({ ...payload });
+  delete cleanPayload._stockDelta;
+  delete cleanPayload.syncStatus;
+  const { data, error } = await withTimeout(
+    supabase.rpc("app_apply_stock_delta", {
+      _path: path,
+      _delta: delta,
+      _operation_id: operationId,
+      _payload: cleanPayload,
+    }),
+    20000,
+    "Product stock transaction timed out",
+  );
+  if (error) throw error;
+  const result = data as any;
+  if (!result?.ok) {
+    const available = Number(result?.available) || 0;
+    const productName = String(result?.productName || cleanPayload.name || "Produto");
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("stock-sync-conflict", {
+        detail: { productName, available, path },
+      }));
+    }
+    throw Object.assign(
+      new Error(`STOCK_CONFLICT: ${productName}. Outra pessoa vendeu primeiro; disponível na nuvem: ${available}.`),
+      { code: "stock-conflict" },
+    );
+  }
+  return Number(result.quantity) || 0;
 }
 
 // Single-Flight Mutex with 25-second automatic expiration to prevent deadlocks
@@ -279,7 +317,7 @@ export async function getTargetSyncUid(): Promise<string | null> {
  * Runs a full, robust synchronization cycle (PUSH outbox -> PULL delta -> RECONCILE)
  */
 
-async function getTargetSyncUidForItem(
+export async function getTargetSyncUidForItem(
   itemBancaId: string | undefined,
   defaultUid: string,
 ): Promise<string> {
@@ -289,7 +327,7 @@ async function getTargetSyncUidForItem(
   if (
     itemBancaId === "banca_default" ||
     itemBancaId === "banca-default" ||
-    itemBancaId === `banca_${defaultUid}`
+    sameBanca(itemBancaId, ownerPrincipalBancaId(defaultUid))
   ) {
     return defaultUid;
   }
@@ -299,7 +337,7 @@ async function getTargetSyncUidForItem(
     const memberships = await dexieDb.memberships.toArray();
     const foundMember = memberships.find(
       (m) =>
-        m.bancaId === itemBancaId &&
+        sameBanca(m.bancaId, itemBancaId) &&
         m.userUid === defaultUid &&
         m.status === "active" &&
         m.addedByUid,
@@ -309,7 +347,7 @@ async function getTargetSyncUidForItem(
     }
 
     const bancas = await dexieDb.bancas.toArray();
-    const foundBanca = bancas.find((b) => b.id === itemBancaId && b.ownerUid === defaultUid);
+    const foundBanca = bancas.find((b) => sameBanca(b.id, itemBancaId) && b.ownerUid === defaultUid);
     if (foundBanca) {
       return defaultUid;
     }
@@ -520,15 +558,17 @@ export async function executeSyncCycle(
       const pendingDeletions = getPendingDeletions();
       for (const del of pendingDeletions) {
         try {
-          const uids = await getSearchUids(targetUid);
-          for (const sUid of uids) {
-            const docRef = doc(firestoreDb, "users", sUid, del.collection, String(del.id));
-            await withTimeout(
-              deleteDoc(docRef),
-              6000,
-              `Delete ${del.collection}/${del.id} timed out`,
-            ).catch(() => {});
-          }
+          // A member deletes only in the shared banca's owner account, never in every
+          // account visible on the device (and never in their own personal account).
+          const deletionTargetUid = del.bancaId
+            ? await getTargetSyncUidForItem(del.bancaId, targetUid)
+            : targetUid;
+          const docRef = doc(firestoreDb, "users", deletionTargetUid, del.collection, String(del.id));
+          await withTimeout(
+            deleteDoc(docRef),
+            6000,
+            `Delete ${del.collection}/${del.id} timed out`,
+          );
           clearPendingDeletion(del.collection, del.id);
           pushedCount++;
         } catch (err: any) {
@@ -834,60 +874,13 @@ export async function executeSyncCycle(
                     typeof safePayload._stockDelta === "number"
                   ) {
                     const stockDelta = safePayload._stockDelta;
-                    delete safePayload._stockDelta;
                     const opIdentifier = op.operationId || (op.id ? String(op.id) : "");
-                    try {
-                      await withTimeout(
-                        runTransaction(firestoreDb, async (transaction) => {
-                          const cloudDoc = await transaction.get(docRef);
-                          if (cloudDoc.exists()) {
-                            const docData = cloudDoc.data() || {};
-                            const appliedOpIds: string[] = Array.isArray(docData.appliedOpIds)
-                              ? docData.appliedOpIds
-                              : [];
-                            if (opIdentifier && appliedOpIds.includes(opIdentifier)) {
-                              console.log(
-                                `[STOCK_IDEMPOTENCY] Operação ${opIdentifier} já aplicada em ${opDocId}. Ignorando duplicação de delta.`,
-                              );
-                              appliedStockQuantity = Number(docData.quantity) || 0;
-                            } else {
-                              const currentCloudQty = Number(docData.quantity) || 0;
-                              const updatedQty = Math.max(0, currentCloudQty + stockDelta);
-                              const nextAppliedOps = opIdentifier
-                                ? [...appliedOpIds.slice(-49), opIdentifier]
-                                : appliedOpIds;
-                              transaction.set(
-                                docRef,
-                                {
-                                  ...safePayload,
-                                  quantity: updatedQty,
-                                  appliedOpIds: nextAppliedOps,
-                                },
-                                { merge: true },
-                              );
-                              appliedStockQuantity = updatedQty;
-                            }
-                          } else {
-                            const nextAppliedOps = opIdentifier ? [opIdentifier] : [];
-                            transaction.set(
-                              docRef,
-                              { ...safePayload, appliedOpIds: nextAppliedOps },
-                              { merge: true },
-                            );
-                            appliedStockQuantity = safePayload.quantity;
-                          }
-                        }),
-                        20000,
-                        `Product stock transaction timed out`,
-                      );
-                    } catch (txErr) {
-                      // Fallback to direct setDoc if transaction fails or offline
-                      await withTimeout(
-                        setDoc(docRef, safePayload, { merge: true }),
-                        35000,
-                        `Write operation on ${collectionName}/${opDocId} timed out`,
-                      );
-                    }
+                    appliedStockQuantity = await applyStockDeltaCloud(
+                      docRef.path,
+                      safePayload,
+                      stockDelta,
+                      opIdentifier,
+                    );
                   } else {
                     delete safePayload._stockDelta;
                     await withTimeout(
@@ -1012,6 +1005,7 @@ export async function executeSyncCycle(
                 const isPermission =
                   errorMsg.toLowerCase().includes("permission") ||
                   errorCode === "permission-denied";
+                const isStockConflict = errorCode === "stock-conflict" || errorMsg.startsWith("STOCK_CONFLICT:");
                 const isTemp =
                   isOfflineError(opErr) ||
                   errorMsg.includes("UNAVAILABLE") ||
@@ -1028,7 +1022,8 @@ export async function executeSyncCycle(
                     errorMsg.includes("cannot be called") ||
                     errorMsg.includes("empty path") ||
                     errorMsg.includes("not a valid string") ||
-                    currentAttempts >= 5);
+                    currentAttempts >= 5 ||
+                    isStockConflict);
 
                 let errorState: OutboxState = "RETRYABLE_ERROR";
                 if (isQuota) errorState = "QUOTA_EXCEEDED";
@@ -1220,11 +1215,37 @@ export async function executeSyncCycle(
               } catch (e) {}
             }
 
-            await withTimeout(
-              setDoc(docRef, safeData, { merge: true }),
-              20000,
-              `Fallback push ${collectionName}/${item.id} timed out`,
-            );
+            if (collectionName === "products") {
+              let stockDelta = typeof safeData._stockDelta === "number" ? safeData._stockDelta : undefined;
+              if (stockDelta === undefined) {
+                const cloudProduct = await getDocWithTimeout(docRef, 5000);
+                const cloudQuantity = cloudProduct?.exists() ? Number(cloudProduct.data().quantity) || 0 : 0;
+                stockDelta = (Number(safeData.quantity) || 0) - cloudQuantity;
+              }
+              if (stockDelta !== 0) {
+                await applyStockDeltaCloud(
+                  docRef.path,
+                  safeData,
+                  stockDelta,
+                  `fallback_${item.id}_${safeData.updatedAt}`,
+                );
+              } else {
+                // A name/price edit must not write a stale quantity over a concurrent sale.
+                delete safeData.quantity;
+                delete safeData._stockDelta;
+                await withTimeout(
+                  setDoc(docRef, safeData, { merge: true }),
+                  20000,
+                  `Fallback push ${collectionName}/${item.id} timed out`,
+                );
+              }
+            } else {
+              await withTimeout(
+                setDoc(docRef, safeData, { merge: true }),
+                20000,
+                `Fallback push ${collectionName}/${item.id} timed out`,
+              );
+            }
             await table.update(item.id, {
               syncStatus: "synced",
               updatedAt: safeData.updatedAt,
@@ -1423,8 +1444,14 @@ async function pullCollectionDelta(
         localById.set(String(loc.id), loc);
       }
       if (loc) {
-        if (loc.docId) localByDocId.set(String(loc.docId), loc);
-        if (loc._docId) localByDocId.set(String(loc._docId), loc);
+        if (loc.docId) {
+          localByDocId.set(String(loc.docId), loc);
+          if (loc.cloudOwnerUid) localByDocId.set(`${loc.cloudOwnerUid}:${loc.docId}`, loc);
+        }
+        if (loc._docId) {
+          localByDocId.set(String(loc._docId), loc);
+          if (loc.cloudOwnerUid) localByDocId.set(`${loc.cloudOwnerUid}:${loc._docId}`, loc);
+        }
       }
     }
 
@@ -1518,21 +1545,30 @@ async function pullCollectionDelta(
         recordId: any;
         localRecord?: any;
         updatedAt: number;
+        sourceUid: string;
       }
     >();
     for (const { docSnap, sUid } of snaps) {
       const data = docSnap.data() as Record<string, any>;
       if (!data.bancaId && !isStringId) {
-        data.bancaId = targetUid ? `banca_${targetUid}` : sUid ? `banca_${sUid}` : "banca_default";
+        // Unmarked legacy records belong to the source account's principal banca,
+        // never to the member's personal banca that happens to be pulling them.
+        data.bancaId = sUid ? ownerPrincipalBancaId(sUid) : "banca_default";
       }
 
       // Check if an existing local record matches this docId or id
-      let localRecord = localByDocId.get(String(docSnap.id));
+      let localRecord =
+        localByDocId.get(`${sUid}:${String(docSnap.id)}`) || localByDocId.get(String(docSnap.id));
+      if (localRecord?.bancaId && !sameBanca(localRecord.bancaId, data.bancaId)) {
+        localRecord = undefined;
+      }
       if (!localRecord && data.id !== undefined && data.id !== null) {
-        localRecord = localById.get(String(data.id));
+        const candidate = localById.get(String(data.id));
+        if (!candidate?.bancaId || sameBanca(candidate.bancaId, data.bancaId)) localRecord = candidate;
       }
       if (!localRecord) {
-        localRecord = localById.get(String(docSnap.id));
+        const candidate = localById.get(String(docSnap.id));
+        if (!candidate?.bancaId || sameBanca(candidate.bancaId, data.bancaId)) localRecord = candidate;
       }
 
       let recordId: any;
@@ -1557,10 +1593,11 @@ async function pullCollectionDelta(
       }
 
       const cloudUpdatedAt = parseUpdatedAtSafe(data.updatedAt);
-      const dedupeKey = String(docSnap.id || recordId);
+      // The same legacy numeric id can exist in two accounts; source + id is the real identity.
+      const dedupeKey = cloudRecordKey(sUid, String(docSnap.id || recordId));
       const existing = docMap.get(dedupeKey);
       if (!existing || cloudUpdatedAt >= existing.updatedAt) {
-        docMap.set(dedupeKey, { docSnap, data, recordId, localRecord, updatedAt: cloudUpdatedAt });
+        docMap.set(dedupeKey, { docSnap, data, recordId, localRecord, updatedAt: cloudUpdatedAt, sourceUid: sUid });
       }
     }
 
@@ -1582,6 +1619,7 @@ async function pullCollectionDelta(
       recordId,
       localRecord: matchedLoc,
       updatedAt: cloudUpdatedAt,
+      sourceUid: sUid,
     } of docMap.values()) {
       const idKey = String(recordId);
       const localRecord =
@@ -1647,6 +1685,7 @@ async function pullCollectionDelta(
         id: recordId,
         docId: String(docSnap.id),
         _docId: String(docSnap.id),
+        cloudOwnerUid: sUid,
         syncStatus: "synced",
         updatedAt: cloudUpdatedAt || Date.now(),
         _isCloudWrite: true,

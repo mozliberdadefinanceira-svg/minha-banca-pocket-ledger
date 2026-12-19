@@ -64,6 +64,48 @@
       "when": 1795537797848,
       "tag": "0008_partner_rewards_conversions_access",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797705685467,
+      "tag": "0009_enable_secure_team_banca_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797705728501,
+      "tag": "0010_add_team_invitation_and_stock_operations",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797705983302,
+      "tag": "0011_enforce_team_permissions_and_temporary_plan_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797706018595,
+      "tag": "0012_fix_legacy_stock_and_shared_insert_guard",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797706262184,
+      "tag": "0013_migration",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797706313016,
+      "tag": "0014_migration",
+      "breakpoints": true
     }
   ]
 }

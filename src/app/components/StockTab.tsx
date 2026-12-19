@@ -1286,6 +1286,11 @@ export default function StockTab({
                                 Cód: {product.barcode}
                               </span>
                             )}
+                            {(product.updatedByMemberName || product.operatorName) && (
+                              <span className="text-[10px] text-neutral-500">
+                                Por: {product.updatedByMemberName || product.operatorName}
+                              </span>
+                            )}
                           </div>
                         </td>
 
@@ -1490,6 +1495,11 @@ export default function StockTab({
                               {product.unit}
                             </span>
                           </div>
+                          {(product.updatedByMemberName || product.operatorName) && (
+                            <span className="block text-[10px] text-neutral-500 mt-0.5">
+                              Por: {product.updatedByMemberName || product.operatorName}
+                            </span>
+                          )}
                           {isLowStock && (
                             <span className="inline-flex items-center space-x-1 px-1.5 py-0.5 bg-red-100 text-red-700 rounded text-[9px] font-bold uppercase mt-1">
                               <AlertCircle className="w-3 h-3 text-red-500 shrink-0" />

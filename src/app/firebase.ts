@@ -59,6 +59,7 @@ import {
   canonicalizePhone,
 } from "./lib/pinUtils";
 import { calculatePlanExpiryDate } from "./services/subscriptionService";
+import { ownerPrincipalBancaId, sameBanca } from "./lib/bancaIdentity";
 import { getAppVersionInfo } from "./config/version";
 import {
   logFirestoreSnapshot,
@@ -221,6 +222,28 @@ export function parseRecordId(idVal: any, isStringId: boolean = false): number |
     hash |= 0;
   }
   return Math.abs(hash) || Date.now();
+}
+
+async function findLocalRecordForCloud(
+  table: any,
+  cloudDocId: string,
+  data: any,
+  sourceUid: string,
+): Promise<any | undefined> {
+  const bancaId = data.bancaId || ownerPrincipalBancaId(sourceUid);
+  try {
+    const matches = await table.where("docId").equals(cloudDocId).toArray();
+    const match = matches.find(
+      (record: any) => record.cloudOwnerUid === sourceUid || sameBanca(record.bancaId, bancaId),
+    );
+    if (match) return match;
+  } catch (e) {}
+  const numericId = Number(data.id || cloudDocId);
+  if (Number.isFinite(numericId) && numericId > 0) {
+    const candidate = await table.get(numericId);
+    if (candidate && (!candidate.bancaId || sameBanca(candidate.bancaId, bancaId))) return candidate;
+  }
+  return undefined;
 }
 
 // Wrapper for setDoc
@@ -2906,7 +2929,11 @@ export async function syncDataToCloud(uid: string, isSilent = false): Promise<bo
       );
       for (const del of pendingDeletions) {
         try {
-          const docRef = doc(db, "users", targetSyncUid, del.collection, del.id);
+          const { getTargetSyncUidForItem } = await import("./services/syncEngine");
+          const deletionTargetUid = del.bancaId
+            ? await getTargetSyncUidForItem(del.bancaId, targetSyncUid)
+            : targetSyncUid;
+          const docRef = doc(db, "users", deletionTargetUid, del.collection, del.id);
           await deleteDoc(docRef);
           clearPendingDeletion(del.collection, del.id);
           console.log(
@@ -3393,10 +3420,7 @@ export async function startLiveSync(
             const data = change.doc.data();
 
             // Check if an existing local record already corresponds to this docId or id
-            let localRecord = await dexieDb.products.where("docId").equals(change.doc.id).first();
-            if (!localRecord && data.id) {
-              localRecord = await dexieDb.products.get(Number(data.id));
-            }
+            const localRecord = await findLocalRecordForCloud(dexieDb.products, change.doc.id, data, sUid);
             const defaultIdNum = parseRecordId(data.id || change.doc.id, false) as number;
             const idNum = localRecord && localRecord.id ? localRecord.id : defaultIdNum;
             if (!idNum) continue;
@@ -3432,7 +3456,7 @@ export async function startLiveSync(
                 Number(localRecord.sellingPrice) === cloudSell &&
                 Number(localRecord.purchasePrice) === cloudBuy &&
                 String(localRecord.name || "").trim() === cloudName &&
-                String(localRecord.bancaId || "") === String(data.bancaId || targetBancaId || "") &&
+                String(localRecord.bancaId || "") === String(data.bancaId || ownerPrincipalBancaId(sUid) || "") &&
                 Boolean(localRecord.deleted) === Boolean(data.deleted)
               ) {
                 continue;
@@ -3450,11 +3474,11 @@ export async function startLiveSync(
               record.purchasePrice = cloudBuy;
               record.sellingPrice = cloudSell;
               record.name = cloudName || localRecord?.name || "";
-              record.bancaId = data.bancaId || targetBancaId;
+              record.bancaId = data.bancaId || ownerPrincipalBancaId(sUid);
               record.syncStatus = "synced";
               record.updatedAt = cloudUpdatedAt || Date.now();
 
-              toPut.push({ ...record, id: idNum, _isCloudWrite: true });
+              toPut.push({ ...record, id: idNum, cloudOwnerUid: sUid, _isCloudWrite: true });
               if (cloudUpdatedAt) updateLastSyncTime(cloudUpdatedAt);
             }
           }
@@ -3524,7 +3548,8 @@ export async function startLiveSync(
           for (const change of snapshot.docChanges()) {
             if (change.doc.metadata.hasPendingWrites) continue;
             const data = change.doc.data();
-            const idNum = parseRecordId(data.id || change.doc.id, false) as number;
+            const localRecord = await findLocalRecordForCloud(dexieDb.sales, change.doc.id, data, sUid);
+            const idNum = (localRecord?.id || parseRecordId(data.id || change.doc.id, false)) as number;
             if (!idNum) continue;
             const idKey = String(idNum);
             const cloudUpdatedAt = parseUpdatedAtSafe(data.updatedAt);
@@ -3532,12 +3557,10 @@ export async function startLiveSync(
             if (change.type === "removed") {
               const hasPendingOutbox = pendingDocIds.has(idKey);
               if (hasPendingOutbox) {
-                const localRecord = await dexieDb.sales.get(idNum);
-                if (localRecord && (localRecord as any).syncStatus === "pending") continue;
+                  if (localRecord && (localRecord as any).syncStatus === "pending") continue;
               }
               toDelete.push(idNum);
             } else {
-              const localRecord = await dexieDb.sales.get(idNum);
               const hasPendingOutbox = pendingDocIds.has(idKey);
               if (
                 hasPendingOutbox &&
@@ -3557,7 +3580,7 @@ export async function startLiveSync(
                 Number(localRecord.totalValue || 0) === cloudTotal &&
                 Number(localRecord.amountPaid || 0) === cloudPaid &&
                 String(localRecord.status || "") === String(data.status || "") &&
-                String(localRecord.bancaId || "") === String(data.bancaId || targetBancaId || "") &&
+                String(localRecord.bancaId || "") === String(data.bancaId || ownerPrincipalBancaId(sUid) || "") &&
                 Boolean(localRecord.deleted) === Boolean(data.deleted)
               ) {
                 continue;
@@ -3571,11 +3594,11 @@ export async function startLiveSync(
                 record.deletedAt = isNaN(d.getTime()) ? undefined : d.getTime();
               }
               if (data.settledAt) record.settledAt = parseDueDateSafe(data.settledAt);
-              record.bancaId = data.bancaId || targetBancaId;
+              record.bancaId = data.bancaId || ownerPrincipalBancaId(sUid);
               record.syncStatus = "synced";
               record.updatedAt = cloudUpdatedAt || Date.now();
 
-              toPut.push({ ...record, id: idNum, _isCloudWrite: true });
+              toPut.push({ ...record, id: idNum, cloudOwnerUid: sUid, _isCloudWrite: true });
               if (cloudUpdatedAt) updateLastSyncTime(cloudUpdatedAt);
             }
           }
@@ -3632,7 +3655,8 @@ export async function startLiveSync(
           for (const change of snapshot.docChanges()) {
             if (change.doc.metadata.hasPendingWrites) continue;
             const data = change.doc.data();
-            const idNum = parseRecordId(data.id || change.doc.id, false) as number;
+            const localRecord = await findLocalRecordForCloud(dexieDb.debts, change.doc.id, data, sUid);
+            const idNum = (localRecord?.id || parseRecordId(data.id || change.doc.id, false)) as number;
             if (!idNum) continue;
             const idKey = String(idNum);
             const cloudUpdatedAt = parseUpdatedAtSafe(data.updatedAt);
@@ -3640,12 +3664,10 @@ export async function startLiveSync(
             if (change.type === "removed") {
               const hasPendingOutbox = pendingDocIds.has(idKey);
               if (hasPendingOutbox) {
-                const localRecord = await dexieDb.debts.get(idNum);
-                if (localRecord && (localRecord as any).syncStatus === "pending") continue;
+                  if (localRecord && (localRecord as any).syncStatus === "pending") continue;
               }
               toDelete.push(idNum);
             } else {
-              const localRecord = await dexieDb.debts.get(idNum);
               const hasPendingOutbox = pendingDocIds.has(idKey);
               if (
                 hasPendingOutbox &&
@@ -3675,7 +3697,7 @@ export async function startLiveSync(
                 Number(localRecord.amountPaid || 0) === cloudPaid &&
                 (localRecord.status || "pending") === cloudStatus &&
                 localPayments.length === cloudPayments.length &&
-                String(localRecord.bancaId || "") === String(data.bancaId || targetBancaId || "") &&
+                String(localRecord.bancaId || "") === String(data.bancaId || ownerPrincipalBancaId(sUid) || "") &&
                 Boolean(localRecord.deleted) === Boolean(data.deleted)
               ) {
                 continue;
@@ -3742,11 +3764,11 @@ export async function startLiveSync(
                 record.settledAt = undefined;
               }
 
-              record.bancaId = data.bancaId || targetBancaId;
+              record.bancaId = data.bancaId || ownerPrincipalBancaId(sUid);
               record.syncStatus = "synced";
               record.updatedAt = cloudUpdatedAt || Date.now();
 
-              toPut.push({ ...record, id: idNum, _isCloudWrite: true });
+              toPut.push({ ...record, id: idNum, cloudOwnerUid: sUid, _isCloudWrite: true });
               if (cloudUpdatedAt) updateLastSyncTime(cloudUpdatedAt);
             }
           }
@@ -3803,7 +3825,8 @@ export async function startLiveSync(
           for (const change of snapshot.docChanges()) {
             if (change.doc.metadata.hasPendingWrites) continue;
             const data = change.doc.data();
-            const idNum = parseRecordId(data.id || change.doc.id, false) as number;
+            const localRecord = await findLocalRecordForCloud(dexieDb.history, change.doc.id, data, sUid);
+            const idNum = (localRecord?.id || parseRecordId(data.id || change.doc.id, false)) as number;
             if (!idNum) continue;
             const idKey = String(idNum);
             const cloudUpdatedAt = parseUpdatedAtSafe(data.updatedAt);
@@ -3811,12 +3834,10 @@ export async function startLiveSync(
             if (change.type === "removed") {
               const hasPendingOutbox = pendingDocIds.has(idKey);
               if (hasPendingOutbox) {
-                const localRecord = await dexieDb.history.get(idNum);
-                if (localRecord && (localRecord as any).syncStatus === "pending") continue;
+                  if (localRecord && (localRecord as any).syncStatus === "pending") continue;
               }
               toDelete.push(idNum);
             } else {
-              const localRecord = await dexieDb.history.get(idNum);
               const hasPendingOutbox = pendingDocIds.has(idKey);
               if (
                 hasPendingOutbox &&
@@ -3832,7 +3853,7 @@ export async function startLiveSync(
                 (localRecord as any).syncStatus === "synced" &&
                 Number(localRecord.amount || 0) === (Number(data.amount) || 0) &&
                 String(localRecord.title || "") === String(data.title || "") &&
-                String(localRecord.bancaId || "") === String(data.bancaId || targetBancaId || "") &&
+                String(localRecord.bancaId || "") === String(data.bancaId || ownerPrincipalBancaId(sUid) || "") &&
                 Boolean((localRecord as any).deleted) === Boolean(data.deleted)
               ) {
                 continue;
@@ -3846,11 +3867,11 @@ export async function startLiveSync(
                 record.deletedAt = isNaN(d.getTime()) ? undefined : d.getTime();
               }
               if (data.settledAt) record.settledAt = parseDueDateSafe(data.settledAt);
-              record.bancaId = data.bancaId || targetBancaId;
+              record.bancaId = data.bancaId || ownerPrincipalBancaId(sUid);
               record.syncStatus = "synced";
               record.updatedAt = cloudUpdatedAt || Date.now();
 
-              toPut.push({ ...record, id: idNum, _isCloudWrite: true });
+              toPut.push({ ...record, id: idNum, cloudOwnerUid: sUid, _isCloudWrite: true });
               if (cloudUpdatedAt) updateLastSyncTime(cloudUpdatedAt);
             }
           }
@@ -3894,7 +3915,8 @@ export async function startLiveSync(
           const toDelete: number[] = [];
           for (const change of snapshot.docChanges()) {
             const data = change.doc.data();
-            const idNum = parseRecordId(data.id || change.doc.id, false) as number;
+            const localRecord = await findLocalRecordForCloud(dexieDb.documents, change.doc.id, data, sUid);
+            const idNum = (localRecord?.id || parseRecordId(data.id || change.doc.id, false)) as number;
             if (!idNum) continue;
 
             if (change.type === "removed") {
@@ -3910,7 +3932,6 @@ export async function startLiveSync(
               if (hasPendingOutbox > 0) continue;
               toDelete.push(idNum);
             } else {
-              const localRecord = await dexieDb.documents.get(idNum);
               if (localRecord) {
                 const hasPendingOutbox = await dexieDb.outbox
                   .where("docId")
@@ -3933,11 +3954,11 @@ export async function startLiveSync(
                 record.deletedAt = isNaN(d.getTime()) ? undefined : d.getTime();
               }
               if (data.settledAt) record.settledAt = parseDueDateSafe(data.settledAt);
-              record.bancaId = data.bancaId || targetBancaId;
+              record.bancaId = data.bancaId || ownerPrincipalBancaId(sUid);
               record.syncStatus = "synced";
               record.updatedAt = cloudUpdatedAt || Date.now();
 
-              toPut.push({ ...record, id: idNum, _isCloudWrite: true });
+              toPut.push({ ...record, id: idNum, cloudOwnerUid: sUid, _isCloudWrite: true });
               if (cloudUpdatedAt) updateLastSyncTime(cloudUpdatedAt);
             }
           }
@@ -4009,11 +4030,11 @@ export async function startLiveSync(
                 record.deletedAt = isNaN(d.getTime()) ? undefined : d.getTime();
               }
               if (data.settledAt) record.settledAt = parseDueDateSafe(data.settledAt);
-              record.bancaId = data.bancaId || targetBancaId;
+              record.bancaId = data.bancaId || ownerPrincipalBancaId(sUid);
               record.syncStatus = "synced";
               record.updatedAt = cloudUpdatedAt || Date.now();
 
-              toPut.push({ ...record, id: idNum, _isCloudWrite: true });
+              toPut.push({ ...record, id: idNum, cloudOwnerUid: sUid, _isCloudWrite: true });
               if (cloudUpdatedAt) updateLastSyncTime(cloudUpdatedAt);
             }
           }

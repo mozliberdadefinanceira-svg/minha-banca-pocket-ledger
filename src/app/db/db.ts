@@ -718,34 +718,34 @@ export class MinhaBancaDB extends Dexie {
         notifyChange();
       }
     });
-    this.products.hook("deleting", (primKey) => {
+    this.products.hook("deleting", (primKey, obj: any) => {
       if (!isLiveSyncingFromCloud) {
-        trackDeletion("products", primKey);
+        trackDeletion("products", primKey, obj?.bancaId);
         notifyChange();
       }
     });
-    this.sales.hook("deleting", (primKey) => {
+    this.sales.hook("deleting", (primKey, obj: any) => {
       if (!isLiveSyncingFromCloud) {
-        trackDeletion("sales", primKey);
+        trackDeletion("sales", primKey, obj?.bancaId);
         notifyChange();
       }
     });
-    this.debts.hook("deleting", (primKey) => {
+    this.debts.hook("deleting", (primKey, obj: any) => {
       if (!isLiveSyncingFromCloud) {
-        trackDeletion("debts", primKey);
+        trackDeletion("debts", primKey, obj?.bancaId);
         notifyChange();
       }
     });
-    this.history.hook("deleting", (primKey) => {
+    this.history.hook("deleting", (primKey, obj: any) => {
       if (!isLiveSyncingFromCloud) {
-        trackDeletion("history", primKey);
+        trackDeletion("history", primKey, obj?.bancaId);
         triggerMetricsRecalculation();
         notifyChange();
       }
     });
-    this.documents.hook("deleting", (primKey) => {
+    this.documents.hook("deleting", (primKey, obj: any) => {
       if (!isLiveSyncingFromCloud) {
-        trackDeletion("documents", primKey);
+        trackDeletion("documents", primKey, obj?.bancaId);
         notifyChange();
       }
     });
@@ -778,6 +778,7 @@ export interface DeletionRecord {
   collection: string;
   id: string;
   deletedAt: number;
+  bancaId?: string;
 }
 
 function getDeletionKey(): string {
@@ -795,7 +796,7 @@ function getDeletionKey(): string {
  * Safely registers a deletion to the local queue so it can be pushed incrementally.
  * Prevents catastrophic cloud-clearing events when a device syncs with empty/partial tables.
  */
-export function trackDeletion(collectionName: string, id: any) {
+export function trackDeletion(collectionName: string, id: any, bancaId?: string) {
   if (isLiveSyncingFromCloud) return;
   try {
     const key = getDeletionKey();
@@ -807,6 +808,7 @@ export function trackDeletion(collectionName: string, id: any) {
         collection: collectionName,
         id: idStr,
         deletedAt: Date.now(),
+        bancaId,
       });
       safeLocalStorage.setItem(key, JSON.stringify(queue));
       console.log(`[DeletionTracker] Tracked local deletion of ${collectionName}/${idStr}`);

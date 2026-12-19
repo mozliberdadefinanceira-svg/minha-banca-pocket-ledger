@@ -17,7 +17,7 @@ export type Database = {
       app_docs: {
         Row: {
           created_at: string
-          data: Json
+          data: NonNullable<Json>
           doc_id: string
           parent: string
           path: string
@@ -25,9 +25,10 @@ export type Database = {
           root_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
-          data?: Json
+          data?: NonNullable<Json>
           doc_id?: string
           parent?: string
           path: string
@@ -37,7 +38,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
-          data?: Json
+          data?: NonNullable<Json>
           doc_id?: string
           parent?: string
           path?: string
@@ -53,6 +54,7 @@ export type Database = {
           created_at: string
           legacy_uid: string
         }
+        ComputedFields: never
         Insert: {
           auth_id: string
           created_at?: string
@@ -71,6 +73,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
@@ -88,20 +91,50 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      app_apply_stock_delta: {
+        Args: {
+          _delta: number
+          _operation_id: string
+          _path: string
+          _payload: Json
+        }
+        Returns: Json
+      }
+      app_auth_phone: { Args: Record<PropertyKey, never>; Returns: string }
+      app_banca_alias: { Args: { _banca: string }; Returns: string }
+      app_banca_can_manage_members: {
+        Args: { _banca: string }
+        Returns: boolean
+      }
       app_banca_manager: { Args: { _banca: string }; Returns: boolean }
       app_banca_member: { Args: { _banca: string }; Returns: boolean }
       app_banca_owner: { Args: { _banca: string }; Returns: boolean }
+      app_banca_permission: {
+        Args: { _banca: string; _permission: string }
+        Returns: boolean
+      }
       app_can: {
         Args: { _d: Json; _op: string; _path: string }
         Returns: boolean
       }
       app_doc_data: { Args: { _path: string }; Returns: Json }
-      app_is_admin: { Args: never; Returns: boolean }
+      app_effective_plan: { Args: { _u: Json }; Returns: string }
+      app_is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       app_manual_payment: {
         Args: { _action: string; _payload: Json; _uid: string }
         Returns: Json
       }
-      app_uid: { Args: never; Returns: string }
+      app_membership: { Args: { _banca: string; _uid: string }; Returns: Json }
+      app_same_phone: { Args: { _a: string; _b: string }; Returns: boolean }
+      app_shared_data_can: {
+        Args: { _collection: string; _d: Json; _op: string; _owner: string }
+        Returns: boolean
+      }
+      app_team_action: {
+        Args: { _action: string; _payload?: Json }
+        Returns: Json
+      }
+      app_uid: { Args: Record<PropertyKey, never>; Returns: string }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

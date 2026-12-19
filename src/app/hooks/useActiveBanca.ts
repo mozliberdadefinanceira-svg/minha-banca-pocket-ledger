@@ -30,6 +30,7 @@ import { getPhoneVariations, normalizePhone } from "../lib/pinUtils";
 import { safeToISOString } from "../lib/dateUtils";
 import { getSubscriptionDetails } from "../services/subscriptionUtils";
 import { isAdmin } from "../services/subscriptionService";
+import { sameBanca } from "../lib/bancaIdentity";
 
 const ActiveBancaContext = createContext<ActiveBancaState | null>(null);
 
@@ -465,6 +466,15 @@ export function useActiveBancaController(user: User | null): ActiveBancaState {
     activeBanca.name,
   ]);
 
+  // Suspension/removal takes effect immediately: never keep a revoked shared banca open.
+  useEffect(() => {
+    const membership = memberships.find((m) => sameBanca(m.bancaId, activeBancaId));
+    if (membership && membership.role !== "owner" && membership.status !== "active") {
+      setActiveBancaId(principalBancaId, user?.firebaseUid);
+      setActiveBancaIdState(principalBancaId);
+    }
+  }, [memberships, activeBancaId, principalBancaId, user?.firebaseUid]);
+
   // Current User Membership in the Active Banca (if not owner)
   const currentMembership = useMemo(() => {
     return memberships.find((m) => m.bancaId === activeBanca.id) || null;
@@ -695,7 +705,7 @@ export function useActiveBancaController(user: User | null): ActiveBancaState {
 
     // 3. Member bancas
     memberships.forEach((m) => {
-      if (!list.some((item) => item.id === m.bancaId)) {
+      if (m.status === "active" && !list.some((item) => item.id === m.bancaId)) {
         list.push({
           id: m.bancaId,
           name: m.bancaName,
@@ -777,11 +787,10 @@ export function useActiveBancaController(user: User | null): ActiveBancaState {
         return items.filter((item) => {
           // 1. If explicit bancaId is present, it MUST match this user's principal banca aliases
           if (item.bancaId) {
-            if (!isPrincipalBancaId(item.bancaId)) {
-              return false;
-            }
+            // Member sales and stock changes belong to this banca even when their operator is another account.
+            return isPrincipalBancaId(item.bancaId);
           }
-          // 2. Regardless of alias, if explicitly tagged with another account's owner UID, reject
+          // Only unmarked legacy data needs the operator ownership fallback.
           return isOwnedByCurrentAccount(item);
         });
       }
@@ -799,7 +808,7 @@ export function useActiveBancaController(user: User | null): ActiveBancaState {
     activeBancaId: activeBanca.id,
     activeBanca,
     ownedBancas,
-    memberBancas: memberships,
+    memberBancas: memberships.filter((membership) => membership.status === "active"),
     allBancas,
     currentMembership,
     effectivePermissions,

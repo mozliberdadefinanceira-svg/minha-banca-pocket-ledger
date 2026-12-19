@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { doc, getDoc } from "@/app/shims/firestore";
 import { db as firestoreDb } from "../firebase";
-import { db as dexieDb } from "../db/db";
+import { db as dexieDb, useLiveQuery } from "../db/db";
+import { sameBanca } from "../lib/bancaIdentity";
 import { safeFormatDate, safeFormatDateTime } from "../lib/dateUtils";
 import {
   Users,
@@ -17,6 +18,9 @@ import {
   MapPin,
   FileText,
   ChevronRight,
+  MessageCircle,
+  RotateCcw,
+  Pause,
 } from "lucide-react";
 import { User, BancaMembership, BancaInvitation, MemberPermissions } from "../types";
 import { useActiveBanca } from "../hooks/useActiveBanca";
@@ -33,8 +37,12 @@ import {
   removeMember,
   leaveBanca,
   cancelInvitation,
+  resendInvitation,
+  suspendMember,
+  isInvitationPending,
+  getInvitationWhatsAppUrl,
 } from "../services/teamService";
-import { getCountryConfig, CountryCode } from "../lib/country";
+import { getCountryConfig, CountryCode, formatCurrencyWithSymbol } from "../lib/country";
 import { triggerProcessing } from "../lib/processing";
 import { getPlanLimits } from "../services/subscriptionUtils";
 import PortalModal from "./PortalModal";
@@ -194,10 +202,37 @@ export default function TeamManagementSection({ user, onViewPlans }: TeamManagem
   // Country settings for active banca/user
   const activeCountryCode = (activeBanca.country || user.country || "MZ") as CountryCode;
   const countryConfig = useMemo(() => getCountryConfig(activeCountryCode), [activeCountryCode]);
+  const memberActivity = useLiveQuery(async () => {
+    const [sales, debts, history] = await Promise.all([
+      dexieDb.sales.toArray(),
+      dexieDb.debts.toArray(),
+      dexieDb.history.toArray(),
+    ]);
+    const totals: Record<string, { sales: number; salesTotal: number; debts: number; actions: number }> = {};
+    const entry = (uid?: string) => {
+      if (!uid) return null;
+      return (totals[uid] ||= { sales: 0, salesTotal: 0, debts: 0, actions: 0 });
+    };
+    sales.filter((s) => sameBanca(s.bancaId, activeBanca.id) && !s.deleted).forEach((sale) => {
+      const item = entry(sale.operatorUid);
+      if (item) { item.sales += 1; item.salesTotal += Number(sale.totalValue) || 0; }
+    });
+    debts.filter((d) => sameBanca(d.bancaId, activeBanca.id) && !d.deleted).forEach((debt) => {
+      const item = entry(debt.operatorUid);
+      if (item) item.debts += 1;
+    });
+    history.filter((h) => sameBanca(h.bancaId, activeBanca.id)).forEach((log) => {
+      const item = entry(log.operatorUid);
+      if (item) item.actions += 1;
+    });
+    return totals;
+  }, [activeBanca.id], {});
 
   // Modals state
   const [isCreateBancaOpen, setIsCreateBancaOpen] = useState(false);
   const [isInviteOpen, setIsInviteOpen] = useState(false);
+  const [inviteBancaId, setInviteBancaId] = useState("");
+  const [lastInvitation, setLastInvitation] = useState<BancaInvitation | null>(null);
   const [editingMember, setEditingMember] = useState<BancaMembership | null>(null);
   const [confirmRemoveMember, setConfirmRemoveMember] = useState<BancaMembership | null>(null);
 
@@ -414,11 +449,12 @@ export default function TeamManagementSection({ user, onViewPlans }: TeamManagem
     }
 
     const fullPhone = `${countryConfig.phonePrefix}${inviteNationalPhone}`;
+    const destination = ownedBancas.find((banca) => banca.id === inviteBancaId) || activeBanca;
     setIsInviting(true);
     try {
-      await inviteMember(
+      const invitation = await inviteMember(
         user,
-        activeBanca,
+        destination,
         fullPhone,
         inviteRole,
         invitePermissions,
@@ -430,7 +466,8 @@ export default function TeamManagementSection({ user, onViewPlans }: TeamManagem
       setLookedUpName(null);
       setInviteRole("employee");
       setInvitePermissions({ ...DEFAULT_EMPLOYEE_PERMISSIONS });
-      triggerProcessing("Convite enviado com sucesso!", 2500, "success");
+      setLastInvitation(invitation);
+      triggerProcessing("Convite enviado com sucesso! Válido por 7 dias.", 2500, "success");
     } catch (err: any) {
       console.error("Failed to invite member:", err);
       const msg = err.message || "Não foi possível convidar o membro.";
@@ -506,6 +543,26 @@ export default function TeamManagementSection({ user, onViewPlans }: TeamManagem
     } catch (err: any) {
       console.error("Failed to remove member:", err);
       alert("Erro ao remover membro.");
+    }
+  };
+
+  const handleResendInvitation = async (invitationId: string) => {
+    try {
+      const updated = await resendInvitation(invitationId);
+      setLastInvitation(updated);
+      triggerProcessing("Convite reenviado com mais 7 dias de validade.", 2500, "success");
+    } catch (err: any) {
+      triggerProcessing(err.message || "Não foi possível reenviar o convite.", 3500, "info");
+    }
+  };
+
+  const handleSuspendMember = async (member: BancaMembership) => {
+    if (!confirm(`Suspender o acesso de ${member.userName}? As vendas e o histórico ficam guardados.`)) return;
+    try {
+      await suspendMember(activeBanca.id, member.userUid, user);
+      triggerProcessing("Membro suspenso. O acesso terminou na hora.", 2500, "success");
+    } catch (err: any) {
+      triggerProcessing(err.message || "Não foi possível suspender o membro.", 3500, "info");
     }
   };
 
@@ -605,6 +662,7 @@ export default function TeamManagementSection({ user, onViewPlans }: TeamManagem
                 setLookedUpName(null);
                 setInviteRole("employee");
                 setInvitePermissions({ ...DEFAULT_EMPLOYEE_PERMISSIONS });
+                setInviteBancaId(activeBanca.id);
                 setIsInviteOpen(true);
               }}
               className="px-3.5 py-2 bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-black rounded-xl transition-all shadow-md shadow-orange-100 flex items-center space-x-1.5 cursor-pointer active:scale-95"
@@ -902,6 +960,7 @@ export default function TeamManagementSection({ user, onViewPlans }: TeamManagem
           {bancaMembers.map((member) => {
             const isSelf = member.userUid === user.firebaseUid;
             const activePermCount = Object.values(member.permissions || {}).filter(Boolean).length;
+            const stats = memberActivity[member.userUid];
             const memberPhoto =
               (isSelf ? user.avatarPhoto : undefined) ||
               member.userPhotoUrl ||
@@ -954,8 +1013,8 @@ export default function TeamManagementSection({ user, onViewPlans }: TeamManagem
                     </div>
                   </div>
 
-                  <div className="text-[10px] font-black text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md shrink-0">
-                    🟢 Ativo
+                  <div className={`text-[10px] font-black px-2 py-0.5 rounded-md shrink-0 border ${member.status === "active" ? "text-emerald-700 bg-emerald-50 border-emerald-200" : "text-red-700 bg-red-50 border-red-200"}`}>
+                    {member.status === "active" ? "Ativo" : member.status === "suspended" ? "Suspenso" : "Removido"}
                   </div>
                 </div>
 
@@ -968,9 +1027,12 @@ export default function TeamManagementSection({ user, onViewPlans }: TeamManagem
                     Vinculado em {safeFormatDate(member.createdAt, "pt-PT") || "Recente"}
                   </span>
                 </div>
+                <div className="text-[10.5px] text-neutral-600 bg-neutral-50 rounded-lg px-2.5 py-1.5" data-testid={`member-activity-${member.userUid}`}>
+                  <strong>{stats?.sales || 0} vendas</strong> • {formatCurrencyWithSymbol(stats?.salesTotal || 0, activeCountryCode)} • {stats?.debts || 0} dívidas • {stats?.actions || 0} ações
+                </div>
 
                 {/* Action Buttons */}
-                {effectivePermissions.canManageMembers && !isSelf && (
+                {effectivePermissions.canManageMembers && !isSelf && member.role !== "owner" && (
                   <div className="flex items-center space-x-2 pt-1 border-t border-neutral-100">
                     <button
                       type="button"
@@ -980,6 +1042,17 @@ export default function TeamManagementSection({ user, onViewPlans }: TeamManagem
                       <Edit className="w-3.5 h-3.5" />
                       <span>Gerir Permissões</span>
                     </button>
+                    {member.status === "active" && (
+                      <button
+                        type="button"
+                        onClick={() => handleSuspendMember(member)}
+                        className="px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center space-x-1.5 min-h-[38px]"
+                        title="Suspender acesso"
+                      >
+                        <Pause className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Suspender</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setConfirmRemoveMember(member)}
@@ -1019,14 +1092,14 @@ export default function TeamManagementSection({ user, onViewPlans }: TeamManagem
       </div>
 
       {/* 5. Convites Pendentes */}
-      {sentInvitations.filter((inv) => inv.status === "pending").length > 0 &&
+      {sentInvitations.filter((inv) => inv.status === "pending" || inv.status === "expired").length > 0 &&
         effectivePermissions.canManageMembers && (
           <div className="space-y-2 pt-3 border-t border-neutral-100">
             <h4 className="text-xs font-black text-amber-800 uppercase tracking-wider flex items-center space-x-1.5">
               <Clock className="w-4 h-4 text-amber-500" />
               <span>
                 Convites Enviados Pendentes (
-                {sentInvitations.filter((inv) => inv.status === "pending").length})
+                {sentInvitations.filter((inv) => inv.status === "pending" || inv.status === "expired").length})
               </span>
             </h4>
 
@@ -1043,26 +1116,45 @@ export default function TeamManagementSection({ user, onViewPlans }: TeamManagem
                         <span className="text-xs font-black text-neutral-900 truncate">
                           {inv.targetName ? `${inv.targetName}` : inv.targetPhone}
                         </span>
-                        <span className="px-1.5 py-0.5 bg-amber-200 text-amber-900 text-[9px] font-black rounded-md uppercase">
-                          🟡 Pendente
+                        <span className={`px-1.5 py-0.5 text-[9px] font-black rounded-md uppercase ${isInvitationPending(inv) ? "bg-amber-200 text-amber-900" : "bg-red-100 text-red-800"}`}>
+                          {isInvitationPending(inv) ? "Pendente" : "Expirado"}
                         </span>
                         <span className="text-[10px] text-neutral-500 font-medium">
                           • {inv.role === "manager" ? "Gerente" : "Funcionário"}
                         </span>
                       </div>
                       <span className="text-[10px] text-neutral-500 block truncate">
-                        {inv.targetPhone} • Enviado em{" "}
-                        {safeFormatDateTime(inv.createdAt, "pt-PT") || "Recentemente"}
+                        {inv.targetPhone} • {isInvitationPending(inv) ? "Expira em" : "Expirou em"}{" "}
+                        {safeFormatDateTime(inv.expiresAt, "pt-PT") || "7 dias após o envio"}
                       </span>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => handleCancelInvitation(inv.id)}
-                      className="px-3 py-1.5 text-xs font-bold text-red-600 hover:bg-red-100 border border-red-200/80 rounded-lg transition-all cursor-pointer self-start sm:self-auto min-h-[36px]"
-                    >
-                      Cancelar Convite
-                    </button>
+                    <div className="flex flex-wrap gap-1.5 self-start sm:self-auto">
+                      <a
+                        href={getInvitationWhatsAppUrl(inv)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-3 py-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg flex items-center gap-1 min-h-[36px]"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
+                      </a>
+                      {!isInvitationPending(inv) && (
+                        <button
+                          type="button"
+                          onClick={() => handleResendInvitation(inv.id)}
+                          className="px-3 py-1.5 text-xs font-bold text-orange-700 bg-orange-50 border border-orange-200 rounded-lg flex items-center gap-1 min-h-[36px]"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" /> Reenviar
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleCancelInvitation(inv.id)}
+                        className="px-3 py-1.5 text-xs font-bold text-red-600 hover:bg-red-100 border border-red-200/80 rounded-lg min-h-[36px]"
+                      >
+                        Cancelar
+                      </button>
+                    </div>
                   </div>
                 ))}
             </div>
@@ -1189,7 +1281,7 @@ export default function TeamManagementSection({ user, onViewPlans }: TeamManagem
                     </h3>
                     <p className="text-xs text-neutral-600 font-bold">
                       Convidar membro para:{" "}
-                      <span className="text-[#F97316]">{activeBanca.name}</span>
+                      <span className="text-[#F97316]">{ownedBancas.find((banca) => banca.id === inviteBancaId)?.name || activeBanca.name}</span>
                     </p>
                   </div>
                 </div>
@@ -1202,6 +1294,24 @@ export default function TeamManagementSection({ user, onViewPlans }: TeamManagem
               </div>
 
               <form onSubmit={handleInviteSubmit} className="space-y-4">
+                <div>
+                  <label htmlFor="invite-banca" className="block text-[11px] font-bold text-neutral-600 uppercase tracking-wider mb-1.5">
+                    Banca que o membro vai gerir *
+                  </label>
+                  <select
+                    id="invite-banca"
+                    value={inviteBancaId}
+                    onChange={(event) => setInviteBancaId(event.target.value)}
+                    className="w-full px-3.5 py-2.5 border border-orange-200 bg-orange-50/40 rounded-xl text-xs font-bold text-neutral-800"
+                    required
+                  >
+                    {ownedBancas.map((banca) => (
+                      <option key={banca.id} value={banca.id}>{banca.name}</option>
+                    ))}
+                  </select>
+                  <p className="text-[10px] text-neutral-500 mt-1">O membro só terá acesso à banca escolhida e às permissões abaixo.</p>
+                </div>
+
                 {/* Role selection */}
                 <div>
                   <label className="block text-[11px] font-bold text-neutral-600 uppercase tracking-wider mb-1.5">
@@ -1521,6 +1631,39 @@ export default function TeamManagementSection({ user, onViewPlans }: TeamManagem
                   Sim, Remover
                 </button>
               </div>
+            </div>
+          </div>
+        </PortalModal>
+      )}
+
+      {lastInvitation && (
+        <PortalModal>
+          <div className="fixed inset-0 bg-neutral-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-55">
+            <div className="bg-white w-full max-w-sm rounded-3xl p-6 shadow-2xl space-y-4 text-center">
+              <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
+                <MessageCircle className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="text-sm font-black text-neutral-900">Convite pronto</h3>
+                <p className="text-xs text-neutral-500 mt-1">
+                  <strong>{lastInvitation.targetName || lastInvitation.targetPhone}</strong> tem 7 dias para entrar na banca <strong>{lastInvitation.bancaName}</strong>.
+                </p>
+              </div>
+              <a
+                href={getInvitationWhatsAppUrl(lastInvitation)}
+                target="_blank"
+                rel="noreferrer"
+                className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black rounded-xl flex items-center justify-center gap-2"
+              >
+                <MessageCircle className="w-4 h-4" /> Enviar convite pelo WhatsApp
+              </a>
+              <button
+                type="button"
+                onClick={() => setLastInvitation(null)}
+                className="w-full py-2.5 bg-neutral-100 text-neutral-700 text-xs font-black rounded-xl"
+              >
+                Fechar
+              </button>
             </div>
           </div>
         </PortalModal>

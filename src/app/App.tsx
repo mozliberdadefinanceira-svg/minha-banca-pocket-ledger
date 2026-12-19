@@ -74,6 +74,7 @@ import { db as dexieDb, useLiveQuery, isolateLocalDataForPhone } from "./db/db";
 import { safeLocalStorage } from "./lib/safeStorage";
 import { getPhoneVariations } from "./lib/pinUtils";
 import { safeParseDate, safeToISOString } from "./lib/dateUtils";
+import { triggerProcessing } from "./lib/processing";
 
 // 6 Modern gradient presets for avatar colors
 export const AVATAR_PRESETS = [
@@ -156,6 +157,19 @@ export default function App() {
     applyAppearanceToDOM("cinza", "light");
     return null;
   });
+
+  useEffect(() => {
+    const handleStockConflict = (event: Event) => {
+      const detail = (event as CustomEvent<{ productName?: string; available?: number }>).detail;
+      triggerProcessing(
+        `Estoque de "${detail?.productName || "produto"}" mudou noutro aparelho. Restam ${detail?.available ?? 0}; reveja a venda pendente.`,
+        6000,
+        "info",
+      );
+    };
+    window.addEventListener("stock-sync-conflict", handleStockConflict);
+    return () => window.removeEventListener("stock-sync-conflict", handleStockConflict);
+  }, []);
 
   // Keep DOM appearance in sync with active authenticated user
   useEffect(() => {
