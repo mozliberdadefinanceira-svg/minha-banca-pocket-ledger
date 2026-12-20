@@ -223,6 +223,7 @@ export default function BancaSwitcher({
             ? "px-2 py-1 bg-neutral-50/90 hover:bg-neutral-100 border border-neutral-200/80 rounded-xl space-x-1.5 max-w-[210px] min-[360px]:max-w-[240px] min-[400px]:max-w-[280px]"
             : "w-full px-4 py-3 bg-white hover:bg-neutral-50 border border-neutral-200 hover:border-neutral-300 rounded-2xl shadow-xs space-x-3"
         }`}
+        style={{ borderColor: activeBanca.identityColor || "#F97316", borderLeftWidth: 5 }}
         title="Alternar entre bancas"
       >
         <div className="flex items-center space-x-2 min-w-0">

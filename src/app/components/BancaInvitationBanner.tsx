@@ -85,6 +85,7 @@ export default function BancaInvitationBanner({ user }: BancaInvitationBannerPro
       setSelectedInviteForConfirm(null);
     } catch (err: any) {
       console.error("Failed to decline invitation:", err);
+      alert("Não foi possível recusar o convite: " + (err.message || "Tente novamente."));
     } finally {
       setIsProcessing(false);
     }

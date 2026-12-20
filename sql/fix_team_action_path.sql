@@ -11,7 +11,7 @@ declare
 begin
   if auth.uid() is null then raise exception 'Inicie sessão para continuar'; end if;
   if _action not in ('create_banca','invite','accept','decline','cancel','resend','update_member','suspend','remove','leave') then raise exception 'Ação de equipa inválida'; end if;
-  select data into u from public.app_docs where path='users/' || uid;
+  select data into u from public.app_docs where path='users/' || uid for update;
 
   if _action='create_banca' then
     if u is null then raise exception 'Conta não encontrada'; end if;
@@ -22,7 +22,7 @@ begin
     select 1 + count(*) into existing_count from public.app_docs where root='bancas' and parent='bancas' and data->>'ownerUid'=uid and doc_id not in ('banca_' || uid, 'banca-' || uid);
     if existing_count >= max_bancas then raise exception 'O seu plano permite gerir até % banca(s)', max_bancas; end if;
     banca_id := 'banca_' || uid || '_' || replace(gen_random_uuid()::text,'-','');
-    b := jsonb_build_object('id',banca_id,'name',name,'ownerUid',uid,'ownerName',coalesce(u->>'fullName',u->>'shopName','Proprietário'),'ownerPhone',coalesce(u->>'phone',''),'ownerSubscriptionPlan',coalesce(u->>'subscriptionPlan',u->>'temporaryPlan','MENSAL'),'ownerSubscriptionStatus',coalesce(u->>'subscriptionStatus','trial'),'ownerSubscriptionExpiresAt',u->>'subscriptionExpiresAt','ownerHasActivePlan',coalesce((u->>'subscriptionStatus') in ('active','trial') or (u->>'paymentStatus'='pending_review' and coalesce(u->>'temporaryAccessExpiresAt','')>now_at::text),false),'country',coalesce(u->>'country','MZ'),'phone',coalesce(_payload->>'phone',u->>'bancaPhone',u->>'phone',''),'address',coalesce(_payload->>'address',''),'taxId',coalesce(_payload->>'taxId',''),'receiptMessage',coalesce(_payload->>'receiptMessage',u->>'receiptMessage',''),'logoUrl',_payload->>'logoUrl','createdAt',now_at,'updatedAt',floor(extract(epoch from now_at)*1000));
+    b := jsonb_build_object('id',banca_id,'name',name,'ownerUid',uid,'ownerName',coalesce(u->>'fullName',u->>'shopName','Proprietário'),'ownerPhone',coalesce(u->>'phone',''),'ownerSubscriptionPlan',coalesce(u->>'subscriptionPlan',u->>'temporaryPlan','MENSAL'),'ownerSubscriptionStatus',coalesce(u->>'subscriptionStatus','trial'),'ownerSubscriptionExpiresAt',u->>'subscriptionExpiresAt','ownerHasActivePlan',coalesce((u->>'subscriptionStatus') in ('active','trial') or (u->>'paymentStatus'='pending_review' and coalesce(u->>'temporaryAccessExpiresAt','')>now_at::text),false),'country',coalesce(u->>'country','MZ'),'phone',coalesce(_payload->>'phone',u->>'bancaPhone',u->>'phone',''),'address',coalesce(_payload->>'address',''),'taxId',coalesce(_payload->>'taxId',''),'receiptMessage',coalesce(_payload->>'receiptMessage',u->>'receiptMessage',''),'logoUrl',_payload->>'logoUrl','identityColor',case when _payload->>'identityColor' ~ '^#[0-9a-fA-F]{6}$' then _payload->>'identityColor' else '#2563EB' end,'createdAt',now_at,'updatedAt',floor(extract(epoch from now_at)*1000));
     membership_id := 'mem_' || banca_id || '_' || uid;
     m := jsonb_build_object('id',membership_id,'bancaId',banca_id,'bancaName',name,'userUid',uid,'userName',coalesce(u->>'fullName','Proprietário'),'userPhone',coalesce(u->>'phone',''),'userPhotoUrl',coalesce(u->>'avatarPhoto',''),'bancaLogoUrl',_payload->>'logoUrl','role','owner','permissions',jsonb_build_object('canSell',true,'canViewStock',true,'canAddProduct',true,'canEditProduct',true,'canDeleteProduct',true,'canChangeStock',true,'canReplenishStock',true,'canAdjustStock',true,'canViewDebts',true,'canManageDebts',true,'canCreateDebt',true,'canReceiveDebtPayment',true,'canViewProfit',true,'canViewPotentialProfit',true,'canDeposit',true,'canWithdraw',true,'canWithdrawDeposit',true,'canViewHistory',true,'canEditSettings',true,'canManageMembers',true),'status','active','createdAt',now_at,'addedByUid',uid,'addedByName',coalesce(u->>'fullName','Proprietário'),'updatedAt',floor(extract(epoch from now_at)*1000));
     insert into public.app_docs(path,data) values ('bancas/' || banca_id,b),('bancas/' || banca_id || '/memberships/' || membership_id,m),('users/' || uid || '/memberships/' || membership_id,m);
@@ -38,7 +38,7 @@ begin
       insert into public.app_docs(path,data) values('bancas/' || banca_id,b);
     end if;
     if b is null then raise exception 'Banca não encontrada'; end if;
-    select data into owner from public.app_docs where path='users/' || (b->>'ownerUid');
+    select data into owner from public.app_docs where path='users/' || (b->>'ownerUid') for update;
     plan := public.app_effective_plan(owner);
     max_members := case when public.app_is_admin() then 15 when plan in ('bianual','dois_anos') then 15 when plan='semestral' then 5 when plan='anual' then 4 when plan='trimestral' then 3 else 0 end;
     select (select count(*) from public.app_docs where root='bancas' and parent like 'bancas/%/memberships' and data->>'addedByUid'=b->>'ownerUid' and data->>'role'<>'owner' and data->>'status'='active') + (select count(*) from public.app_docs where root='invitations' and data->>'ownerUid'=b->>'ownerUid' and data->>'status'='pending' and coalesce((data->>'expiresAt')::timestamptz,created_at+interval '7 days')>now_at) into existing_count;
@@ -49,12 +49,12 @@ begin
     select coalesce(data->>'uid',data->>'canonicalUid') into target_uid from public.app_docs where root='phone_mappings' and public.app_same_phone(coalesce(data->>'phone',doc_id),target_phone) order by updated_at desc limit 1;
     target_name := trim(coalesce(_payload->>'targetName',''));
     if target_uid is not null and target_name='' then select coalesce(data->>'fullName',data->>'shopName','') into target_name from public.app_docs where path='users/' || target_uid; end if;
-    if target_uid is not null and exists(select 1 from public.app_docs where root='bancas' and parent in ('bancas/' || banca_id,'bancas/' || alias_id) and data->>'userUid'=target_uid and data->>'status'='active') then raise exception 'Esta pessoa já é membro desta banca'; end if;
+    if target_uid is not null and exists(select 1 from public.app_docs where root='bancas' and parent in ('bancas/' || banca_id || '/memberships','bancas/' || alias_id || '/memberships') and data->>'userUid'=target_uid and data->>'status'='active') then raise exception 'Esta pessoa já é membro desta banca'; end if;
     select data,doc_id into inv,invitation_id from public.app_docs where root='invitations' and data->>'bancaId'=banca_id and public.app_same_phone(data->>'targetPhone',target_phone) and data->>'status'='pending' order by created_at desc limit 1;
     expires := now_at + interval '7 days';
     if invitation_id is null then invitation_id := 'inv_' || replace(gen_random_uuid()::text,'-',''); end if;
     role := case when _payload->>'role'='manager' then 'manager' else 'employee' end;
-    inv := jsonb_build_object('id',invitation_id,'bancaId',banca_id,'bancaName',b->>'name','ownerUid',b->>'ownerUid','ownerName',b->>'ownerName','ownerPhone',b->>'ownerPhone','targetPhone','+' || target_phone,'targetUid',target_uid,'targetName',target_name,'role',role,'permissions',coalesce(_payload->'permissions','{}'::jsonb) || jsonb_build_object('canViewHistory',true),'status','pending','ownerSubscriptionPlan',b->>'ownerSubscriptionPlan','ownerSubscriptionStatus',b->>'ownerSubscriptionStatus','ownerSubscriptionExpiresAt',b->>'ownerSubscriptionExpiresAt','ownerHasActivePlan',b->>'ownerHasActivePlan','createdAt',coalesce(inv->>'createdAt',now_at::text),'expiresAt',expires,'updatedAt',floor(extract(epoch from now_at)*1000));
+    inv := jsonb_build_object('id',invitation_id,'bancaId',banca_id,'bancaName',b->>'name','ownerUid',b->>'ownerUid','ownerName',b->>'ownerName','ownerPhone',b->>'ownerPhone','targetPhone','+' || target_phone,'targetUid',target_uid,'targetName',target_name,'role',role,'permissions',coalesce(_payload->'permissions','{}'::jsonb),'status','pending','ownerSubscriptionPlan',b->>'ownerSubscriptionPlan','ownerSubscriptionStatus',b->>'ownerSubscriptionStatus','ownerSubscriptionExpiresAt',b->>'ownerSubscriptionExpiresAt','ownerHasActivePlan',b->>'ownerHasActivePlan','createdAt',coalesce(inv->>'createdAt',now_at::text),'expiresAt',expires,'updatedAt',floor(extract(epoch from now_at)*1000));
     insert into public.app_docs(path,data) values('invitations/' || invitation_id,inv) on conflict(path) do update set data=excluded.data;
     return inv;
   end if;
@@ -78,7 +78,7 @@ begin
       select data into b from public.app_docs where path='bancas/' || banca_id;
       if b is null then raise exception 'Banca não encontrada'; end if;
       membership_id := 'mem_' || banca_id || '_' || uid;
-      m := jsonb_build_object('id',membership_id,'bancaId',banca_id,'bancaName',b->>'name','userUid',uid,'userName',coalesce(u->>'fullName',u->>'shopName','Membro'),'userPhone',coalesce(u->>'phone',''),'userPhotoUrl',coalesce(u->>'avatarPhoto',''),'bancaLogoUrl',b->>'logoUrl','role',inv->>'role','permissions',inv->'permissions','status','active','createdAt',now_at,'addedByUid',inv->>'ownerUid','addedByName',inv->>'ownerName','ownerSubscriptionPlan',b->>'ownerSubscriptionPlan','ownerSubscriptionStatus',b->>'ownerSubscriptionStatus','ownerSubscriptionExpiresAt',b->>'ownerSubscriptionExpiresAt','ownerHasActivePlan',b->>'ownerHasActivePlan','updatedAt',floor(extract(epoch from now_at)*1000));
+      m := jsonb_build_object('id',membership_id,'bancaId',banca_id,'bancaName',b->>'name','userUid',uid,'userName',coalesce(u->>'fullName',u->>'shopName','Membro'),'userPhone',coalesce(u->>'phone',''),'userPhotoUrl',coalesce(u->>'avatarPhoto',''),'bancaLogoUrl',b->>'logoUrl','identityColor',b->>'identityColor','role',inv->>'role','permissions',inv->'permissions','status','active','createdAt',now_at,'addedByUid',inv->>'ownerUid','addedByName',inv->>'ownerName','ownerSubscriptionPlan',b->>'ownerSubscriptionPlan','ownerSubscriptionStatus',b->>'ownerSubscriptionStatus','ownerSubscriptionExpiresAt',b->>'ownerSubscriptionExpiresAt','ownerHasActivePlan',b->>'ownerHasActivePlan','updatedAt',floor(extract(epoch from now_at)*1000));
       insert into public.app_docs(path,data) values('bancas/' || banca_id || '/memberships/' || membership_id,m),('users/' || uid || '/memberships/' || membership_id,m) on conflict(path) do update set data=excluded.data;
       if auth_id<>uid then insert into public.app_docs(path,data) values('users/' || auth_id || '/memberships/' || membership_id,m) on conflict(path) do update set data=excluded.data; end if;
       status := 'accepted';
@@ -99,12 +99,12 @@ begin
   banca_id := coalesce(_payload->>'bancaId',''); member_uid := coalesce(_payload->>'memberUid','');
   if _action='leave' then if member_uid<>uid then raise exception 'Só pode sair da sua própria equipa'; end if;
   elsif not public.app_banca_can_manage_members(banca_id) then raise exception 'Sem permissão para gerir membros nesta banca'; end if;
-  select data,path into m,membership_path from public.app_docs where root='bancas' and parent in ('bancas/' || banca_id,'bancas/' || public.app_banca_alias(banca_id)) and data->>'userUid'=member_uid and data->>'role'<>'owner' order by updated_at desc limit 1 for update;
+  select data,path into m,membership_path from public.app_docs where root='bancas' and parent in ('bancas/' || banca_id || '/memberships','bancas/' || public.app_banca_alias(banca_id) || '/memberships') and data->>'userUid'=member_uid and data->>'role'<>'owner' order by updated_at desc limit 1 for update;
   if m is null then raise exception 'Membro não encontrado'; end if;
   banca_id := m->>'bancaId'; membership_id := m->>'id';
   if _action='update_member' then
     role := case when _payload->>'role'='manager' then 'manager' when _payload->>'role'='employee' then 'employee' else m->>'role' end;
-    m := m || jsonb_build_object('role',role,'permissions',coalesce(_payload->'permissions',m->'permissions') || jsonb_build_object('canViewHistory',true));
+    m := m || jsonb_build_object('role',role,'permissions',coalesce(_payload->'permissions',m->'permissions'));
   else status := case when _action='suspend' then 'suspended' else 'removed' end; m := m || jsonb_build_object('status',status); end if;
   m := m || jsonb_build_object('updatedAt',floor(extract(epoch from now_at)*1000));
   update public.app_docs set data=m where path='bancas/' || banca_id || '/memberships/' || membership_id;

@@ -144,7 +144,7 @@ export const DEFAULT_EMPLOYEE_PERMISSIONS: MemberPermissions = {
   canDeposit: true,
   canWithdraw: false,
   canWithdrawDeposit: false,
-  canViewHistory: true, // MANDATORY for all members
+  canViewHistory: true,
   canEditSettings: false,
   canManageMembers: false,
 };
@@ -153,7 +153,7 @@ const ACTIVE_BANCA_KEY = "minha_banca_active_banca_id";
 
 /**
  * Sanitizes and enforces logical permission dependencies:
- * - History is MANDATORY for all members (canViewHistory = true).
+ * - Explicit history permission is preserved.
  * - If canViewStock is false, all stock management sub-permissions and potential profit on stock are forced to false.
  * - If canViewDebts is false, all debt sub-permissions are forced to false.
  * - Lucro Realizado (canViewProfit) and Lucro Potencial (canViewPotentialProfit) are completely independent.
@@ -164,8 +164,7 @@ export function sanitizePermissions(p?: Partial<MemberPermissions> | null): Memb
     ...p,
   };
 
-  // Rule 3: History is MANDATORY for all members
-  base.canViewHistory = true;
+  // Explicit history access is chosen by the owner.
 
   // Rule 2: Logical Stock Dependencies
   if (!base.canViewStock) {
@@ -297,6 +296,7 @@ export function subscribeToUserBancas(
           taxId: d.taxId || "",
           receiptMessage: d.receiptMessage || "",
           logoUrl: d.logoUrl || d.bancaLogoUrl || "",
+          identityColor: d.identityColor,
           ownerSubscriptionPlan: d.ownerSubscriptionPlan,
           ownerSubscriptionStatus: d.ownerSubscriptionStatus,
           ownerSubscriptionExpiresAt: d.ownerSubscriptionExpiresAt,
@@ -358,6 +358,7 @@ export function subscribeToUserMemberships(
           userPhotoUrl:
             d.userPhotoUrl || d.userAvatarPhoto || d.avatarPhoto || d.photoUrl || d.photoURL || "",
           bancaLogoUrl: d.bancaLogoUrl || d.logoUrl || "",
+          identityColor: d.identityColor,
           role: d.role || "employee",
           permissions: d.permissions || DEFAULT_EMPLOYEE_PERMISSIONS,
           status: d.status || "active",
@@ -429,6 +430,7 @@ export function subscribeToBancaMembers(
           userPhotoUrl:
             d.userPhotoUrl || d.userAvatarPhoto || d.avatarPhoto || d.photoUrl || d.photoURL || "",
           bancaLogoUrl: d.bancaLogoUrl || d.logoUrl || "",
+          identityColor: d.identityColor,
           role: d.role || "employee",
           permissions: d.permissions || DEFAULT_EMPLOYEE_PERMISSIONS,
           status: d.status || "active",
@@ -581,6 +583,7 @@ export async function createBanca(
     taxId: details?.taxId || "",
     receiptMessage: details?.receiptMessage || user.receiptMessage || "",
     logoUrl: details?.logoUrl || "",
+    identityColor: details?.identityColor || "#2563EB",
   });
   const newBanca: Banca = { ...created, syncStatus: "synced" };
   const ownerMembership: BancaMembership = {
@@ -746,6 +749,7 @@ export async function acceptInvitation(user: User, invitation: BancaInvitation):
     ownerPhone: invitation.ownerPhone,
     country: user.country || "MZ",
     logoUrl: membership.bancaLogoUrl,
+    identityColor: membership.identityColor,
     ownerSubscriptionPlan: membership.ownerSubscriptionPlan,
     ownerSubscriptionStatus: membership.ownerSubscriptionStatus,
     ownerSubscriptionExpiresAt: membership.ownerSubscriptionExpiresAt,

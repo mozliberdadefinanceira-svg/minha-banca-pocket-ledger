@@ -1612,7 +1612,7 @@ export default function App() {
                 className="w-10 h-10 rounded-xl object-cover border-2 border-neutral-100 shadow-xs shrink-0"
               />
             ) : (
-              <div className="w-10 h-10 rounded-xl bg-[#F97316] text-white flex items-center justify-center text-xs font-black border-2 border-neutral-100 shadow-xs shrink-0">
+              <div style={{ backgroundColor: activeBanca.identityColor || "#F97316" }} className="w-10 h-10 rounded-xl text-white flex items-center justify-center text-xs font-black border-2 border-neutral-100 shadow-xs shrink-0">
                 {getInitials(activeBanca?.name || "Banca")}
               </div>
             )}

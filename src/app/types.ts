@@ -622,6 +622,7 @@ export interface Banca {
   taxId?: string;
   receiptMessage?: string;
   logoUrl?: string;
+  identityColor?: string;
   ducmaCode?: string; // Código DUCMA associado à banca principal
   isPrimary?: boolean; // Verdadeiro se for a banca principal da conta
   createdAt: Date | string;
@@ -638,6 +639,7 @@ export interface BancaMembership {
   userPhone: string;
   userPhotoUrl?: string;
   bancaLogoUrl?: string;
+  identityColor?: string;
   role: "owner" | "manager" | "employee";
   permissions: MemberPermissions;
   status: "active" | "invited" | "declined" | "suspended" | "removed";

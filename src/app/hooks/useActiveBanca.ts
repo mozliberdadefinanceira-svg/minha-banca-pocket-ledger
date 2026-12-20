@@ -303,7 +303,7 @@ export function useActiveBancaController(user: User | null): ActiveBancaState {
 
   // Principal Banca representation
   const principalBanca: Banca = useMemo(() => {
-    const foundOwned = bancas.find((b) => b.id === principalBancaId);
+    const foundOwned = bancas.find((b) => sameBanca(b.id, principalBancaId));
     return {
       id: principalBancaId,
       name: user?.shopName || "Minha Banca Principal",
@@ -340,7 +340,7 @@ export function useActiveBancaController(user: User | null): ActiveBancaState {
 
   // Combined list of owned bancas (Principal + Additional Bancas)
   const ownedBancas = useMemo(() => {
-    const additional = bancas.filter((b) => b.id !== principalBancaId);
+    const additional = bancas.filter((b) => !sameBanca(b.id, principalBancaId));
     return [principalBanca, ...additional];
   }, [bancas, principalBanca, principalBancaId]);
 
@@ -367,6 +367,7 @@ export function useActiveBancaController(user: User | null): ActiveBancaState {
         ownerPhone: "",
         country: user?.country || "MZ",
         logoUrl: foundMem.bancaLogoUrl || (foundMem as any).logoUrl || undefined,
+        identityColor: foundMem.identityColor,
         ownerSubscriptionPlan: foundMem.ownerSubscriptionPlan,
         ownerSubscriptionStatus: foundMem.ownerSubscriptionStatus,
         ownerSubscriptionExpiresAt: foundMem.ownerSubscriptionExpiresAt,

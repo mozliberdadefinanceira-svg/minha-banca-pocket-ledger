@@ -120,6 +120,7 @@ const PERMISSION_CONFIG: Array<{ key: keyof MemberPermissions; label: string; de
     label: "Editar Dados da Banca",
     desc: "Pode alterar dados comerciais e recibos da banca",
   },
+  { key: "canViewHistory", label: "Ver Histórico e Vendas", desc: "Pode consultar vendas e histórico desta banca" },
   {
     key: "canManageMembers",
     label: "Gerenciar Equipa e Convites",
@@ -131,10 +132,6 @@ function togglePermissionState(
   current: MemberPermissions,
   key: keyof MemberPermissions,
 ): MemberPermissions {
-  if (key === "canViewHistory") {
-    return sanitizePermissions({ ...current, canViewHistory: true });
-  }
-
   const newValue = !current[key];
   const updated: MemberPermissions = { ...current, [key]: newValue };
 
@@ -197,6 +194,7 @@ export default function TeamManagementSection({ user, onViewPlans }: TeamManagem
 
   // Members & Invitations for the active banca
   const [bancaMembers, setBancaMembers] = useState<BancaMembership[]>([]);
+  const invitedMembers = bancaMembers.filter((member) => member.role !== "owner" && member.userUid !== activeBanca.ownerUid);
   const [sentInvitations, setSentInvitations] = useState<BancaInvitation[]>([]);
 
   // Country settings for active banca/user
@@ -238,6 +236,7 @@ export default function TeamManagementSection({ user, onViewPlans }: TeamManagem
 
   // New Banca Form
   const [newBancaName, setNewBancaName] = useState("");
+  const [newBancaColor, setNewBancaColor] = useState("#2563EB");
   const [newBancaAddress, setNewBancaAddress] = useState("");
   const [newBancaTaxId, setNewBancaTaxId] = useState("");
   const [isCreatingBanca, setIsCreatingBanca] = useState(false);
@@ -367,6 +366,7 @@ export default function TeamManagementSection({ user, onViewPlans }: TeamManagem
     setIsCreatingBanca(true);
     try {
       const created = await createBanca(newBancaName.trim(), {
+        identityColor: newBancaColor,
         address: newBancaAddress.trim() || "",
         taxId: newBancaTaxId.trim() || "",
         country: user.country || "MZ",
@@ -869,7 +869,7 @@ export default function TeamManagementSection({ user, onViewPlans }: TeamManagem
           </div>
           <div>
             <span className="text-[10px] text-neutral-400 font-bold block">Membros na Equipa</span>
-            <span className="font-bold text-neutral-800">{bancaMembers.length + 1} pessoa(s)</span>
+            <span className="font-bold text-neutral-800">{invitedMembers.length + 1} pessoa(s)</span>
           </div>
           <div>
             <span className="text-[10px] text-neutral-400 font-bold block">
@@ -891,7 +891,7 @@ export default function TeamManagementSection({ user, onViewPlans }: TeamManagem
         <div className="flex items-center justify-between">
           <h4 className="text-xs font-black text-neutral-700 uppercase tracking-wider flex items-center space-x-1.5">
             <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <span>Membros da Banca ({bancaMembers.length + 1})</span>
+            <span>Membros da Banca ({invitedMembers.length + 1})</span>
           </h4>
           <span className="text-[10px] text-neutral-400 font-bold">
             Identificação de Operador Ativa
@@ -957,7 +957,7 @@ export default function TeamManagementSection({ user, onViewPlans }: TeamManagem
           })()}
 
           {/* 4.2 Member List */}
-          {bancaMembers.map((member) => {
+          {invitedMembers.map((member) => {
             const isSelf = member.userUid === user.firebaseUid;
             const activePermCount = Object.values(member.permissions || {}).filter(Boolean).length;
             const stats = memberActivity[member.userUid];
@@ -1076,7 +1076,7 @@ export default function TeamManagementSection({ user, onViewPlans }: TeamManagem
             );
           })}
 
-          {bancaMembers.length === 0 && (
+          {invitedMembers.length === 0 && (
             <div className="text-center py-7 border border-dashed border-neutral-200 rounded-xl bg-neutral-50/40">
               <Users className="w-8 h-8 text-neutral-300 mx-auto mb-2" />
               <p className="text-xs font-bold text-neutral-600">
@@ -1207,6 +1207,10 @@ export default function TeamManagementSection({ user, onViewPlans }: TeamManagem
                   <span className="text-[10px] text-neutral-400 mt-1 block">
                     A nova banca pertencerá à sua conta e começará com estoque e vendas próprios.
                   </span>
+                </div>
+                <div>
+                  <label htmlFor="new-banca-color" className="block text-xs font-bold">Cor da banca no topo</label>
+                  <input id="new-banca-color" type="color" value={newBancaColor} onChange={(event) => setNewBancaColor(event.target.value)} className="mt-2 h-10 w-16 cursor-pointer" />
                 </div>
 
                 <div>

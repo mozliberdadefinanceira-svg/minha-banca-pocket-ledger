@@ -85,3 +85,12 @@
 - [x] Conferido no ecrã de telemóvel (conta de teste, 19/12): título "Sobre o Minha Banca" inteiro, Zona de perigo → Terminar sessão por último, aba "Planos" no menu Opções e fora das Configurações; selo estável em "Tudo enviado" durante 10 s; "Sincronizar agora" e "Verificar" a responder; versão de produção e testes corridos
 - [x] Aviso de senhas vazadas retirado da lista por decisão do dono (login por telefone + PIN não muda)
 - [ ] Confirmar os pendentes numa conta antiga real — depende do dono (só ele tem o PIN)
+
+## Equipa e várias bancas
+- [x] Convites por banca, aceitar/rejeitar, expiração, WhatsApp, cancelamento e reenvio
+- [x] Adesões ativas, permissões e isolamento de identidades antigas
+- [x] Criar várias bancas dentro do plano e identificar operadores
+- [ ] Testes com dono/membro: venda inversa, suspensão/remoção e conflito de estoque
+- [ ] Conferir identidade visual por banca e revisão final
+- [ ] Testes automáticos e revisão independente
+- [ ] Não publicar nem enviar ao Cloudflare — instrução do dono

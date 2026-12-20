@@ -5,6 +5,7 @@ import {
   DEFAULT_OWNER_PERMISSIONS,
   getEffectivePermissions,
   isInvitationPending,
+  sanitizePermissions,
 } from "../app/services/teamService";
 import type { Banca, BancaInvitation, BancaMembership, User } from "../app/types";
 
@@ -28,6 +29,10 @@ function membership(status: BancaMembership["status"]): BancaMembership {
 }
 
 describe("identidade e isolamento da banca", () => {
+  it("não confunde documentos antigos com o mesmo número em contas diferentes", () => {
+    expect(cloudRecordKey("owner-1", "1")).not.toBe(cloudRecordKey("member-1", "1"));
+    expect(cloudRecordKey("owner-1", "1")).toBe("owner-1:1");
+  });
   it("reconhece os dois formatos antigos da mesma banca principal", () => {
     expect(bancaAlias("banca_owner-1")).toBe("banca-owner-1");
     expect(bancaAlias("banca-owner-1")).toBe("banca_owner-1");
@@ -41,6 +46,10 @@ describe("identidade e isolamento da banca", () => {
 describe("permissões efetivas do membro", () => {
   it("mantém acesso total apenas para o proprietário", () => {
     expect(getEffectivePermissions(owner, banca, null)).toEqual(DEFAULT_OWNER_PERMISSIONS);
+  });
+
+  it("não concede histórico quando o dono o desativa", () => {
+    expect(sanitizePermissions({ canViewHistory: false }).canViewHistory).toBe(false);
   });
 
   it("usa exatamente as permissões da adesão ativa", () => {
